@@ -1,0 +1,141 @@
+{
+ "indeks": "primer",
+ "vezbe": [
+  {
+   "id": "V01",
+   "nivo": 1,
+   "naziv": "Kvadar",
+   "vidljive": 12,
+   "nevidljive": 0,
+   "sha256": "913d347018f8f328"
+  },
+  {
+   "id": "V02",
+   "nivo": 1,
+   "naziv": "L-profil",
+   "vidljive": 15,
+   "nevidljive": 1,
+   "sha256": "fcd8c5e394508dac"
+  },
+  {
+   "id": "V03",
+   "nivo": 1,
+   "naziv": "Stepenik pozadi",
+   "vidljive": 15,
+   "nevidljive": 1,
+   "sha256": "653d4f36d615d31c"
+  },
+  {
+   "id": "V04",
+   "nivo": 2,
+   "naziv": "Obrnuti T-blok",
+   "vidljive": 19,
+   "nevidljive": 0,
+   "sha256": "a643982e502473dd"
+  },
+  {
+   "id": "V05",
+   "nivo": 2,
+   "naziv": "U-kanal",
+   "vidljive": 18,
+   "nevidljive": 1,
+   "sha256": "eae57e84a8dfdf77"
+  },
+  {
+   "id": "V06",
+   "nivo": 2,
+   "naziv": "Stepenice (tri gazista)",
+   "vidljive": 20,
+   "nevidljive": 0,
+   "sha256": "17eb547edbeb5ce0"
+  },
+  {
+   "id": "V07",
+   "nivo": 3,
+   "naziv": "Ugaoni izrez",
+   "vidljive": 16,
+   "nevidljive": 2,
+   "sha256": "e40281408dfb01fd"
+  },
+  {
+   "id": "V08",
+   "nivo": 3,
+   "naziv": "Ploca sa prolaznim otvorom",
+   "vidljive": 16,
+   "nevidljive": 4,
+   "sha256": "cdde4955bfa780eb"
+  },
+  {
+   "id": "V09",
+   "nivo": 3,
+   "naziv": "Slepi dzep",
+   "vidljive": 16,
+   "nevidljive": 6,
+   "sha256": "81d5f2a25075fd99"
+  },
+  {
+   "id": "V10",
+   "nivo": 4,
+   "naziv": "Krst sa glavom",
+   "vidljive": 22,
+   "nevidljive": 0,
+   "sha256": "3236fb236aa29d9c"
+  },
+  {
+   "id": "V11",
+   "nivo": 4,
+   "naziv": "Viljuska",
+   "vidljive": 18,
+   "nevidljive": 5,
+   "sha256": "40714aef4f28d7fb"
+  },
+  {
+   "id": "V12",
+   "nivo": 4,
+   "naziv": "Postolje sa zidom i rebrom",
+   "vidljive": 22,
+   "nevidljive": 2,
+   "sha256": "b3e311be428c2894"
+  },
+  {
+   "id": "V17",
+   "nivo": 3,
+   "naziv": "Ploca sa zakosenim uglovima",
+   "vidljive": 17,
+   "nevidljive": 0,
+   "sha256": "b0daa843d8efe5e2"
+  },
+  {
+   "id": "V13",
+   "nivo": 5,
+   "naziv": "Ploca sa rupom",
+   "vidljive": 12,
+   "nevidljive": 4,
+   "sha256": "0877e787048291d1"
+  },
+  {
+   "id": "V14",
+   "nivo": 5,
+   "naziv": "Postolje sa valjkom",
+   "vidljive": 18,
+   "nevidljive": 0,
+   "sha256": "95476408d4331685"
+  },
+  {
+   "id": "V15",
+   "nivo": 5,
+   "naziv": "Caura",
+   "vidljive": 8,
+   "nevidljive": 4,
+   "sha256": "43fc2922e75bac34"
+  },
+  {
+   "id": "V16",
+   "nivo": 5,
+   "naziv": "Ploca sa zaobljenim uglovima i rupama",
+   "vidljive": 12,
+   "nevidljive": 8,
+   "sha256": "33200e04a6b31e00"
+  }
+ ]
+}

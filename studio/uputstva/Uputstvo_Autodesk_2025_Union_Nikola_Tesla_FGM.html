@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="sr-Latn">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AutoCAD 2025 i Revit 2025 — Edukativna licenca (FGM Beograd · 2026/2027)</title>
+  <style>
+    :root {
+      --ink: #161d24;
+      --muted: #4b5866;
+      --line: #d7dfe7;
+      --paper: #ffffff;
+      --tint: #f5f7fa;
+      --accent: #0f4c81;
+      --accent-soft: #eef4fa;
+      --warn: #92400e;
+      --warn-bg: #fffbeb;
+      --warn-line: #f59e0b;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--tint);
+      color: var(--ink);
+      font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+      font-size: 14.5px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .sheet {
+      max-width: 794px;
+      margin: 24px auto;
+      background: var(--paper);
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 36px 42px 32px;
+    }
+
+    /* Header */
+    .doc-head {
+      border-bottom: 2px solid var(--accent);
+      padding-bottom: 14px;
+      margin-bottom: 18px;
+    }
+    .eyebrow {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 12px;
+      flex-wrap: wrap;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: 6px;
+    }
+    h1 {
+      margin: 0 0 6px;
+      font-size: 24px;
+      line-height: 1.22;
+      font-weight: 700;
+      color: var(--ink);
+    }
+    .purpose {
+      margin: 0 0 10px;
+      font-size: 14.5px;
+      color: var(--muted);
+    }
+    .meta-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 10px;
+    }
+    .pill {
+      display: inline-block;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      background: var(--accent-soft);
+      color: var(--accent);
+      border: 1px solid #cfe0f1;
+    }
+    .pill-neutral {
+      background: var(--tint);
+      color: var(--ink);
+      border-color: var(--line);
+    }
+
+    /* Callouts */
+    .callout {
+      padding: 11px 14px;
+      border-radius: 5px;
+      margin: 12px 0 16px;
+      font-size: 13.5px;
+      break-inside: avoid;
+    }
+    .callout-info {
+      background: var(--accent-soft);
+      border-left: 3.5px solid var(--accent);
+    }
+    .callout-warn {
+      background: var(--warn-bg);
+      border-left: 3.5px solid var(--warn-line);
+      color: #451a03;
+    }
+    .callout strong.label {
+      display: inline;
+      color: var(--warn);
+    }
+
+    /* Sections */
+    section {
+      margin: 18px 0;
+      break-inside: avoid;
+    }
+    h2 {
+      margin: 0 0 10px;
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--accent);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .step-num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: var(--accent);
+      color: #ffffff;
+      font-size: 12px;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+
+    ol, ul {
+      margin: 0;
+      padding-left: 20px;
+    }
+    li {
+      margin: 5px 0;
+    }
+    li ul {
+      margin-top: 4px;
+    }
+
+    /* Key-value SheerID box */
+    .kv-grid {
+      display: grid;
+      grid-template-columns: 200px 1fr;
+      gap: 4px 12px;
+      background: var(--tint);
+      border: 1px solid var(--line);
+      border-radius: 5px;
+      padding: 10px 12px;
+      margin: 8px 0;
+      font-size: 13.5px;
+    }
+    .kv-key {
+      font-weight: 600;
+      color: var(--muted);
+    }
+    .kv-val {
+      color: var(--ink);
+    }
+
+    /* Two-column version cards */
+    .cards {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin: 10px 0 12px;
+    }
+    .card {
+      border: 1px solid var(--line);
+      border-radius: 5px;
+      padding: 11px 13px;
+      background: var(--paper);
+      break-inside: avoid;
+    }
+    .card-title {
+      font-weight: 700;
+      font-size: 14.5px;
+      color: var(--ink);
+      margin: 0 0 6px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .ver-tag {
+      font-size: 12px;
+      font-weight: 700;
+      padding: 1px 8px;
+      border-radius: 4px;
+      background: var(--accent);
+      color: #ffffff;
+    }
+    .card ul {
+      padding-left: 16px;
+      font-size: 13.5px;
+    }
+
+    a {
+      color: var(--accent);
+      text-decoration: underline;
+      word-break: break-word;
+    }
+    code {
+      font-family: Consolas, "Cascadia Mono", ui-monospace, monospace;
+      font-size: 12.5px;
+      background: #edf1f5;
+      padding: 1px 5px;
+      border-radius: 3px;
+      color: #0f2942;
+    }
+
+    .footer {
+      margin-top: 22px;
+      padding-top: 10px;
+      border-top: 1px solid var(--line);
+      font-size: 12px;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    /* Mobile */
+    @media (max-width: 640px) {
+      .sheet {
+        margin: 0;
+        border: 0;
+        border-radius: 0;
+        padding: 20px 16px 24px;
+      }
+      h1 { font-size: 20px; }
+      .kv-grid { grid-template-columns: 1fr; gap: 2px; }
+      .kv-key { margin-top: 6px; }
+      .cards { grid-template-columns: 1fr; }
+    }
+
+    /* A4 Print / PDF */
+    @page {
+      size: A4;
+      margin: 13mm 14mm 13mm 14mm;
+    }
+    @media print {
+      html, body {
+        background: #ffffff;
+        font-size: 12.5px;
+        line-height: 1.42;
+      }
+      .sheet {
+        max-width: none;
+        margin: 0;
+        padding: 0;
+        border: 0;
+        border-radius: 0;
+      }
+      h1 { font-size: 20px; }
+      h2 { font-size: 14.5px; margin-bottom: 7px; }
+      section { margin: 13px 0; }
+      .callout { padding: 9px 12px; margin: 9px 0 11px; font-size: 12px; }
+      .kv-grid { padding: 8px 10px; font-size: 12px; grid-template-columns: 175px 1fr; }
+      .card { padding: 9px 11px; }
+      .card ul { font-size: 12px; }
+      .doc-head { padding-bottom: 10px; margin-bottom: 12px; }
+      .footer { margin-top: 14px; font-size: 11px; }
+      a { text-decoration: none; color: var(--accent); }
+    }
+  </style>
+</head>
+<body>
+  <main class="sheet">
+    <header class="doc-head">
+      <div class="eyebrow">
+        <span>Univerzitet „Union – Nikola Tesla“</span>
+        <span>FGM Beograd · 2026/2027</span>
+      </div>
+      <h1>Besplatna edukativna licenca za AutoCAD 2025 i Revit 2025</h1>
+      <p class="purpose">
+        Kratko uputstvo korak po korak za studente — <strong>Fakultet za graditeljski menadžment (FGM), Beograd</strong> — za preuzimanje i aktivaciju zvanične studentske licence na ličnom računaru.
+      </p>
+      <div class="meta-bar">
+        <span class="pill">AutoCAD 2025</span>
+        <span class="pill">Revit 2025</span>
+        <span class="pill pill-neutral">Besplatno · 1 godina (obnovljivo)</span>
+        <span class="pill pill-neutral">Do 3 lična uređaja</span>
+      </div>
+    </header>
+
+    <div class="callout callout-info">
+      <strong>Pre nego što kreneš:</strong> otvaranje naloga i instalacija obično traju 15–30 minuta, ali ako sistem zatraži ručnu proveru dokumenta, odobrenje može potrajati od nekoliko sati do 2 radna dana. <strong>Uradi ovo nekoliko dana pre vežbi</strong>, ne veče pred predaju.
+    </div>
+
+    <section>
+      <h2><span class="step-num">1</span> Šta ti treba pre početka</h2>
+      <ol>
+        <li><strong>Mejl adresa:</strong> najbolje fakultetski mejl (ako ga imaš, npr. <code>@unionnikolatesla.edu.rs</code> ili <code>@fgm.edu.rs</code>), a može i tvoj lični mejl koji redovno koristiš.</li>
+        <li><strong>Jedan dokument kao dokaz studiranja</strong> (PDF ili jasna fotografija telefonom, bez odsjaja):
+          <ul>
+            <li><strong>Potvrda / uverenje o studiranju</strong> iz studentske službe za tekuću akademsku godinu <strong>2026/2027</strong>, <strong>ILI</strong></li>
+            <li><strong>Indeks</strong> — prva strana sa imenom i fotografijom + strana sa upisom/overom tekućeg semestra (spojeno u jedan PDF ili dve jasne slike).</li>
+          </ul>
+        </li>
+        <li>Na dokumentu moraju da se jasno vide <strong>tri podatka</strong>: tvoje <strong>puno ime i prezime</strong> (identično kao na Autodesk nalogu), tačan naziv ustanove (<strong>Univerzitet „Union – Nikola Tesla“</strong> / <strong>Fakultet za graditeljski menadžment</strong>) i <strong>datum / akademska godina 2026/2027</strong>. <em>Prihvataju se i latinica i ćirilica; latinica obično brže prolazi automatsku proveru.</em></li>
+      </ol>
+    </section>
+
+    <section>
+      <h2><span class="step-num">2</span> Otvaranje Autodesk naloga i potvrda statusa (SheerID)</h2>
+      <ol>
+        <li>Otvori zvaničnu stranicu: <a href="https://www.autodesk.com/education/edu-software/overview">https://www.autodesk.com/education/edu-software/overview</a></li>
+        <li>Klikni na <strong>Get Started</strong> (ili <strong>Sign In → Create Account</strong>) i unesi ime i prezime tačno kako piše u indeksu ili na potvrdi, pa potvrdi mejl adresu preko linka koji stigne.</li>
+        <li>U formi za potvrdu studentskog statusa (<strong>SheerID</strong>) unesi sledeće podatke:
+          <div class="kv-grid">
+            <div class="kv-key">Educational role</div>
+            <div class="kv-val"><code>Student</code></div>
+            <div class="kv-key">Country / Region</div>
+            <div class="kv-val"><code>Serbia</code></div>
+            <div class="kv-key">Institution type</div>
+            <div class="kv-val"><code>University / Post-Secondary</code></div>
+            <div class="kv-key">Name of educational institution</div>
+            <div class="kv-val">kucaj <code>Union</code> ili <code>Nikola Tesla</code> i izaberi <strong>Univerzitet „Union – Nikola Tesla“</strong> (<em>University "Union - Nikola Tesla"</em>).</div>
+          </div>
+          <div class="callout callout-warn">
+            <strong class="label">VAŽNO — Pazi na sličan naziv univerziteta:</strong> U Beogradu postoji i drugi univerzitet pod imenom <em>Univerzitet Union</em> (bez „Nikola Tesla“). Nemoj izabrati njega, jer se onda naziv na potvrdi neće poklopiti i verifikacija će biti odbijena.
+            <br><em>(Ako našeg univerziteta u tom trenutku nema na spisku, klikni na opciju za dodavanje ustanove — odobrenje traje do 7 dana — i javi se profesoru.)</em>
+          </div>
+        </li>
+        <li>Ako sistem zatraži dokument (rok za slanje je 14 dana), otpremi potvrdu o studiranju ili indeks u PDF/JPG/PNG formatu.</li>
+        <li>Kada dobiješ mejl da je pristup potvrđen (<em>"Congrats! You're confirmed"</em>), možeš preuzeti programe.</li>
+      </ol>
+    </section>
+
+    <section>
+      <h2><span class="step-num">3</span> Preuzimanje i instalacija — zaključana verzija 2025</h2>
+      <p style="margin: 0 0 8px;">Vrati se na <a href="https://www.autodesk.com/education/edu-software/overview">autodesk.com/education/edu-software/overview</a>, prijavi se i preuzmi oba programa sa <strong>tačno ovim podešavanjima</strong>:</p>
+      <div class="cards">
+        <div class="card">
+          <div class="card-title">Autodesk AutoCAD <span class="ver-tag">2025</span></div>
+          <ul>
+            <li><strong>OS:</strong> Windows (ili macOS za Mac)</li>
+            <li><strong>Verzija:</strong> <code>2025</code></li>
+            <li><strong>Jezik:</strong> <code>English</code></li>
+            <li>Klikni <strong>Install</strong> ili <strong>Download</strong></li>
+          </ul>
+        </div>
+        <div class="card">
+          <div class="card-title">Autodesk Revit <span class="ver-tag">2025</span></div>
+          <ul>
+            <li><strong>OS:</strong> Windows (samo Windows)</li>
+            <li><strong>Verzija:</strong> <code>2025</code> <strong>(obavezno!)</strong></li>
+            <li><strong>Jezik:</strong> <code>English</code></li>
+            <li>Klikni <strong>Install</strong> ili <strong>Download</strong></li>
+          </ul>
+        </div>
+      </div>
+      <div class="callout callout-warn">
+        <strong class="label">VEOMA VAŽNO ZA REVIT:</strong> Revit <strong>ne može</strong> da otvori fajl sačuvan u novijoj verziji (npr. fajl iz Revita 2026 ne može se otvoriti u Revitu 2025). Zato svi na predmetu instaliramo <strong>tačno Revit 2025</strong> i <strong>AutoCAD 2025</strong> na engleskom jeziku.
+      </div>
+    </section>
+
+    <section>
+      <h2><span class="step-num">4</span> Provera da je licenca aktivna</h2>
+      <ol>
+        <li>Pokreni AutoCAD 2025 (ili Revit 2025) i prijavi se svojim Autodesk nalogom.</li>
+        <li>U gornjem desnom uglu programa klikni na ikonicu profila → <strong>Manage License</strong>.</li>
+        <li>Treba da stoji aktivna edukativna licenca (<em>Educational / Student</em>), bez odbrojavanja za 30-dnevnu probnu verziju (<em>Trial</em>).</li>
+        <li>Pregled aktivnih licenci i datuma isteka uvek je dostupan na <a href="https://manage.autodesk.com">https://manage.autodesk.com</a> → <em>All Products and Services</em>.</li>
+      </ol>
+    </section>
+
+    <section>
+      <h2><span class="step-num">5</span> Korisne napomene (Mac, hardver, obnova i pomoć)</h2>
+      <ul>
+        <li><strong>Ako koristiš Mac (macOS):</strong> AutoCAD 2025 postoji za macOS (uz manje razlike u interfejsu u odnosu na Windows). <strong>Revit ne postoji za macOS</strong> — radi isključivo na Windows-u (na Mac-u samo preko virtuelne mašine, npr. Parallels + Windows, što je znatno zahtevnije). Za komforan rad u Revitu preporuka je Windows računar sa 16 GB RAM-a i bar 30 GB slobodnog prostora na SSD-u.</li>
+        <li><strong>Edukativni žig:</strong> Fajlovi snimljeni iz studentske verzije AutoCAD-a imaju edukativnu oznaku pri štampi po ivici lista — to je potpuno normalno za nastavu i ne smeta radu.</li>
+        <li><strong>Godišnja obnova:</strong> Oko 30 dana pre isteka godine stići će ti mejl od Autodeska (<em>Renew Now</em>). Dovoljno je obnoviti status — <strong>programe ne moraš ponovo da instaliraš</strong>.</li>
+        <li><strong>Ako zapne verifikacija:</strong> Ako SheerID odbije ćirilični dokument ili ne prepozna potvrdu, piši na <code>customerservice@sheerID.com</code> ili koristi <em>Autodesk Education Support</em> formu za ručni pregled, i javi se profesoru pre vežbi.</li>
+      </ul>
+    </section>
+
+    <footer class="footer">
+      <span>Univerzitet „Union – Nikola Tesla“ · Fakultet za graditeljski menadžment (FGM), Beograd</span>
+      <span>AutoCAD 2025 &amp; Revit 2025 · akademska 2026/2027</span>
+    </footer>
+  </main>
+</body>
+</html>

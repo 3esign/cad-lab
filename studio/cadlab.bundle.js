@@ -1,0 +1,5875 @@
+/* cad-lab bundle — generisano iz tools/build-studio.js, ne menjati rucno */
+(function (g) {
+  var defs = {}, cache = {};
+  function norm(from, req) { var b = from.split("/"); b.pop(); req.split("/").forEach(function (p) { if (p === "..") b.pop(); else if (p !== ".") b.push(p); }); var s = b.join("/"); return /\.js$/.test(s) ? s : s + ".js"; }
+  function load(id) { if (cache[id]) return cache[id].exports; var m = cache[id] = { exports: {} }; if (!defs[id]) throw new Error("cadlab: nema modula " + id); defs[id](m, m.exports, function (r) { return load(norm(id, r)); }); return m.exports; }
+  defs["core/geom.js"] = function (module, exports, require) {
+'use strict';
+/**
+ * cadlab / core / geom.js
+ * Cista 2D geometrija za WebCAD jezgro. Bez zavisnosti.
+ * Sve koordinate u "drawing units" (AutoCAD: 1 jedinica = 1 mm u modelu 1:1).
+ */
+
+/**
+ * Tolerancije na jednom mestu (sve duzine u mm, uglovi u radijanima).
+ *   nula   — numericka nula: determinanta, kvadrat duzine
+ *   param  — parametar t na duzi i ugao; EPS je isto sto i param
+ *   tacka  — dve tacke ili tacka i duz se smatraju poklopljenim
+ * Ocenjivac (katalog/grader.js) ima svoju toleranciju crteza od 0,05 mm.
+ */
+const TOL = Object.freeze({ nula: 1e-12, param: 1e-9, tacka: 1e-7 });
+const EPS = TOL.param;
+
+const V = {
+  add: (a, b) => ({ x: a.x + b.x, y: a.y + b.y }),
+  sub: (a, b) => ({ x: a.x - b.x, y: a.y - b.y }),
+  mul: (a, k) => ({ x: a.x * k, y: a.y * k }),
+  dot: (a, b) => a.x * b.x + a.y * b.y,
+  cross: (a, b) => a.x * b.y - a.y * b.x,
+  len: (a) => Math.hypot(a.x, a.y),
+  len2: (a) => a.x * a.x + a.y * a.y,
+  dist: (a, b) => Math.hypot(a.x - b.x, a.y - b.y),
+  dist2: (a, b) => (a.x - b.x) ** 2 + (a.y - b.y) ** 2,
+  neg: (a) => ({ x: -a.x, y: -a.y }),
+  perp: (a) => ({ x: -a.y, y: a.x }),          // rotacija +90 (CCW)
+  norm: (a) => {
+    const l = Math.hypot(a.x, a.y);
+    return l < EPS ? { x: 0, y: 0 } : { x: a.x / l, y: a.y / l };
+  },
+  rot: (p, ang, o = { x: 0, y: 0 }) => {
+    const c = Math.cos(ang), s = Math.sin(ang);
+    const dx = p.x - o.x, dy = p.y - o.y;
+    return { x: o.x + dx * c - dy * s, y: o.y + dx * s + dy * c };
+  },
+  eq: (a, b, tol = TOL.param) => Math.abs(a.x - b.x) <= tol && Math.abs(a.y - b.y) <= tol,
+};
+
+const deg = (r) => (r * 180) / Math.PI;
+const rad = (d) => (d * Math.PI) / 180;
+const normAngle = (a) => {
+  let r = a % (Math.PI * 2);
+  if (r < 0) r += Math.PI * 2;
+  return r;
+};
+/** Potpisani ugao u radijanima (-pi, pi] izmedju vektora a i b. */
+const signedAngle = (a, b) => {
+  const ang = Math.atan2(V.cross(a, b), V.dot(a, b));
+  return ang === -Math.PI ? Math.PI : ang;
+};
+
+/* ------------------------------------------- tacka i duz: jedna projekcija */
+
+/** Parametar t projekcije tacke p na pravu a-b (t=0 u a, t=1 u b); 0 za duz nulte duzine. */
+function parametarNaDuzi(p, a, b) {
+  const ab = V.sub(b, a);
+  const l2 = V.len2(ab);
+  return l2 < TOL.nula ? 0 : V.dot(V.sub(p, a), ab) / l2;
+}
+const tackaNaDuzi = (a, b, t) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+
+/** Najbliza tacka duzi a-b (ogranicena krajevima): {x, y, t}. */
+function najblizaNaDuzi(p, a, b) {
+  const t = Math.max(0, Math.min(1, parametarNaDuzi(p, a, b)));
+  return { ...tackaNaDuzi(a, b, t), t };
+}
+
+/** Projekcija tacke p na (beskonacnu) pravu a-b: {point, t, dist}. */
+function projectOnLine(p, a, b) {
+  const t = parametarNaDuzi(p, a, b);
+  const point = tackaNaDuzi(a, b, t);
+  return { point, t, dist: V.dist(p, point) };
+}
+
+/** Da li tacka p lezi na duzi a-b (ukljucujuci krajeve). */
+function pointInSegment(p, a, b, tol = TOL.tacka) {
+  const t = parametarNaDuzi(p, a, b);
+  if (t < -TOL.param || t > 1 + TOL.param) return false;
+  return V.dist(tackaNaDuzi(a, b, t), p) <= tol;
+}
+
+/** Presek dve prave (beskonacne). Vraca null ako su paralelne. */
+function lineLineIntersect(a1, a2, b1, b2, tol = TOL.param) {
+  const r = V.sub(a2, a1);
+  const s = V.sub(b2, b1);
+  const den = V.cross(r, s);
+  if (Math.abs(den) < tol) return null;
+  const qp = V.sub(b1, a1);
+  const t = V.cross(qp, s) / den;
+  const u = V.cross(qp, r) / den;
+  return { t, u, point: { x: a1.x + r.x * t, y: a1.y + r.y * t } };
+}
+
+/** Presek duzi a1-a2 i b1-b2 (parametarsko t,u u [0,1]). */
+function segSegIntersect(a1, a2, b1, b2) {
+  const r = V.sub(a2, a1);
+  const s = V.sub(b2, b1);
+  const den = V.cross(r, s);
+  if (Math.abs(den) < TOL.nula) return null;
+  const qp = V.sub(b1, a1);
+  const t = V.cross(qp, s) / den;
+  const u = V.cross(qp, r) / den;
+  const van = (x) => x < -TOL.param || x > 1 + TOL.param;
+  if (van(t) || van(u)) return null;
+  return { t, u, point: { x: a1.x + r.x * t, y: a1.y + r.y * t } };
+}
+
+/** Presek prave i kruga -> nula, jedna ili dve tacke. */
+function lineCircleIntersect(a, b, c, r) {
+  if (V.dist2(a, b) < TOL.nula) return [];   // duz nulte duzine nema pravac
+  const d = V.norm(V.sub(b, a));
+  const f = V.sub(a, c);
+  const A = V.dot(d, d);
+  const B = 2 * V.dot(f, d);
+  const C = V.dot(f, f) - r * r;
+  const disc = B * B - 4 * A * C;
+  if (disc < 0) return [];
+  if (Math.abs(disc) < TOL.nula) {
+    const t = -B / (2 * A);
+    return [{ x: a.x + d.x * t, y: a.y + d.y * t, t }];
+  }
+  const sq = Math.sqrt(disc);
+  const t1 = (-B + sq) / (2 * A);
+  const t2 = (-B - sq) / (2 * A);
+  const mk = (t) => ({ x: a.x + d.x * t, y: a.y + d.y * t, t });
+  return [mk(t1), mk(t2)];
+}
+
+/** Presek dva kruga -> nula, jedna ili dve tacke. */
+function circleCircleIntersect(c1, r1, c2, r2) {
+  const d = V.dist(c1, c2);
+  if (d < EPS || d > r1 + r2 + EPS) return [];
+  if (d < Math.abs(r1 - r2) - EPS) return [];
+  if (Math.abs(d - (r1 + r2)) < EPS || Math.abs(d - Math.abs(r1 - r2)) < EPS) {
+    const t = (r1 * r1 - r2 * r2 + d * d) / (2 * d);
+    const base = { x: c1.x + (c2.x - c1.x) * (t / d), y: c1.y + (c2.y - c1.y) * (t / d) };
+    return [base];
+  }
+  const t = (r1 * r1 - r2 * r2 + d * d) / (2 * d);
+  const h = Math.sqrt(Math.max(0, r1 * r1 - t * t));
+  const mid = { x: c1.x + (c2.x - c1.x) * (t / d), y: c1.y + (c2.y - c1.y) * (t / d) };
+  const off = { x: (-(c2.y - c1.y) * h) / d, y: ((c2.x - c1.x) * h) / d };
+  return [{ x: mid.x + off.x, y: mid.y + off.y }, { x: mid.x - off.x, y: mid.y - off.y }];
+}
+
+/**
+ * Krug kroz tri tacke: {center, r} ili null kad su tacke na istoj pravoj (ili se dve poklapaju).
+ * Racuna se od tacke a, da velike koordinate ne gube tacnost.
+ */
+function krugKrozTriTacke(a, b, c) {
+  const bx = b.x - a.x, by = b.y - a.y, cx = c.x - a.x, cy = c.y - a.y;
+  const d = 2 * (bx * cy - by * cx);
+  const b2 = bx * bx + by * by, c2 = cx * cx + cy * cy;
+  if (Math.abs(d) <= 1e-9 * Math.sqrt(b2 * c2)) return null;
+  const ux = (cy * b2 - by * c2) / d, uy = (bx * c2 - cx * b2) / d;
+  return { center: { x: a.x + ux, y: a.y + uy }, r: Math.hypot(ux, uy) };
+}
+
+/** Ugaoni razmak dve tacke oko centra, u radijanima, u [0, 2pi). */
+function centralAngle(center, p) {
+  return normAngle(Math.atan2(p.y - center.y, p.x - center.x));
+}
+
+/* ------------------------------------------------- afina preslikavanja */
+
+/**
+ * Preslikavanje T = [a, b, c, d, e, f]:  x' = a*x + b*y + e,  y' = c*x + d*y + f.
+ * MOVE, ROTATE, MIRROR i ARRAY su samo razlicite matrice iste funkcije.
+ */
+const Afino = Object.freeze({
+  pomeraj: (dx, dy) => [1, 0, 0, 1, dx, dy],
+  /** Rotacija za ugao (radijani, CCW) oko tacke o. */
+  rotacija: (ug, o = { x: 0, y: 0 }) => {
+    const c = Math.cos(ug), s = Math.sin(ug);
+    return [c, -s, s, c, o.x - c * o.x + s * o.y, o.y - s * o.x - c * o.y];
+  },
+  /** Ogledalo preko prave kroz tacku t sa smerom u; null ako smer nema duzinu. */
+  ogledalo: (t, smer) => {
+    const u = V.norm(smer);
+    if (V.len(u) < EPS) return null;
+    const a = u.x * u.x - u.y * u.y, b = 2 * u.x * u.y;
+    return [a, b, b, -a, t.x - a * t.x - b * t.y, t.y - b * t.x + a * t.y];
+  },
+  primeni: (T, p) => ({ x: T[0] * p.x + T[1] * p.y + T[4], y: T[2] * p.x + T[3] * p.y + T[5] }),
+  /** Determinanta: < 0 znaci da preslikavanje obrce smer obilaska (ogledalo). */
+  det: (T) => T[0] * T[3] - T[1] * T[2],
+});
+
+/** Pravougaonik kao polilinija (zatvorena). */
+function rectPolyline(x1, y1, x2, y2) {
+  return [
+    { x: x1, y: y1 },
+    { x: x2, y: y1 },
+    { x: x2, y: y2 },
+    { x: x1, y: y2 },
+    { x: x1, y: y1 },
+  ];
+}
+
+/** Pravilni mnogougao (centar, poluprečnik, broj strana, poluprečnik ili upisani). */
+function polygonPoints(center, r, n, inscribed = true, phase = 0) {
+  const pts = [];
+  const rr = inscribed ? r : r / Math.cos(Math.PI / n);
+  for (let i = 0; i < n; i++) {
+    const a = phase + (i * 2 * Math.PI) / n;
+    pts.push({ x: center.x + rr * Math.cos(a), y: center.y + rr * Math.sin(a) });
+  }
+  pts.push({ ...pts[0] });
+  return pts;
+}
+
+module.exports = {
+  TOL, EPS, V, deg, rad, normAngle, signedAngle,
+  parametarNaDuzi, tackaNaDuzi, najblizaNaDuzi, projectOnLine, pointInSegment, Afino,
+  lineLineIntersect, segSegIntersect,
+  lineCircleIntersect, circleCircleIntersect, krugKrozTriTacke,
+  centralAngle,
+  rectPolyline, polygonPoints,
+};
+
+};
+  defs["core/doc.js"] = function (module, exports, require) {
+'use strict';
+/**
+ * cadlab / core / doc.js
+ * Model dokumenta (crteža) — minimalan, ali dovoljan za nastavne zadatke.
+ */
+
+const {
+  V, TOL, EPS, normAngle, najblizaNaDuzi, pointInSegment, Afino, parametarNaDuzi, tackaNaDuzi,
+  lineLineIntersect, lineCircleIntersect, circleCircleIntersect, krugKrozTriTacke,
+} = require('./geom');
+const KOTA = require('./kota');
+
+/** Kota (DIMENSION) kao duzi: pomocne i kotna linija i ivice strelica (izbor i crtanje; OSNAP i presek je ne vide). */
+function duziKote(e) {
+  const c = KOTA.crtez(e);
+  return c ? [...c.duzi, ...c.strelice.flatMap((t) => [[t[0], t[1]], [t[1], t[2]], [t[2], t[0]]])] : [];
+}
+
+let uid = 0;
+/** Oznaka koja jos ne postoji u crtezu (crtez ucitan iz fajla vec moze imati E1, E2...). */
+function noviId(doc) {
+  let id;
+  do id = `E${++uid}`; while (doc.entities.some((x) => x.id === id));
+  return id;
+}
+
+/** Podrazumevani stil sloja (jedno mesto za doc, dxf i cadpack). */
+const noviSloj = (name) => ({ name, color: 7, linetype: 'CONTINUOUS', lineweight: 25 });
+
+function makeDoc(opts = {}) {
+  return {
+    entities: [],
+    layers: opts.layers ? { ...opts.layers } : { '0': noviSloj('0') },
+    currentLayer: opts.currentLayer || '0',
+    units: 'mm',
+    precision: 3,
+  };
+}
+
+const layerOf = (doc, name) => {
+  if (!doc.layers[name]) doc.layers[name] = noviSloj(name);
+  return doc.layers[name];
+};
+
+function addEntity(doc, ent) {
+  const e = { ...ent, layer: ent.layer || doc.currentLayer };
+  if (!e.id || doc.entities.some((x) => x.id === e.id)) e.id = noviId(doc);
+  doc.entities.push(e);
+  return e;
+}
+
+function removeEntity(doc, id) {
+  const i = doc.entities.findIndex((e) => e.id === id);
+  if (i < 0) return false;
+  doc.entities.splice(i, 1);
+  return true;
+}
+
+function findEntity(doc, id) {
+  return doc.entities.find((e) => e.id === id) || null;
+}
+
+/* ------------------------------------------------------------------ LUK */
+
+/** Raspon luka u radijanima (uvek > 0, do 2pi; isti pocetni i krajnji ugao = pun krug). */
+function arcSweep(e) {
+  let s = e.endAngle - e.startAngle;
+  while (s <= TOL.nula) s += Math.PI * 2;
+  return s;
+}
+
+/** Da li ugao (radijani) lezi na luku (CCW od startAngle do endAngle, sa tolerancijom na oba kraja). */
+function angleOnArc(e, ang) {
+  const rel = normAngle(ang - e.startAngle);
+  return rel <= arcSweep(e) + EPS || rel >= Math.PI * 2 - EPS;
+}
+
+function arcPoint(e, ang) {
+  return { x: e.center.x + e.r * Math.cos(ang), y: e.center.y + e.r * Math.sin(ang) };
+}
+
+const arcMidPoint = (e) => arcPoint(e, e.startAngle + arcSweep(e) / 2);
+
+const ugaoOd = (c, p) => Math.atan2(p.y - c.y, p.x - c.x);
+
+/**
+ * Luk kroz tri tacke (AutoCAD ARC podrazumevano): pocetak a, tacka na luku m, kraj b.
+ * Luk se uvek cuva u smeru suprotnom kazaljci (CCW), pa kad tacke idu u smeru kazaljke,
+ * pocetak i kraj zamenjuju mesta. null kad su tacke na istoj pravoj.
+ */
+function lukKrozTriTacke(a, m, b) {
+  const k = krugKrozTriTacke(a, m, b);
+  if (!k) return null;
+  const ccw = V.cross(V.sub(m, a), V.sub(b, m)) > 0;
+  const [od, ka] = ccw ? [a, b] : [b, a];
+  return { type: 'ARC', center: k.center, r: k.r, startAngle: normAngle(ugaoOd(k.center, od)), endAngle: normAngle(ugaoOd(k.center, ka)) };
+}
+
+/**
+ * Luk zadat centrom, pocetnom tackom (poluprecnik) i tackom koja odredjuje krajnji ugao
+ * (AutoCAD ARC > Centar: luk ide CCW od pocetka). null kad je poluprecnik 0 ili su uglovi isti.
+ */
+function lukOdCentra(c, pocetak, kraj) {
+  const r = V.dist(c, pocetak);
+  if (r < TOL.tacka || V.dist(c, kraj) < TOL.tacka) return null;
+  const startAngle = normAngle(ugaoOd(c, pocetak)), endAngle = normAngle(ugaoOd(c, kraj));
+  if (Math.abs(normAngle(endAngle - startAngle)) < EPS) return null;
+  return { type: 'ARC', center: { x: c.x, y: c.y }, r, startAngle, endAngle };
+}
+
+/* ------------------------------------------------------- PO TIPU OBJEKTA */
+
+/**
+ * Prave: LINE, RAY i XLINE su odredjene istim dvema tackama p1 i p2 (pravac p1 -> p2);
+ * razlikuju se samo po opsegu parametra t na toj pravoj (tacka = p1 + t * (p2 - p1)).
+ * LINE [0, 1], RAY [0, +beskonacno) od p1 kroz p2, XLINE (-beskonacno, +beskonacno).
+ * Tako pomeranje, ogledanje i offset rade isto za sve tri, a razlika je na jednom mestu.
+ */
+const OPSEG_PRAVE = Object.freeze({ LINE: [0, 1], RAY: [0, Infinity], XLINE: [-Infinity, Infinity] });
+const jePrava = (e) => !!(e && OPSEG_PRAVE[e.type]);
+/** Beskonacan objekat (XLINE, RAY): nema duzinu, ne ocenjuje se i ne staje u prozor. */
+const beskonacan = (e) => jePrava(e) && e.type !== 'LINE';
+
+/** Pravolinijski delovi objekta: LINE -> 1 duz, LWPOLYLINE -> stranice (i zatvarajuca ako je closed). */
+function segmenti(e) {
+  if (e.type === 'LINE') return [[e.p1, e.p2]];
+  if (e.type !== 'LWPOLYLINE') return [];
+  const vs = e.vertices, out = [];
+  for (let i = 0; i + 1 < vs.length; i++) out.push([vs[i], vs[i + 1]]);
+  if (e.closed && vs.length > 2) out.push([vs[vs.length - 1], vs[0]]);
+  return out;
+}
+
+/** Krajnje tacke entiteta (za END snap i za presek). */
+function endpoints(e) {
+  switch (e.type) {
+    case 'LINE': return [e.p1, e.p2];
+    case 'ARC': return [arcPoint(e, e.startAngle), arcPoint(e, e.endAngle)];
+    case 'LWPOLYLINE': return e.vertices.length ? [e.vertices[0], e.vertices[e.vertices.length - 1]] : [];
+    case 'RAY': return [e.p1];
+    default: return [];   // XLINE nema krajeve
+  }
+}
+
+/**
+ * Tacka na entitetu najbliza zadatoj tacki.
+ * Za ARC: ako projekcija pada van opsega luka, vraca blizi kraj.
+ */
+function closestPointOn(e, p) {
+  switch (e.type) {
+    case 'LINE':
+    case 'LWPOLYLINE': {
+      let best = null, bd = Infinity;
+      for (const [a, b] of segmenti(e)) {
+        const q = najblizaNaDuzi(p, a, b);
+        const d = V.dist(q, p);
+        if (d < bd) { bd = d; best = q; }
+      }
+      return best;
+    }
+    case 'RAY':
+    case 'XLINE': {
+      const [t0, t1] = OPSEG_PRAVE[e.type];
+      return tackaNaDuzi(e.p1, e.p2, Math.max(t0, Math.min(t1, parametarNaDuzi(p, e.p1, e.p2))));
+    }
+    case 'CIRCLE': {
+      const d = V.sub(p, e.center);
+      const l = V.len(d);
+      const k = l < TOL.nula ? 1 : e.r / l;
+      return { x: e.center.x + d.x * k, y: e.center.y + d.y * k };
+    }
+    case 'ARC': {
+      const a = Math.atan2(p.y - e.center.y, p.x - e.center.x);
+      if (angleOnArc(e, a)) return arcPoint(e, a);
+      const [start, end] = endpoints(e);
+      return V.dist(start, p) <= V.dist(end, p) ? start : end;
+    }
+    case 'DIMENSION': {
+      let best = null, bd = Infinity;
+      for (const [a, b] of duziKote(e)) {
+        const q = najblizaNaDuzi(p, a, b), d = V.dist(q, p);
+        if (d < bd) { bd = d; best = q; }
+      }
+      return best;
+    }
+    default: return null;
+  }
+}
+
+/** Dužina entiteta (za CAD, ARC length). */
+function entityLength(e) {
+  switch (e.type) {
+    case 'LINE':
+    case 'LWPOLYLINE': return segmenti(e).reduce((s, [a, b]) => s + V.dist(a, b), 0);
+    case 'CIRCLE': return 2 * Math.PI * e.r;
+    case 'ARC': return e.r * arcSweep(e);
+    default: return 0;
+  }
+}
+
+/* --------------------------------------------------------------- PRESEK */
+
+/** Objekat rastavljen na proste delove: duzi {a, b}, prave {a, b, opseg} i kruznice {c, r} (luk nosi i ogranicenje ugla). */
+function prostiDelovi(e) {
+  switch (e.type) {
+    case 'LINE':
+    case 'LWPOLYLINE': return segmenti(e).map(([a, b]) => ({ a, b }));
+    case 'RAY':
+    case 'XLINE': return [{ a: e.p1, b: e.p2, opseg: OPSEG_PRAVE[e.type] }];
+    case 'CIRCLE': return [{ c: e.center, r: e.r }];
+    case 'ARC': return [{ c: e.center, r: e.r, luk: e }];
+    default: return [];
+  }
+}
+const naLuku = (k, p) => !k.luk || angleOnArc(k.luk, Math.atan2(p.y - k.c.y, p.x - k.c.x));
+/** Tacka sa prave a-b je na delu: duz (bez opsega) ili zrak/beskonacna prava (opseg parametra). */
+function naDelu(d, p) {
+  if (!d.opseg) return pointInSegment(p, d.a, d.b);
+  const t = parametarNaDuzi(p, d.a, d.b);
+  return t >= d.opseg[0] - TOL.param && t <= d.opseg[1] + TOL.param;
+}
+
+function presekDelova(A, B) {
+  if (A.a && B.a) {
+    const h = lineLineIntersect(A.a, A.b, B.a, B.b);
+    return h && naDelu(A, h.point) && naDelu(B, h.point) ? [h.point] : [];
+  }
+  if (A.a || B.a) {
+    const [d, k] = A.a ? [A, B] : [B, A];
+    return lineCircleIntersect(d.a, d.b, k.c, k.r).map((h) => ({ x: h.x, y: h.y }))
+      .filter((p) => naDelu(d, p) && naLuku(k, p));
+  }
+  return circleCircleIntersect(A.c, A.r, B.c, B.r).filter((p) => naLuku(A, p) && naLuku(B, p));
+}
+
+/**
+ * Stvarni preseci dva objekta (samo na samim objektima, nikad na produzetku).
+ * Jedino mesto za presek: koriste ga TRIM, EXTEND i INT snap.
+ */
+function intersectPair(A, B) {
+  const out = [];
+  for (const a of prostiDelovi(A)) {
+    for (const b of prostiDelovi(B)) {
+      for (const p of presekDelova(a, b)) if (!out.some((q) => V.dist(q, p) <= TOL.tacka)) out.push(p);
+    }
+  }
+  return out;
+}
+
+/* --------------------------------------------------------- PRESLIKAVANJE */
+
+/**
+ * Objekat preslikan afinim preslikavanjem T (geom.Afino). Vazi za slicnosti:
+ * pomeraj, rotaciju, ogledalo i njihove kombinacije. Ogledalo (det < 0) obrce
+ * smer luka, pa se pocetni i krajnji ugao menjaju. Ostala svojstva (id, sloj) ostaju.
+ */
+function preslikaj(e, T) {
+  const f = (p) => Afino.primeni(T, p);
+  const k = JSON.parse(JSON.stringify(e));
+  const det = Afino.det(T), skala = Math.sqrt(Math.abs(det));
+  switch (e.type) {
+    case 'LINE':
+    case 'RAY':
+    case 'XLINE': k.p1 = f(e.p1); k.p2 = f(e.p2); break;
+    case 'LWPOLYLINE': k.vertices = e.vertices.map(f); break;
+    case 'CIRCLE': k.center = f(e.center); k.r = e.r * skala; break;
+    case 'ARC': {
+      k.center = f(e.center); k.r = e.r * skala;
+      const ug = Math.atan2(T[2], T[0]);   // ugao rotacije, odnosno 2*ugao ose ogledala
+      if (det >= 0) { k.startAngle = normAngle(e.startAngle + ug); k.endAngle = normAngle(e.endAngle + ug); }
+      else { k.startAngle = normAngle(ug - e.endAngle); k.endAngle = normAngle(ug - e.startAngle); }
+      break;
+    }
+    case 'DIMENSION': return KOTA.preslikajKotu(e, f);
+    default: if (e.p1) k.p1 = f(e.p1);   // TEXT, POINT
+  }
+  return k;
+}
+
+/* ------------------------------------------------ PROZOR I CRTANJE NA EKRANU */
+
+/** Okvir dve suprotne tacke: {minx, miny, maxx, maxy}. */
+const okvirTacaka = (a, b) => ({ minx: Math.min(a.x, b.x), miny: Math.min(a.y, b.y), maxx: Math.max(a.x, b.x), maxy: Math.max(a.y, b.y) });
+const uOkviru = (o, p) => p.x >= o.minx - TOL.tacka && p.x <= o.maxx + TOL.tacka && p.y >= o.miny - TOL.tacka && p.y <= o.maxy + TOL.tacka;
+const VELIKI_OKVIR = Object.freeze({ minx: -1e5, miny: -1e5, maxx: 1e5, maxy: 1e5 });
+
+const MAX_TETIVA = 1024;
+/**
+ * Krug ili luk kao niz tetiva [[a, b], ...]: strela tetive je najvise 1/2000 sirine okvira
+ * (na ekranu manje od piksela), a pun krug ima bar 64 tetive.
+ */
+function tetive(e, okvir) {
+  const pun = e.type === 'CIRCLE', sweep = pun ? Math.PI * 2 : arcSweep(e), a0 = pun ? 0 : e.startAngle;
+  if (!(e.r > 0)) return [];
+  const strela = Math.max((okvir.maxx - okvir.minx) / 2000, e.r * 1e-9);
+  const korak = 2 * Math.acos(Math.max(-1, 1 - strela / e.r));
+  const n = Math.min(MAX_TETIVA, Math.max(Math.ceil(sweep / korak), Math.ceil((sweep * 32) / Math.PI), 1));
+  const t = [];
+  for (let i = 0; i <= n; i++) t.push(arcPoint(e, a0 + (sweep * i) / n));
+  return t.slice(1).map((q, i) => [t[i], q]);
+}
+
+/**
+ * Ono sto se crta u okviru, kao duzi [[a, b], ...]:
+ * prave (LINE, RAY, XLINE) odsecene okvirom (Liang-Barsky), krug i luk kao tetive dovoljno guste za okvir,
+ * polilinija kao svoje stranice (platno ionako odseca konacne duzi).
+ */
+function segmentiUOkviru(e, okvir = VELIKI_OKVIR) {
+  if (e.type === 'CIRCLE' || e.type === 'ARC') return tetive(e, okvir);
+  if (e.type === 'DIMENSION') return duziKote(e);
+  if (!beskonacan(e)) return segmenti(e);
+  let [t0, t1] = OPSEG_PRAVE[e.type];
+  const d = V.sub(e.p2, e.p1);
+  for (const [k, q] of [[-d.x, e.p1.x - okvir.minx], [d.x, okvir.maxx - e.p1.x], [-d.y, e.p1.y - okvir.miny], [d.y, okvir.maxy - e.p1.y]]) {
+    if (Math.abs(k) < TOL.nula) { if (q < 0) return []; continue; }
+    const t = q / k;
+    if (k < 0) t0 = Math.max(t0, t); else t1 = Math.min(t1, t);
+  }
+  return t0 < t1 ? [[tackaNaDuzi(e.p1, e.p2, t0), tackaNaDuzi(e.p1, e.p2, t1)]] : [];
+}
+
+/** Tacke koje moraju biti u prozoru da bi ceo objekat bio u njemu (beskonacan objekat: null). */
+function tackeObuhvata(e) {
+  switch (e.type) {
+    case 'LINE': return [e.p1, e.p2];
+    case 'LWPOLYLINE': return e.vertices;
+    case 'CIRCLE':
+    case 'ARC': {
+      const kv = [0, 1, 2, 3].map((i) => (i * Math.PI) / 2).filter((a) => e.type === 'CIRCLE' || angleOnArc(e, a));
+      return [...endpoints(e), ...kv.map((a) => arcPoint(e, a))];
+    }
+    case 'DIMENSION': return duziKote(e).flat();
+    case 'RAY':
+    case 'XLINE': return null;               // beskonacni: nikad ceo u prozoru
+    default: return e.p1 ? [e.p1] : null;   // TEXT, POINT
+  }
+}
+
+/**
+ * Izbor prozorom kao u AutoCAD-u, za ugao a i suprotan ugao b.
+ * Prozor (presecanje = false, vuce se sleva nadesno): objekat ceo u prozoru.
+ * Presecanje (zdesna nalevo): objekat ceo u prozoru ili sece ivicu prozora.
+ */
+function uProzoru(e, a, b, presecanje) {
+  const o = okvirTacaka(a, b);
+  const tacke = tackeObuhvata(e);
+  if (tacke && tacke.length && tacke.every((p) => uOkviru(o, p))) return true;
+  if (!presecanje) return false;
+  const ivice = { type: 'LWPOLYLINE', closed: true, vertices: [{ x: o.minx, y: o.miny }, { x: o.maxx, y: o.miny }, { x: o.maxx, y: o.maxy }, { x: o.minx, y: o.maxy }] };
+  if (e.type === 'DIMENSION') return duziKote(e).some(([p1, p2]) => intersectPair({ type: 'LINE', p1, p2 }, ivice).length > 0);
+  return intersectPair(e, ivice).length > 0;
+}
+
+module.exports = {
+  makeDoc, addEntity, removeEntity, findEntity, layerOf, noviSloj,
+  segmenti, endpoints, arcPoint, arcMidPoint, closestPointOn, entityLength, arcSweep, angleOnArc,
+  intersectPair, preslikaj, lukKrozTriTacke, lukOdCentra,
+  OPSEG_PRAVE, jePrava, beskonacan, segmentiUOkviru, tackeObuhvata, uProzoru,
+};
+
+};
+  defs["core/snaps.js"] = function (module, exports, require) {
+'use strict';
+/**
+ * cadlab / core / snaps.js
+ * OSNAP ekvivalent: pronalazenje karakterističnih tačaka entiteta.
+ * Podržano: END, MID, CEN, QUAD, INT, NEA, GRID.
+ *
+ * Pravilo: NEA = najbliža tačka NA ENTITETU (duž ograničena krajevima),
+ * nikad produžetak; samo XLINE i RAY su sami beskonačni. INT = samo stvarni presek objekata (doc.intersectPair).
+ */
+
+const { V, najblizaNaDuzi } = require('./geom');
+const { segmenti, arcPoint, arcMidPoint, angleOnArc, closestPointOn, intersectPair } = require('./doc');
+
+/** Najbliža tacka na duzi a-b (ograničena krajevima). Zadrzano zbog starih poziva; isto sto i geom.najblizaNaDuzi. */
+const nearestOnSegment = (p, a, b) => { const q = najblizaNaDuzi(p, a, b); return { x: q.x, y: q.y }; };
+
+const SREDINA = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+
+/**
+ * Kandidati za snap oko tacke p.
+ * opts: { p, enabled?: ['END', ...], tol?, grid = true, gridStep = 10 }
+ *  - enabled: racunaju se samo te vrste (bez enabled: sve)
+ *  - tol: INT se trazi samo medju objektima koji prolaze na tol od p
+ *    (presek dalji od tol ionako ne moze biti izabran)
+ */
+function snapCandidates(entities, opts = {}) {
+  const { p, gridStep = 10, grid = true, tol } = opts;
+  const hoce = Array.isArray(opts.enabled) ? (k) => opts.enabled.includes(k) : () => true;
+  const out = [];
+  const dodaj = (kind, e, q) => { if (hoce(kind)) out.push({ kind, e, p: q }); };
+
+  for (const e of entities) {
+    switch (e.type) {
+      case 'LINE':
+      case 'LWPOLYLINE': {
+        if (hoce('END')) for (const q of e.type === 'LINE' ? [e.p1, e.p2] : e.vertices) dodaj('END', e, q);
+        for (const [a, b] of segmenti(e)) {
+          dodaj('MID', e, SREDINA(a, b));
+          if (hoce('NEA')) dodaj('NEA', e, nearestOnSegment(p, a, b));
+        }
+        break;
+      }
+      case 'RAY':
+      case 'XLINE': {   // beskonacne: nemaju sredinu; RAY ima jedan kraj
+        if (e.type === 'RAY') dodaj('END', e, e.p1);
+        if (hoce('NEA')) dodaj('NEA', e, closestPointOn(e, p));
+        break;
+      }
+      case 'CIRCLE':
+      case 'ARC': {
+        const c = e.center, r = e.r, luk = e.type === 'ARC';
+        dodaj('CEN', e, c);
+        if (luk) {
+          dodaj('END', e, arcPoint(e, e.startAngle));
+          dodaj('END', e, arcPoint(e, e.endAngle));
+          dodaj('MID', e, arcMidPoint(e));
+        }
+        for (let i = 0; i < 4; i++) {
+          const a = (i * Math.PI) / 2;
+          if (!luk || angleOnArc(e, a)) dodaj('QUAD', e, { x: c.x + r * Math.cos(a), y: c.y + r * Math.sin(a) });
+        }
+        if (hoce('NEA')) dodaj('NEA', e, closestPointOn(e, p));
+        break;
+      }
+      default:
+        break;
+    }
+  }
+
+  if (hoce('INT')) {
+    const blizu = tol == null ? entities : entities.filter((e) => { const q = closestPointOn(e, p); return q && V.dist(q, p) <= tol; });
+    for (let i = 0; i < blizu.length; i++) {
+      for (let j = i + 1; j < blizu.length; j++) {
+        for (const h of intersectPair(blizu[i], blizu[j])) out.push({ kind: 'INT', e: [blizu[i], blizu[j]], p: h });
+      }
+    }
+  }
+
+  if (grid && gridStep > 0) {
+    dodaj('GRID', null, { x: Math.round(p.x / gridStep) * gridStep, y: Math.round(p.y / gridStep) * gridStep });
+  }
+  return out;
+}
+
+/** Da li ugao lezi na luku. Zadrzano zbog starih poziva; isto sto i doc.angleOnArc. */
+const angleWithinArc = angleOnArc;
+
+const PRIORITET = ['END', 'CEN', 'MID', 'QUAD', 'INT'];
+
+/**
+ * Vraca najbolji snap: {kind, point, entity, dist} ili null.
+ * Prioritet: tacan snap (u tol) > tacka entiteta (NEA) > grid.
+ */
+function findSnap(entities, opts) {
+  const { p, tol = 8 } = opts;
+  const enabled = resolveModes(opts);
+  if (!enabled.length) return null;
+  const scored = [];
+  for (const c of snapCandidates(entities, { ...opts, tol, enabled })) {
+    const d = V.dist(c.p, p);
+    if (d <= tol) scored.push({ ...c, d, rank: PRIORITET.includes(c.kind) ? 0 : c.kind === 'NEA' ? 1 : 2 });
+  }
+  if (!scored.length) return null;
+  scored.sort((a, b) => a.rank - b.rank || a.d - b.d);
+  const best = scored[0];
+  return { kind: best.kind, point: best.p, entity: best.e, dist: best.d };
+}
+
+
+/**
+ * AutoCAD OSNAP prekidaci: objektne tacke (END, MID, CEN, NEA, QUAD, INT, PER, TAN),
+ * Ubacivanje (INS), tacke na objektu (NOD) i mreza (GRID).
+ *
+ * Poziv moze biti:
+ *   - { end: true, mid: true, nea: true, tol: 12 }        (bool zastavice)
+ *   - { enabled: ['END', 'NEA'] }                          (eksplicitna lista)
+ *   - {} / bez zastavica                                 -> nema snap-a
+ */
+const MODE_FLAGS = {
+  END: 'end', MID: 'mid', CEN: 'cen', QUAD: 'quad',
+  INT: 'int', NEA: 'nea', PER: 'per', TAN: 'tan',
+  NOD: 'nod', INS: 'ins', GRID: 'grid',
+};
+
+function resolveModes(opts = {}) {
+  if (Array.isArray(opts.enabled)) return opts.enabled.slice();
+  return Object.entries(MODE_FLAGS).filter(([, flag]) => opts[flag] === true).map(([kind]) => kind);
+}
+
+module.exports = { snapCandidates, findSnap, resolveModes, arcMidPoint, nearestOnSegment, angleWithinArc };
+
+};
+  defs["core/commands.js"] = function (module, exports, require) {
+'use strict';
+/**
+ * cadlab / core / commands.js
+ * Geometrijske operacije koje odgovaraju AutoCAD komandama:
+ * OFFSET, TRIM, EXTEND, FILLET, CHAMFER, MIRROR, ARRAY, ROTATE, MOVE, COPY, ERASE.
+ *
+ * Svaka operacija je cista: prima entitete, vraca nove izmenjene entitete.
+ * Operacije NE mutiraju ulaz.
+ *
+ * Dogovor o oznakama (id): izmenjen postojeci objekat zadrzava svoj id
+ * (MOVE, ROTATE, MIRROR, EXTEND, krajevi FILLET/CHAMFER linija); nov objekat
+ * nema id (OFFSET, delovi posle TRIM-a, ARRAY, luk FILLET-a, rez CHAMFER-a),
+ * pa ga dodeljuje doc.addEntity ili studio.
+ */
+
+const { V, EPS, Afino, lineLineIntersect, normAngle, parametarNaDuzi, tackaNaDuzi } = require('./geom');
+const { arcSweep, angleOnArc, closestPointOn, segmenti, intersectPair, preslikaj, OPSEG_PRAVE } = require('./doc');
+
+const clone = (e) => JSON.parse(JSON.stringify(e));
+/** Klon bez id — caller (doc.addEntity) dodeljuje novi id. */
+const cloneNew = (e) => { const c = clone(e); delete c.id; return c; };
+
+/* ------------------------------------------------------------------ OFFSET */
+
+/**
+ * OFFSET entiteta za 'dist' (u levo od smera p1->p2, u AutoCAD-u zavisi od
+ * strane klika — UI prosledjuje potpisani dist).
+ * Vraca niz novih entiteta.
+ */
+function offsetEntity(e, dist) {
+  switch (e.type) {
+    case 'LINE':
+    case 'RAY':
+    case 'XLINE': {
+      const d = V.norm(V.sub(e.p2, e.p1));
+      const n = { x: -d.y * dist, y: d.x * dist };
+      return [{ ...cloneNew(e), p1: V.add(e.p1, n), p2: V.add(e.p2, n) }];
+    }
+    case 'CIRCLE': {
+      const r = e.r + dist;
+      if (r <= EPS) return [];
+      return [{ ...cloneNew(e), r }];
+    }
+    case 'ARC': {
+      const r = e.r + dist;
+      if (r <= EPS) return [];
+      return [{ ...cloneNew(e), r }];
+    }
+    case 'LWPOLYLINE': {
+      // Ogranicenje: pravougaone ivice se pomeraju, uglovi se ne zaobljavaju
+      // (AutoCAD bi tu dao ARC). Namerno pojednostavljeno za nastavni nivo.
+      return segmenti(e).map(([a, b]) => {
+        const d = V.norm(V.sub(b, a));
+        const nn = { x: -d.y * dist, y: d.x * dist };
+        return { ...cloneNew(e), closed: false, vertices: [V.add(a, nn), V.add(b, nn)] };
+      });
+    }
+    default: return [];
+  }
+}
+
+/* -------------------------------------------------------------------- TRIM */
+
+/**
+ * TRIM: klik na entitet u tacki `pick`. Kao u AutoCAD-u, brise se deo izmedju
+ * dva najbliza preseka oko klika; ako sa jedne strane nema preseka, brise se
+ * do kraja linije. Linija koja se sece na sredini daje dva dela.
+ * Kao u AutoCAD-u, XLINE odsecen sa jedne strane postaje RAY, a RAY odsecen
+ * na kraju postaje LINE (beskonacan kraj prave ostaje beskonacan).
+ * Krug se odseca izmedju dva preseka oko klika i postaje luk; luk se odseca kao duz
+ * (izmedju preseka ili do svog kraja) i daje jedan ili dva luka.
+ *
+ * Kontrakt: { remove: [id...], replace: [entitet bez id...], error }
+ *  - remove: entiteti koji se brisu iz crteza
+ *  - replace: delovi koji ostaju (bez id — doc ili studio dodeljuje novi)
+ */
+function trimAt(entities, pick) {
+  let target = null, bestD = Infinity;
+  for (const e of entities) {
+    const cp = closestPointOn(e, pick);
+    if (!cp) continue;
+    const d = V.dist(cp, pick);
+    if (d < bestD) { bestD = d; target = e; }
+  }
+  if (!target) return trimGreska('TRIM: nema entiteta');
+  return trimObjekat(entities, target, pick);
+}
+
+/** TRIM zadatog objekta (po id), bez trazenja najblizeg — za UI sa selekcijom. */
+function trimEntity(entities, targetId, pick) {
+  const target = entities.find((e) => e.id === targetId);
+  if (!target) return trimGreska('TRIM: nema objekta ' + targetId);
+  return trimObjekat(entities, target, pick);
+}
+
+const trimGreska = (error) => ({ remove: [], replace: [], error });
+
+function trimObjekat(entities, target, pick) {
+  if (target.type === 'CIRCLE' || target.type === 'ARC') return trimKruzni(entities, target, pick);
+  const opseg = OPSEG_PRAVE[target.type];
+  if (!opseg) return trimGreska('TRIM: u ovoj verziji podrzani su LINE, XLINE, RAY, CIRCLE i ARC');
+  const { p1, p2 } = target;
+  const preseci = [];
+  for (const o of entities) {
+    if (o === target) continue;
+    for (const p of intersectPair(target, o)) preseci.push({ t: parametarNaDuzi(p, p1, p2), p });
+  }
+  if (!preseci.length) return trimGreska('TRIM: nema preseka');
+  const tKlik = parametarNaDuzi(closestPointOn(target, pick), p1, p2);
+  if (preseci.some((h) => Math.abs(h.t - tKlik) < EPS)) return trimGreska('TRIM: klik je bas na preseku');
+  // krajevi prave kao "preseci" na t0 i t1 (beskonacan kraj nema tacku)
+  const kraj = (t) => ({ t, p: Number.isFinite(t) ? tackaNaDuzi(p1, p2, t) : null });
+  let levo = kraj(opseg[0]), desno = kraj(opseg[1]);
+  for (const h of preseci) {
+    if (h.t < tKlik && h.t > levo.t) levo = h;
+    if (h.t > tKlik && h.t < desno.t) desno = h;
+  }
+  const d = V.sub(p2, p1);
+  const xy = (p) => ({ x: p.x, y: p.y });
+  /** Deo prave od a do b (a.t < b.t): oba kraja konacna -> LINE, jedan beskonacan -> RAY od konacnog kraja. */
+  const deo = (a, b) => {
+    if (a.p && b.p) return { ...cloneNew(target), type: 'LINE', p1: xy(a.p), p2: xy(b.p) };
+    const [od, smer] = a.p ? [a.p, d] : [b.p, V.mul(d, -1)];
+    return { ...cloneNew(target), type: 'RAY', p1: xy(od), p2: xy(V.add(od, smer)) };
+  };
+  const ostaje = [[kraj(opseg[0]), levo], [desno, kraj(opseg[1])]]
+    .filter(([a, b]) => (a.p && b.p ? V.dist(a.p, b.p) > 1e-7 : a.p || b.p))
+    .map(([a, b]) => deo(a, b));
+  return { remove: [target.id], replace: ostaje, error: null };
+}
+
+/**
+ * TRIM kruga i luka. Polozaj na objektu je ugao u, meren CCW od pocetka:
+ * luk od startAngle (pa je luk isto sto i duz na [0, raspon]), krug od ugla klika (klik je u = 0).
+ * Brise se deo izmedju dva najbliza preseka oko klika; luk bez preseka sa jedne strane brise se do kraja.
+ * Krug nema krajeve, pa mu trebaju bar dva razlicita preseka; od njega ostaje luk.
+ */
+function trimKruzni(entities, target, pick) {
+  const c = target.center, luk = target.type === 'ARC', PUN = Math.PI * 2;
+  const ug = (p) => Math.atan2(p.y - c.y, p.x - c.x);
+  const naObjektu = closestPointOn(target, pick);
+  const pocetak = luk ? target.startAngle : ug(naObjektu), raspon = luk ? arcSweep(target) : PUN;
+  const u = (p) => normAngle(ug(p) - pocetak);
+  let k = luk ? u(naObjektu) : 0;
+  if (k > raspon + EPS) k = 0;   // klik na pocetku luka, ugao zaokruzen na 2pi
+  const preseci = [];
+  for (const o of entities) {
+    if (o === target) continue;
+    for (const p of intersectPair(target, o)) {
+      let t = u(p);
+      if (!luk && t > PUN - EPS) t = 0;   // krug: presek bas na kliku
+      if (!preseci.some((q) => Math.abs(q - t) < EPS)) preseci.push(t);
+    }
+  }
+  const unutra = preseci.filter((t) => t > EPS && t < raspon - EPS);   // presek na kraju luka ne sece luk
+  if (preseci.some((t) => Math.abs(t - k) < EPS)) return trimGreska('TRIM: klik je bas na preseku');
+  if (!unutra.length) return trimGreska('TRIM: nema preseka');
+  const deo = (a, b) => ({ ...cloneNew(target), type: 'ARC', startAngle: normAngle(pocetak + a), endAngle: normAngle(pocetak + b) });
+  if (!luk) {
+    if (unutra.length < 2) return trimGreska('TRIM: krug mora da sece bar dva objekta (ili jedan u dve tacke)');
+    // brise se od poslednjeg preseka pre klika do prvog posle klika; ostaje luk izmedju njih
+    return { remove: [target.id], replace: [deo(Math.min(...unutra), Math.max(...unutra))], error: null };
+  }
+  let levo = 0, desno = raspon;
+  for (const t of unutra) {
+    if (t < k && t > levo) levo = t;
+    if (t > k && t < desno) desno = t;
+  }
+  const ostaje = [[0, levo], [desno, raspon]].filter(([a, b]) => b - a > EPS).map(([a, b]) => deo(a, b));
+  return { remove: [target.id], replace: ostaje, error: null };
+}
+
+/* ------------------------------------------------------------------ EXTEND */
+
+/**
+ * EXTEND: linija se produzi do najblizeg granicnog entiteta, na oba kraja.
+ * Vraca {p1, p2} nove tacke krajeva (ili null ako nema presoka).
+ */
+function extendTo(entities, lineId) {
+  const line = entities.find((e) => e.id === lineId);
+  if (!line || line.type !== 'LINE') return null;
+  const others = entities.filter((e) => e.id !== lineId);
+
+  const extendEnd = (from, to) => {
+    const d = V.norm(V.sub(to, from));
+    if (V.len(d) < EPS) return null;
+    const far = { x: to.x + d.x * 1e6, y: to.y + d.y * 1e6 };
+    const probe = { ...clone(line), p1: from, p2: far };
+    let best = null, bd = Infinity;
+    for (const o of others) {
+      for (const p of intersectPair(probe, o)) {
+        const dist = V.dist(to, p);
+        if (dist > 1e-9 && dist < bd) { bd = dist; best = p; }
+      }
+    }
+    return best;
+  };
+
+  const p2 = extendEnd(line.p1, line.p2);
+  const p1 = extendEnd(line.p2, line.p1);
+  if (!p1 && !p2) return null;
+  return {
+    ...clone(line),
+    p1: p1 || { ...line.p1 },
+    p2: p2 || { ...line.p2 },
+    extended: { start: !!p1, end: !!p2 },
+  };
+}
+
+/* ------------------------------------------------------- FILLET i CHAMFER */
+// Obe komande rade nad uglom koji dve linije cine: presek B njihovih pravih i, za svaku
+// liniju, strana preseka koja ostaje. Kao u AutoCAD-u: ostaje deo linije na koji je
+// kliknuto; linija koja ne dopire do ugla se produzava, a ukrstena se odseca.
+
+/**
+ * Ugao dve linije -> { B, a, b } ili { greska }. Za svaku liniju: u (jedinicni smer od B
+ * ka delu koji ostaje), menja (kraj koji se zamenjuje), duz (koliko linije ostaje od B).
+ * Klik (pa, pb) bira stranu; bez klika ostaje strana daljeg kraja.
+ */
+function ugaoLinija(lineA, pa, lineB, pb) {
+  const hit = lineLineIntersect(lineA.p1, lineA.p2, lineB.p1, lineB.p2);
+  if (!hit) return { greska: 'Linije su paralelne; nemaju ugao.' };
+  const B = hit.point;
+  const strana = (ln, p) => {
+    const d = V.norm(V.sub(ln.p2, ln.p1));
+    const t1 = V.dot(V.sub(ln.p1, B), d), t2 = V.dot(V.sub(ln.p2, B), d);
+    let s = p ? Math.sign(V.dot(V.sub(p, B), d)) : 0;
+    if (!s) s = Math.abs(t1) >= Math.abs(t2) ? Math.sign(t1) : Math.sign(t2);
+    const zadrzi = s * t1 >= s * t2 ? 'p1' : 'p2';
+    return { u: V.mul(d, s), menja: zadrzi === 'p1' ? 'p2' : 'p1', duz: s * (zadrzi === 'p1' ? t1 : t2) };
+  };
+  const a = strana(lineA, pa), b = strana(lineB, pb);
+  if (a.duz <= EPS || b.duz <= EPS) return { greska: 'Klikni deo linije koji ostaje (ne sam ugao).' };
+  return { B, a, b };
+}
+
+/** Linija skracena ili produzena tako da kraj prema uglu postane tacka t. */
+const doTacke = (ln, s, t) => ({ ...clone(ln), [s.menja]: t });
+
+/**
+ * FILLET dve linije poluprecnikom r (r = 0: linije se spajaju u ostar ugao, bez luka).
+ * -> { lineA, lineB, arc|null } ili { greska }. Luk je na sloju linija ako dele sloj.
+ */
+function filletLinije(lineA, pa, lineB, pb, r) {
+  const g = ugaoLinija(lineA, pa, lineB, pb);
+  if (g.greska) return g;
+  const { B, a, b } = g;
+  if (r <= 0) return { lineA: doTacke(lineA, a, B), lineB: doTacke(lineB, b, B), arc: null };
+  const pola = Math.acos(Math.max(-1, Math.min(1, V.dot(a.u, b.u)))) / 2;   // pola ugla izmedu delova koji ostaju
+  const t = r / Math.tan(pola);                                             // od ugla do tacke dodira
+  if (t >= a.duz - EPS || t >= b.duz - EPS) return { greska: 'Poluprečnik je prevelik za ove linije.' };
+  const ta = V.add(B, V.mul(a.u, t)), tb = V.add(B, V.mul(b.u, t));
+  const center = V.add(B, V.mul(V.norm(V.add(a.u, b.u)), r / Math.sin(pola)));
+  let a0 = Math.atan2(ta.y - center.y, ta.x - center.x);
+  let a1 = Math.atan2(tb.y - center.y, tb.x - center.x);
+  if (normAngle(a1 - a0) > Math.PI) [a0, a1] = [a1, a0];   // luk ispune je kraci od pola kruga, CCW
+  return {
+    lineA: doTacke(lineA, a, ta),
+    lineB: doTacke(lineB, b, tb),
+    arc: { type: 'ARC', center, r, startAngle: normAngle(a0), endAngle: normAngle(a1), layer: lineA.layer },
+  };
+}
+
+/**
+ * CHAMFER dve linije: d1 se odseca od prve, d2 od druge (meri se od ugla).
+ * -> { lineA, lineB, extra|null } ili { greska }; extra je linija reza (nema je kad je rez u tacki).
+ */
+function chamferLinije(lineA, pa, lineB, pb, d1, d2) {
+  const g = ugaoLinija(lineA, pa, lineB, pb);
+  if (g.greska) return g;
+  const { B, a, b } = g;
+  if ((d1 > 0 && d1 >= a.duz - EPS) || (d2 > 0 && d2 >= b.duz - EPS)) return { greska: 'Dužina reza je veća od linije.' };
+  const ca = V.add(B, V.mul(a.u, d1)), cb = V.add(B, V.mul(b.u, d2));
+  return {
+    lineA: doTacke(lineA, a, ca),
+    lineB: doTacke(lineB, b, cb),
+    extra: V.dist(ca, cb) > EPS ? { type: 'LINE', p1: ca, p2: cb, layer: lineA.layer } : null,
+  };
+}
+
+/** FILLET bez klika (ostaje strana daljeg kraja) -> { lineA, lineB, arc } ili null. */
+function filletTwoLines(lineA, lineB, r) {
+  const f = filletLinije(lineA, null, lineB, null, r);
+  return f.greska ? null : f;
+}
+
+/** CHAMFER bez klika: d1 i d2 su rezane duzine od preseka -> { lineA, lineB, extra } ili null. */
+function chamferTwoLines(lineA, lineB, d1, d2) {
+  const f = chamferLinije(lineA, null, lineB, null, d1, d2);
+  return f.greska ? null : f;
+}
+
+/* ---------------------------------------- MIRROR, ARRAY, ROTATE, MOVE */
+// Sve cetiri su isto: objekat preslikan matricom iz geom.Afino (doc.preslikaj).
+
+/** MIRROR: preslikavanje entiteta preko prave (tacka + smer). */
+function mirrorEntities(entities, axisPoint, axisDir) {
+  const T = Afino.ogledalo(axisPoint, axisDir);
+  return T ? entities.map((e) => preslikaj(e, T)) : entities.map(clone);
+}
+
+/** Pravougaoni ARRAY: cols x rows, razmak (dx, dy); kopije su novi objekti (bez id). */
+function arrayRect(entities, cols, rows, dx, dy) {
+  const out = [];
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) out.push(...entities.map((e) => preslikaj(cloneNew(e), Afino.pomeraj(c * dx, r * dy))));
+  }
+  return out;
+}
+
+/** Polarni ARRAY: count kopija oko centra, ukljucujuci original; kopije su novi objekti (bez id). */
+function arrayPolar(entities, center, count, totalAngle = Math.PI * 2) {
+  const step = count > 1 ? totalAngle / count : 0;
+  const out = [];
+  for (let i = 0; i < count; i++) out.push(...entities.map((e) => preslikaj(cloneNew(e), Afino.rotacija(i * step, center))));
+  return out;
+}
+
+/** ROTATE oko centra (ugao u radijanima, pozitivan = CCW). */
+const rotateEntities = (entities, center, angle) => entities.map((e) => preslikaj(e, Afino.rotacija(angle, center)));
+
+/** MOVE (dx, dy). */
+const moveEntities = (entities, dx, dy) => entities.map((e) => preslikaj(e, Afino.pomeraj(dx, dy)));
+
+module.exports = {
+  offsetEntity, trimAt, trimEntity, extendTo, filletTwoLines, chamferTwoLines, ugaoLinija, filletLinije, chamferLinije,
+  mirrorEntities, arrayRect, arrayPolar, rotateEntities, moveEntities,
+  intersectPair, arcSweep, angleOnArc,
+};
+
+};
+  defs["core/dxf.js"] = function (module, exports, require) {
+'use strict';
+/**
+ * cadlab / core / dxf.js
+ * Minimalan DXF R12 pisac; citac za R12 i AutoCAD 2018 (AC1032) DXF (v. parseDxfDoc).
+ *
+ * R12 je najjednostavniji format: ASCII, sekcije HEADER/TABLES/ENTITIES, bez handlera.
+ * Pise: LINE, CIRCLE, ARC, LWPOLYLINE, TEXT, POINT, slojeve (LAYER tabela) i tipove linija
+ * (LTYPE tabela, samo kad neki sloj nije CONTINUOUS; sloj OSE je CENTER).
+ * DIMENSION (linearna kota iz studija, core/kota.js) ide kao u R12 DXF-u koji pise AutoCAD 2025
+ * (tests/acad2025/v01_kote_R12.dxf): entitet sa tackama definicije 10/13/14, ugao 50 i imenom bloka 2 = *Dn,
+ * a ono sto se vidi (pomocne i kotna linija LINE, strelice SOLID, tekst TEXT) je u anonimnom bloku *Dn
+ * u sekciji BLOCKS. Sekcija BLOCKS i promenljive kota u HEADER-u se pisu samo kad crtez ima kotu,
+ * pa DXF bez kota ostaje bajt-isti kao pre.
+ *
+ * Proveren u AutoCAD 2025 (23_AUTOCAD_PROBA, 03.12.2026): LINE i slojevi se otvaraju
+ * bez greske. LWPOLYLINE ne postoji u R12 (tamo je POLYLINE/VERTEX), pa AutoCAD
+ * odbacuje ceo crtez koji je sadrzi. $EXTMIN/$EXTMAX se ne racunaju (uvek 0).
+ */
+
+const { deg, normAngle } = require('./geom');
+const { makeDoc, addEntity, noviSloj } = require('./doc');
+const KOTA = require('./kota');
+
+/* ------------------------------------------------------------------ WRITE */
+
+function dxfEscape(s) {
+  return String(s).replace(/\r?\n/g, ' ').replace(/[^\x20-\x7E]/g, '?');
+}
+
+/** Pair helper: {code, value} */
+const P = (code, value) => ({ code, value });
+
+/**
+ * entitiesToDxf(doc) -> string
+ */
+function entitiesToDxf(input) {
+  const doc = normalizeInput(input);
+  const out = [];
+  out.push(P(0, 'SECTION'), P(2, 'HEADER'));
+  out.push(P(9, '$ACADVER'), P(1, 'AC1009'));
+  out.push(P(9, '$INSUNITS'), P(70, 4)); // 4 = millimeters
+  out.push(P(9, '$EXTMIN'), P(10, 0.0), P(20, 0.0), P(30, 0.0));
+  out.push(P(9, '$EXTMAX'), P(10, 0.0), P(20, 0.0), P(30, 0.0));
+  const kote = doc.entities.filter(jeKotaZaDxf);
+  // stil kota kao u studiju (ISO-25): AutoCAD ga koristi kad kotu ponovo sracuna (pomeranje tacke, DIMREGEN)
+  if (kote.length) {
+    const st = KOTA.STIL;
+    out.push(P(9, '$DIMASZ'), P(40, st.strelica), P(9, '$DIMTXT'), P(40, st.tekst), P(9, '$DIMEXO'), P(40, st.odmak),
+      P(9, '$DIMEXE'), P(40, st.preko), P(9, '$DIMGAP'), P(40, st.razmak), P(9, '$DIMTAD'), P(70, 1),
+      P(9, '$DIMTIH'), P(70, 0), P(9, '$DIMTOH'), P(70, 0), P(9, '$DIMZIN'), P(70, 8),
+      // R12 nema DIMDSEP u stilu, ali AutoCAD 2025 ga cita iz HEADER-a kao tekucu promenljivu (nova kota dobija zarez)
+      P(9, '$DIMDSEP'), P(70, 44));
+  }
+  out.push(P(0, 'ENDSEC'));
+
+  // --- TABLES: LTYPE (samo kad neki sloj nije pun), pa LAYER
+  out.push(P(0, 'SECTION'), P(2, 'TABLES'));
+  const tipovi = tipoviLinija(doc.layers);
+  if (tipovi.length > 1) {
+    out.push(P(0, 'TABLE'), P(2, 'LTYPE'), P(70, tipovi.length));
+    for (const ime of tipovi) out.push(...ltypeToDxf(ime));
+    out.push(P(0, 'ENDTAB'));
+  }
+  out.push(P(0, 'TABLE'), P(2, 'LAYER'), P(70, Object.keys(doc.layers).length));
+  for (const l of Object.values(doc.layers)) {
+    out.push(P(0, 'LAYER'), P(2, l.name), P(70, 0), P(62, colorIndex(l.color)), P(6, l.linetype || 'CONTINUOUS'));
+  }
+  out.push(P(0, 'ENDTAB'));
+  out.push(P(0, 'ENDSEC'));
+
+  // --- BLOCKS: izgled svake kote kao anonimni blok *D1, *D2... (samo kad ima kota) i zaglavlje (samo kad je zadato)
+  const blokovi = new Map();
+  const zag = doc.zaglavlje ? zaglavljeZa(doc.zaglavlje, doc.entities) : null;
+  if (kote.length || zag) {
+    out.push(P(0, 'SECTION'), P(2, 'BLOCKS'));
+    kote.forEach((e, i) => { const ime = `*D${i + 1}`; blokovi.set(e, ime); out.push(...blokKote(e, ime)); });
+    if (zag) out.push(...zag.blok);
+    out.push(P(0, 'ENDSEC'));
+  }
+
+  // --- ENTITIES
+  out.push(P(0, 'SECTION'), P(2, 'ENTITIES'));
+  for (const e of doc.entities) {
+    out.push(...(blokovi.has(e) ? kotaToDxf(e, blokovi.get(e)) : entityToDxf(e)));
+  }
+  if (zag) out.push(...zag.umetanje);
+  out.push(P(0, 'ENDSEC'));
+  out.push(P(0, 'EOF'));
+
+  return toText(out);
+}
+
+/**
+ * Tipovi linija koje pisac zna. Obrazac je u mm (crtez je u mm, $INSUNITS 4): pozitivno = crta,
+ * negativno = razmak. CENTER (crta-tacka, ose) je isti kao na listu zadatka
+ * (katalog/svg.js, stroke-dasharray 6 1 .5 1), pa u AutoCAD-u pri LTSCALE 1 izgleda kao na listu.
+ * CONTINUOUS je ugradjen u AutoCAD, ali se upisuje u tabelu cim tabela postoji.
+ */
+const TIPOVI_LINIJA = {
+  CONTINUOUS: { opis: 'Solid line', obrazac: [] },
+  CENTER: { opis: 'Center ____ . ____ . ____', obrazac: [6, -1, 0.5, -1] },
+};
+
+/** Tipovi linija koje slojevi koriste: CONTINUOUS prvi, ostali po redu pojavljivanja. Nepoznat tip je greska
+ *  (AutoCAD ne bi znao kako da ga nacrta). */
+function tipoviLinija(layers) {
+  const imena = ['CONTINUOUS'];
+  for (const l of Object.values(layers || {})) {
+    const t = String(l.linetype || 'CONTINUOUS').toUpperCase();
+    if (!TIPOVI_LINIJA[t]) throw new Error(`dxf: nepoznat tip linije ${t} na sloju ${l.name}`);
+    if (!imena.includes(t)) imena.push(t);
+  }
+  return imena;
+}
+
+/** Jedan zapis LTYPE tabele (R12): 72 = 65 ('A', poravnanje), 73 = broj elemenata, 40 = ukupna duzina, 49 = elementi. */
+function ltypeToDxf(ime) {
+  const { opis, obrazac } = TIPOVI_LINIJA[ime];
+  const o = [P(0, 'LTYPE'), P(2, ime), P(70, 0), P(3, opis), P(72, 65), P(73, obrazac.length),
+    P(40, fmt(obrazac.reduce((z, x) => z + Math.abs(x), 0)))];
+  for (const x of obrazac) o.push(P(49, fmt(x)));
+  return o;
+}
+
+/** AutoCAD ACI boje: 1-7 = crvena, zuta, zelena, cijan, plava, magenta, bela/crna (po pozadini); 8 = tamnosiva. */
+function colorIndex(c) {
+  if (typeof c === 'number') return c;
+  const map = { red: 1, yellow: 2, green: 3, cyan: 4, blue: 5, magenta: 6, white: 7, black: 8 };
+  return map[String(c).toLowerCase()] ?? 7;
+}
+
+function entityToDxf(e) {
+  const o = [P(0, e.type)];
+  if (e.layer) o.push(P(8, e.layer));
+  switch (e.type) {
+    case 'LINE':
+      o.push(P(10, fmt(e.p1.x)), P(20, fmt(e.p1.y)), P(30, 0.0));
+      o.push(P(11, fmt(e.p2.x)), P(21, fmt(e.p2.y)), P(31, 0.0));
+      break;
+    case 'CIRCLE':
+      o.push(P(10, fmt(e.center.x)), P(20, fmt(e.center.y)), P(30, 0.0), P(40, fmt(e.r)));
+      break;
+    case 'ARC':
+      o.push(P(10, fmt(e.center.x)), P(20, fmt(e.center.y)), P(30, 0.0), P(40, fmt(e.r)),
+        P(50, fmt(deg(normAngle(e.startAngle)))), P(51, fmt(deg(normAngle(e.endAngle)))));
+      break;
+    case 'LWPOLYLINE': {
+      o.push(P(100, 'AcDbPolyline'), P(90, e.vertices.length), P(70, e.closed ? 1 : 0));
+      for (const v of e.vertices) { o.push(P(10, fmt(v.x)), P(20, fmt(v.y)), P(30, 0.0)); if (v.bulge) o.push(P(42, fmt(v.bulge))); }
+      break;
+    }
+    case 'TEXT':
+      o.push(P(10, fmt(e.p1.x)), P(20, fmt(e.p1.y)), P(30, 0.0),
+        P(40, fmt(e.height || 2.5)), P(1, dxfEscape(e.text || '')), P(72, 0));
+      break;
+    case 'POINT':
+      o.push(P(10, fmt(e.p1.x)), P(20, fmt(e.p1.y)), P(30, 0.0));
+      break;
+    default:
+      break;
+  }
+  return o;
+}
+
+/** Kota koju pisac zna: linearna (13/14) ili precnik/poluprecnik (15) sa tackama definicije; ostale DIMENSION se ne pisu. */
+const jeKotaZaDxf = KOTA.ispravna;
+
+/** Znakovi koje studio prikazuje (Ø ° ±) nazad u kontrolne kodove AutoCAD-a, jer R12 DXF je ASCII. */
+const uKodove = (t) => String(t || '').replace(/Ø/g, '%%c').replace(/°/g, '%%d').replace(/±/g, '%%p');
+
+/** DIMENSION (R12): 2 = blok, 10 = tacka na kotnoj liniji, 11 = sredina teksta, 70 = vrsta, 1 = tekst, 13/14, 50 = ugao.
+ *  Precnik i poluprecnik kao AutoCAD 2025 (v16_kote_R12.dxf): 70 = vrsta + 128 (tekst postavljen na 11), 15 = tacka
+ *  na krugu, 40 = 0 (duzina vodjice; AutoCAD je pise 0 kad je polozaj teksta zadat), 10 = suprotna tacka (Ø) ili centar (R). */
+function kotaToDxf(e, blok) {
+  const k = e.kota, c = KOTA.crtez(e);
+  const o = [P(0, 'DIMENSION')];
+  if (e.layer) o.push(P(8, e.layer));
+  o.push(P(2, blok), P(10, fmt(e.p1.x)), P(20, fmt(e.p1.y)), P(30, 0.0));
+  if (c) {
+    const t = c.tekst, sr = { x: t.p.x - Math.sin(t.ugao) * t.visina / 2, y: t.p.y + Math.cos(t.ugao) * t.visina / 2 };
+    o.push(P(11, fmt(sr.x)), P(21, fmt(sr.y)), P(31, 0.0));
+  }
+  const radijalna = KOTA.jeRadijalna(k);
+  o.push(P(70, radijalna ? k.vrsta + 128 : k.vrsta));
+  if (e.text) o.push(P(1, dxfEscape(uKodove(e.text))));
+  if (radijalna) o.push(P(15, fmt(k.d15.x)), P(25, fmt(k.d15.y)), P(35, 0.0), P(40, 0.0));
+  else o.push(P(13, fmt(k.d13.x)), P(23, fmt(k.d13.y)), P(33, 0.0), P(14, fmt(k.d14.x)), P(24, fmt(k.d14.y)), P(34, 0.0));
+  if (k.vrsta === 0 && k.ugao) o.push(P(50, fmt(deg(k.ugao))));
+  o.push(...dopunaStila());
+  return o;
+}
+
+/**
+ * Dopuna stila na samoj koti (XDATA ACAD/DSTYLE), kao sto AutoCAD 2025 pise R12 kotu ciji se stil razlikuje od STANDARD.
+ * Bez nje AutoCAD kotu koju ponovo nacrta (pomeranje tacke, hvataljka) crta stilom STANDARD: tacka i 4 decimale
+ * (12.5000), jer $DIM u HEADER-u menja samo tekuce promenljive, a DIMDSEP/DIMDEC ne postoje u R12 tabeli DIMSTYLE.
+ * Kod promenljive (1070) pa vrednost: 1040 za realne, 1070 za cele. 278 DIMDSEP = 44 (','), 271 DIMDEC = 2, 78 DIMZIN = 8.
+ */
+function dopunaStila() {
+  const st = KOTA.STIL, o = [P(1001, 'ACAD'), P(1000, 'DSTYLE'), P(1002, '{')];
+  const realne = [[41, st.strelica], [42, st.odmak], [44, st.preko], [140, st.tekst], [147, st.razmak]];
+  const cele = [[73, 0], [74, 0], [77, 1], [78, 8], [271, 2], [278, 44]];
+  for (const [kod, v] of realne) o.push(P(1070, kod), P(1040, v));
+  for (const [kod, v] of cele) o.push(P(1070, kod), P(1070, v));
+  o.push(P(1002, '}'));
+  return o;
+}
+
+/** Anonimni blok kote: isto sto studio crta (core/kota.js crtez): LINE, SOLID (trougao: teme 4 = teme 3), TEXT centriran.
+ *  Boja 0 = BYBLOCK, kao u bloku koji pise AutoCAD. */
+function blokKote(e, ime) {
+  const sloj = e.layer || '0', c = KOTA.crtez(e);
+  const o = [P(0, 'BLOCK'), P(8, '0'), P(2, ime), P(70, 1), P(10, 0.0), P(20, 0.0), P(30, 0.0), P(3, ime)];
+  const T = (p, kx, ky) => [P(kx, fmt(p.x)), P(ky, fmt(p.y)), P(kx + 20, 0.0)];
+  if (c) {
+    for (const [a, b] of c.duzi) o.push(P(0, 'LINE'), P(8, sloj), P(62, 0), ...T(a, 10, 20), ...T(b, 11, 21));
+    for (const [v, b1, b2] of c.strelice) o.push(P(0, 'SOLID'), P(8, sloj), P(62, 0), ...T(v, 10, 20), ...T(b1, 11, 21), ...T(b2, 12, 22), ...T(b2, 13, 23));
+    const t = c.tekst;
+    o.push(P(0, 'TEXT'), P(8, sloj), P(62, 0), ...T(t.p, 10, 20), P(40, fmt(t.visina)), P(1, dxfEscape(uKodove(t.s))));
+    if (t.ugao) o.push(P(50, fmt(deg(t.ugao))));
+    o.push(P(72, 1), ...T(t.p, 11, 21));
+  }
+  o.push(P(0, 'ENDBLK'), P(8, '0'));
+  return o;
+}
+
+const fmt = (n) => (typeof n === 'number' ? Number(n.toFixed(6)).toString() : '0.0');
+
+/**
+ * Zaglavlje kao blok sa atributima (F20), isto kao sto AutoCAD 2025 pise R12 (tests/acad2025/v01_attr_attrib_R12.dxf):
+ * BLOCK ZAGLAVLJE (70 = 2: blok ima atribute) sa okvirom (LINE), natpisima (TEXT) i ATTDEF (2 oznaka, 3 upit,
+ * 1 podrazumevana vrednost), pa u ENTITIES INSERT sa 66 = 1, ATTRIB za svako polje (1 vrednost, 2 oznaka) i SEQEND.
+ * Tako student u AutoCAD-u dvoklikom (EATTEDIT) upise ime, a predaja indeks cita iz atributa INDEKS (predaja/acad.js oznake).
+ * Zaglavlje ide ispod crteza (levo poravnato), da ne preklapa poglede; sve je na sloju 0.
+ * @param {{polja:{oznaka:string, upit?:string, natpis?:string, vrednost?:string}[], ime?:string, polozaj?:{x:number,y:number}}} z
+ */
+const ZAG = { sirina: 90, red: 6, visina: 2.5, kolona: 22 };
+/**
+ * Geometrija zaglavlja u mm — jedan izvor i za platno studija (F21) i za DXF blok (zaglavljeZa):
+ * okvir sirine ZAG.sirina i visine redova ZAG.red, donji levi ugao u `baza` (ispod najnize tacke
+ * crteza, levo poravnato); svaki red ima natpis (x = 1.5) i polje vrednosti (x = ZAG.kolona).
+ * @returns {{ime:string, baza:{x:number,y:number}, sirina:number, visina:number, red:number,
+ *   kolona:number, visinaTeksta:number, polja:{oznaka:string,natpis:string,upit:string,vrednost:string,y:number}[]}}
+ */
+function zaglavljeGeometrija(z, entities) {
+  const polja = (z.polja || []).filter((p) => p && /^[A-Z][A-Z0-9_-]*$/.test(String(p.oznaka || '')));
+  if (!polja.length) throw new Error('dxf: zaglavlje bez polja (oznaka velikim slovima)');
+  const ime = String(z.ime || 'ZAGLAVLJE').toUpperCase(), h = polja.length * ZAG.red;
+  const baza = z.polozaj || ispodCrteza(entities, h);
+  return {
+    ime, baza, sirina: ZAG.sirina, visina: h, red: ZAG.red, kolona: ZAG.kolona, visinaTeksta: ZAG.visina,
+    polja: polja.map((p, i) => ({
+      oznaka: p.oznaka, natpis: p.natpis || p.oznaka, upit: p.upit || p.oznaka, vrednost: p.vrednost || '',
+      y: h - (i + 1) * ZAG.red + (ZAG.red - ZAG.visina) / 2,
+    })),
+  };
+}
+
+/**
+ * Pravougaonik jednog polja zaglavlja u svetskim koordinatama (mm) — za klik na platnu (F23):
+ * redovi idu od vrha okvira nadole (polja[0] je najvise), vrednost polja je u koloni `kolona`.
+ * @returns {{oznaka:string, x:number, y:number, sirina:number, visina:number}|null}
+ */
+function poljeZaglavlja(zg, oznaka) {
+  const i = zg.polja.findIndex((p) => p.oznaka === oznaka);
+  if (i < 0) return null;
+  const vrhY = zg.baza.y + zg.visina - i * zg.red;
+  return { oznaka, x: zg.baza.x, y: vrhY - zg.red, sirina: zg.sirina, visina: zg.red };
+}
+
+function zaglavljeZa(z, entities) {
+  const g = zaglavljeGeometrija(z, entities);
+  const h = g.visina, baza = g.baza;
+  const T = (x, y) => [P(10, fmt(x)), P(20, fmt(y)), P(30, 0.0)];
+  const L = (a, b, c, d) => [P(0, 'LINE'), P(8, '0'), ...T(a, b), P(11, fmt(c)), P(21, fmt(d)), P(31, 0.0)];
+  const blok = [P(0, 'BLOCK'), P(8, '0'), P(2, g.ime), P(70, 2), P(10, 0.0), P(20, 0.0), P(30, 0.0), P(3, g.ime)];
+  blok.push(...L(0, 0, g.sirina, 0), ...L(g.sirina, 0, g.sirina, h), ...L(g.sirina, h, 0, h), ...L(0, h, 0, 0));
+  const umetanje = [P(0, 'INSERT'), P(8, '0'), P(66, 1), P(2, g.ime), ...T(baza.x, baza.y)];
+  g.polja.forEach((p, i) => {
+    if (i) blok.push(...L(0, h - i * g.red, g.sirina, h - i * g.red));
+    blok.push(P(0, 'TEXT'), P(8, '0'), ...T(1.5, p.y), P(40, fmt(g.visinaTeksta)), P(1, dxfEscape(p.natpis)));
+    blok.push(P(0, 'ATTDEF'), P(8, '0'), ...T(g.kolona, p.y), P(40, fmt(g.visinaTeksta)), P(1, ''),
+      P(3, dxfEscape(p.upit)), P(2, p.oznaka), P(70, 0));
+    umetanje.push(P(0, 'ATTRIB'), P(8, '0'), ...T(baza.x + g.kolona, baza.y + p.y), P(40, fmt(g.visinaTeksta)),
+      P(1, dxfEscape(p.vrednost)), P(2, p.oznaka), P(70, 0));
+  });
+  blok.push(P(0, 'ENDBLK'), P(8, '0'));
+  umetanje.push(P(0, 'SEQEND'), P(8, '0'));
+  return { blok, umetanje, baza };
+}
+
+/** Donji levi ugao zaglavlja: 15 mm ispod najnize tacke crteza, poravnato sa levom ivicom (prazan crtez: 0, -visina). */
+function ispodCrteza(entities, h) {
+  const xs = [], ys = [];
+  const dodaj = (p, r = 0) => { if (p && Number.isFinite(p.x) && Number.isFinite(p.y)) { xs.push(p.x - r); ys.push(p.y - r); } };
+  for (const e of entities || []) {
+    if (e.center) dodaj(e.center, e.r || 0);
+    for (const k of ['p1', 'p2']) dodaj(e[k]);
+    for (const v of e.vertices || []) dodaj(v);
+    if (e.kota) for (const k of ['d13', 'd14', 'd15']) dodaj(e.kota[k]);
+  }
+  return xs.length ? { x: Math.min(...xs), y: Math.min(...ys) - 15 - h } : { x: 0, y: -h };
+}
+
+function toText(pairs) {
+  return pairs.map((p) => `${p.code}\n${p.value}`).join('\n') + '\n';
+}
+
+/* ------------------------------------------------------------------- READ */
+
+/**
+ * parseDxfDoc(text) -> { entities, layers, ltypes, upozorenja, ...makeDoc }
+ *
+ * Cita ASCII DXF koji pise ovaj modul (R12) i DXF koji pise AutoCAD (R12 i 2018/AC1032),
+ * provereno na probi 46_f2_tabele (AutoCAD 2025, 03.12.2026):
+ * - TABLES/LAYER: ime, boja (62; negativna = sloj iskljucen), tip linije (6, velikim slovima),
+ *   debljina (370 u stotim delovima mm; negativna = podrazumevana), zamrznut (70 bit 1).
+ *   Sloj koji entitet koristi, a nema ga u tabeli (R12 to dozvoljava), dobija podrazumevani stil.
+ * - TABLES/LTYPE: ime -> { opis, obrazac } (49: crta > 0, razmak < 0), isti oblik kao TIPOVI_LINIJA.
+ * - Entitet: boja (62, osim BYLAYER 256) i tip linije (6, osim BYLAYER) samo kad su upisani.
+ * - LWPOLYLINE i R12 POLYLINE/VERTEX/SEQEND -> { type: 'LWPOLYLINE', vertices, closed };
+ *   ispupcenje segmenta (42) ide u teme kao `bulge`, samo kad nije 0.
+ * - OCS: CIRCLE/ARC/LWPOLYLINE/TEXT sa ekstruzijom (0,0,-1) prevode se u WCS (x -> -x; luk menja
+ *   smer: [s,e] -> [pi-e, pi-s]; bulge menja znak). LINE i POINT su vec u WCS.
+ *   Kosa ekstruzija nije 2D crtez: entitet se preskace uz upozorenje.
+ * - Papirni prostor (67 = 1) i 3D mreze (POLYLINE 70 & 16|64) se preskacu uz upozorenje.
+ * - BLOCKS (F15): svaki blok -> doc.blokovi[IME] = { baza, entities } istim citanjem kao ENTITIES
+ *   (OCS, bulge, POLYLINE), bez upozorenja i bez papirnog prostora. INSERT nosi blok (2), razmeru
+ *   X/Y (41/42), ugao (50) i `ogledalo` kad je ekstruzija (0,0,-1) (lokalna osa Y bloka tada ide u -Y).
+ *   Razvijanje bloka u svetske koordinate radi predaja/acad.js (samo anonimni *U, npr. CENTERMARK).
+ */
+function parseDxfDoc(text) {
+  const lines = String(text).split(/\r?\n/);
+  const pairs = [];
+  for (let i = 0; i + 1 < lines.length; i += 2) {
+    const code = parseInt(lines[i].trim(), 10);
+    if (Number.isNaN(code)) continue;
+    pairs.push({ code, value: lines[i + 1].trim() });
+  }
+  const doc = makeDoc();
+  doc.ltypes = {};
+  doc.upozorenja = [];
+  doc.blokovi = {};
+  let blok = null;   // tekuci blok u sekciji BLOCKS
+  const broj = (v) => parseFloat(v);
+  const ceo = (v) => parseInt(v, 10);
+  let section = null;
+  let tabela = null; // ime tabele u TABLES (LAYER, LTYPE, ...)
+  let zapis = null;  // tekuci zapis tabele
+  let cur = null;    // tekuci entitet
+  let teme = null;   // temena R12 POLYLINE (VERTEX ... SEQEND)
+  let nosilac = null; // poslednji INSERT: ATTRIB-i koji slede (do SEQEND) su vrednosti njegovih atributa
+  doc.papir = [];     // tekst i INSERT sa atributima iz papirnog prostora (zaglavlje na listu)
+
+  const zatvoriZapis = () => {
+    const z = zapis; zapis = null;
+    if (!z || z.name === undefined) return;
+    if (z.vrsta === 'LAYER') {
+      const l = noviSloj(z.name);
+      if (z.color !== undefined) { l.color = Math.abs(z.color); if (z.color < 0) l.iskljucen = true; }
+      if (z.linetype) l.linetype = z.linetype.toUpperCase();
+      if (z.lineweight !== undefined && z.lineweight >= 0) l.lineweight = z.lineweight;
+      if (z.flags & 1) l.zamrznut = true;
+      doc.layers[l.name] = l;
+    } else {
+      const ime = z.name.toUpperCase();
+      // BYBLOCK i BYLAYER (AutoCAD 2018 ih upisuje u tabelu) nisu tipovi koji se crtaju, vec upucivanja
+      if (ime !== 'BYBLOCK' && ime !== 'BYLAYER') doc.ltypes[ime] = { opis: z.opis || '', obrazac: z.obrazac };
+    }
+  };
+
+  /** OCS -> WCS; false = entitet nije u ravni crteza. */
+  const uWcs = (e, upozorenja = doc.upozorenja) => {
+    const n = e.ocs; delete e.ocs;
+    if (!n) return true;
+    const uOsiZ = Math.abs(n.x) < 1e-9 && Math.abs(n.y) < 1e-9;
+    if (uOsiZ && n.z > 0) return true;
+    if (!uOsiZ || !(n.z < 0)) {
+      upozorenja.push(`${e.type} na sloju ${e.layer || '0'}: ekstruzija (${n.x}, ${n.y}, ${n.z}) nije ravan crteza, preskocen`);
+      return false;
+    }
+    // ekstruzija (0,0,-1): osa X objekta = -X sveta, Y = Y sveta
+    if (e.type === 'LINE' || e.type === 'POINT') return true;
+    // DIMENSION: tacke 10/13/14/15 su vec u WCS, samo sredina teksta (11) je u OCS
+    if (e.type === 'DIMENSION') { if (e.p2) e.p2.x = -e.p2.x; return true; }
+    if (e.center) e.center.x = -e.center.x;
+    if ((e.type === 'TEXT' || e.type === 'ATTRIB' || e.type === 'ATTDEF') && e.p1) e.p1.x = -e.p1.x;
+    if (e.type === 'SOLID' || e.type === 'TRACE') for (const t of [e.p1, e.p2, e.p3, e.p4]) if (t) t.x = -t.x;
+    // INSERT: tacka umetanja se ogleda, osa X bloka ide u -X sveta (ugao a -> pi - a)
+    if (e.type === 'INSERT') { if (e.p1) e.p1.x = -e.p1.x; e.startAngle = normAngle(Math.PI - (e.startAngle || 0)); e.ogledalo = true; }
+    if (e.type === 'ARC') {
+      const s = e.startAngle, k = e.endAngle;
+      e.startAngle = normAngle(Math.PI - k);
+      e.endAngle = normAngle(Math.PI - s);
+    }
+    if (e.vertices) for (const v of e.vertices) { v.x = -v.x; if (v.bulge) v.bulge = -v.bulge; }
+    return true;
+  };
+
+  const flush = () => {
+    const e = cur; cur = null; teme = null;
+    if (!e) return;
+    if (e.type === 'BLOCK') { blok = { baza: e.p1 || { x: 0, y: 0 }, entities: [] }; doc.blokovi[String(e.blokIme || '').toUpperCase()] = blok; return; }
+    if (e.type === 'ENDBLK') { blok = null; return; }
+    // ATTRIB nije samostalan objekat: vrednost atributa INSERT-a koji mu prethodi (i u papirnom prostoru)
+    if (e.type === 'ATTRIB' && nosilac) { delete e.papir; uWcs(e, []); (nosilac.atributi = nosilac.atributi || []).push(e); return; }
+    nosilac = null;
+    const { papir, mreza } = e;
+    delete e.papir; delete e.mreza; delete e.r12;
+    if (section === 'BLOCKS') {   // sadrzaj bloka: bez upozorenja (ne crta se dok ga INSERT ne umetne)
+      if (blok && !papir && !mreza && uWcs(e, [])) { blok.entities.push(e); if (e.type === 'INSERT') nosilac = e; }
+      return;
+    }
+    // zaglavlje na listu (layout): tekst i INSERT sa atributima su izvor indeksa, ne crtez
+    if (papir && (e.type === 'INSERT' || typeof e.text === 'string') && uWcs(e, [])) { doc.papir.push(e); if (e.type === 'INSERT') nosilac = e; }
+    if (papir) { doc.upozorenja.push(`${e.type} na sloju ${e.layer || '0'}: papirni prostor, preskocen`); return; }
+    if (mreza) { doc.upozorenja.push(`POLYLINE na sloju ${e.layer || '0'}: 3D mreza, preskocena`); return; }
+    if (!uWcs(e)) return;
+    const u = addEntity(doc, e);
+    if (u.type === 'INSERT') nosilac = u;
+  };
+
+  const uEnt = () => section === 'ENTITIES' || section === 'BLOCKS';
+  for (let i = 0; i < pairs.length; i++) {
+    const { code, value } = pairs[i];
+    if (code === 0) {
+      if (value === 'SECTION') { section = pairs[i + 1] ? pairs[i + 1].value : null; i++; continue; }
+      if (section === 'TABLES') {
+        zatvoriZapis();
+        if (value === 'TABLE') {
+          tabela = pairs[i + 1] && pairs[i + 1].code === 2 ? pairs[i + 1].value : null;
+          i++;
+          continue;
+        }
+        if (value === 'ENDTAB') { tabela = null; continue; }
+        if (value === tabela && (value === 'LAYER' || value === 'LTYPE')) { zapis = { vrsta: value, obrazac: [] }; continue; }
+      }
+      if (uEnt()) {
+        if (value === 'VERTEX' && teme) { teme.push({ x: 0, y: 0 }); continue; }
+        if (value === 'SEQEND' && teme) { flush(); continue; }
+        flush();
+        if (value === 'SEQEND') { nosilac = null; continue; }   // kraj atributa INSERT-a: nije objekat
+      }
+      if (value === 'ENDSEC') { section = null; tabela = null; continue; }
+      if (value === 'EOF') break;
+      if (uEnt()) {
+        if (value === 'LWPOLYLINE' || value === 'POLYLINE') {
+          cur = { type: 'LWPOLYLINE', vertices: [], closed: false };
+          if (value === 'POLYLINE') { cur.r12 = true; teme = cur.vertices; }
+        } else cur = { type: value };
+      }
+      continue;
+    }
+    if (section === 'TABLES') {
+      if (!zapis) continue;
+      switch (code) {
+        case 2: zapis.name = value; break;
+        case 3: zapis.opis = value; break;
+        case 6: zapis.linetype = value; break;
+        case 62: zapis.color = ceo(value); break;
+        case 70: zapis.flags = ceo(value); break;
+        case 370: zapis.lineweight = ceo(value); break;
+        case 49: zapis.obrazac.push(broj(value)); break;
+        default: break;
+      }
+      continue;
+    }
+    if (!uEnt() || !cur) continue;
+    // R12 POLYLINE: posle prvog VERTEX-a kodovi 10/20/42 pripadaju temenu, ostalo se zanemaruje
+    if (teme && teme.length) {
+      const t = teme[teme.length - 1];
+      if (code === 10) t.x = broj(value);
+      else if (code === 20) t.y = broj(value);
+      else if (code === 42) { const b = broj(value); if (b) t.bulge = b; }
+      continue;
+    }
+    const kruzni = cur.type === 'CIRCLE' || cur.type === 'ARC';
+    const ocs = () => (cur.ocs = cur.ocs || { x: 0, y: 0, z: 1 });
+    // DIMENSION: tacke definicije 13/14 (pocetak pomocnih linija), 15 (tacka na krugu), 10 (linija kote ili centar),
+    // vrsta = 70 & 7 (0 rotirana, 1 poravnata, 2 ugaona, 3 precnik, 4 poluprecnik, 5 ugaona 3 tacke, 6 ordinata), 50 ugao rotirane
+    if (cur.type === 'DIMENSION') {
+      const k = (cur.kota = cur.kota || { vrsta: 0, ugao: 0 });
+      const t = (ime) => (k[ime] = k[ime] || { x: 0, y: 0 });
+      switch (code) {
+        case 13: t('d13').x = broj(value); continue;
+        case 23: t('d13').y = broj(value); continue;
+        case 14: t('d14').x = broj(value); continue;
+        case 24: t('d14').y = broj(value); continue;
+        case 15: t('d15').x = broj(value); continue;
+        case 25: t('d15').y = broj(value); continue;
+        case 70: k.vrsta = ceo(value) & 7; continue;
+        case 50: k.ugao = (broj(value) * Math.PI) / 180; continue;
+        case 42: k.mera = broj(value); continue;
+        case 3: k.stil = value; continue;
+        default: break;
+      }
+    }
+    switch (code) {
+      case 8: cur.layer = value; break;
+      case 6: if (value.toUpperCase() !== 'BYLAYER') cur.linetype = value.toUpperCase(); break;
+      case 62: if (ceo(value) !== 256) cur.color = ceo(value); break;
+      case 67: if (ceo(value) === 1) cur.papir = true; break;
+      case 10:
+        if (cur.r12) break; // tacka zaglavlja POLYLINE (uvek 0,0) nije teme
+        if (cur.vertices) cur.vertices.push({ x: broj(value), y: 0 });
+        else if (kruzni) cur.center = { x: broj(value), y: 0 };
+        else cur.p1 = { x: broj(value), y: 0 };
+        break;
+      case 20: {
+        if (cur.r12) break;
+        const t = cur.vertices ? cur.vertices[cur.vertices.length - 1] : kruzni ? cur.center : cur.p1;
+        if (t) t.y = broj(value);
+        break;
+      }
+      case 11: cur.p2 = { x: broj(value), y: 0 }; break;
+      case 21: if (cur.p2) cur.p2.y = broj(value); break;
+      // SOLID/TRACE (strelica rasturene kote): trece i cetvrto teme
+      case 12: if (cur.type === 'SOLID' || cur.type === 'TRACE') cur.p3 = { x: broj(value), y: 0 }; break;
+      case 22: if (cur.p3) cur.p3.y = broj(value); break;
+      case 13: if (cur.type === 'SOLID' || cur.type === 'TRACE') cur.p4 = { x: broj(value), y: 0 }; break;
+      case 23: if (cur.p4) cur.p4.y = broj(value); break;
+      case 40: if (kruzni) cur.r = broj(value); else if (!cur.vertices) cur.height = broj(value); break;
+      case 42:
+        if (cur.type === 'INSERT') { cur.razmeraY = broj(value); break; }
+        if (cur.vertices && cur.vertices.length) {
+          const b = broj(value);
+          if (b) cur.vertices[cur.vertices.length - 1].bulge = b;
+        }
+        break;
+      // INSERT (strelica rasturene kote je blok _Oblique, _Dot...): ime bloka i razmera po X
+      case 2:
+        if (cur.type === 'INSERT') cur.blok = value;
+        else if (cur.type === 'BLOCK') cur.blokIme = value;
+        else if (cur.type === 'ATTRIB' || cur.type === 'ATTDEF') cur.oznaka = value;   // tag atributa (INDEKS, VEZBA...)
+        break;
+      case 3: if (cur.type === 'ATTDEF') cur.upit = value; break;
+      case 41: if (cur.type === 'INSERT') cur.razmera = broj(value); break;
+      case 50: cur.startAngle = (broj(value) * Math.PI) / 180; break;
+      case 51: cur.endAngle = (broj(value) * Math.PI) / 180; break;
+      case 70:
+        // ATTRIB/ATTDEF: 1 nevidljiv, 2 konstantan, 4 provera, 8 unapred zadat
+        if (cur.type === 'ATTRIB' || cur.type === 'ATTDEF') { cur.zastavice = ceo(value); break; }
+        if (cur.vertices) {
+          const f = ceo(value);
+          cur.closed = (f & 1) === 1;
+          if (cur.r12 && (f & (16 | 64))) cur.mreza = true;
+        }
+        break;
+      case 210: ocs().x = broj(value); break;
+      case 220: ocs().y = broj(value); break;
+      case 230: ocs().z = broj(value); break;
+      case 1: cur.text = value; break;
+      default: break;
+    }
+  }
+  flush();
+  zatvoriZapis();
+  for (const e of doc.entities) if (!doc.layers[e.layer]) doc.layers[e.layer] = noviSloj(e.layer);
+  return doc;
+}
+
+/**
+ * parseDxf(text) -> niz entiteta (praktican API za nastavne zadatke).
+ * parseDxfDoc(text) -> { entities, layers, ... } (puni model dokumenta).
+ */
+function parseDxf(text) {
+  return parseDxfDoc(text).entities;
+}
+
+/**
+ * entitiesToDxf prihvati i niz entiteta i doc objekat.
+ * layers se izvode iz entiteta ako nisu dati (svaki sloj dobija podrazumevani stil).
+ */
+function normalizeInput(input) {
+  if (Array.isArray(input)) {
+    const layers = {};
+    for (const name of ['0', ...input.map((e) => e.layer || '0')]) if (!layers[name]) layers[name] = noviSloj(name);
+    return { entities: input, layers };
+  }
+  if (input && Array.isArray(input.entities)) {
+    return { entities: input.entities, layers: input.layers || { '0': noviSloj('0') }, zaglavlje: input.zaglavlje || null };
+  }
+  return { entities: [], layers: {} };
+}
+
+module.exports = { entitiesToDxf, parseDxf, parseDxfDoc, colorIndex, TIPOVI_LINIJA, zaglavljeZa, zaglavljeGeometrija, poljeZaglavlja };
+
+};
+  defs["katalog/vezbe.js"] = function (module, exports, require) {
+'use strict';
+/**
+ * cad-lab / katalog / vezbe.js
+ * Katalog vezbi "tri projekcije -> precrtaj" (originalne vezbe cad-lab, mere u mm).
+ * Telo: slojevi[k][j] je red celija na visini k (odozdo), dubini j (j=0 = PREDNJI red),
+ * znak po x (levo -> desno); '#' puno, '.' prazno.
+ * parametri: ime -> [min, max, korak]; mera za studenta se bira iz indeksa (projekcije.parametriZa).
+ */
+
+const VEZBE = [
+  {
+    id: 'V01', nivo: 1, naziv: 'Kvadar',
+    cilj: 'LINE sa relativnim koordinatama (@a,0), zatvoren pravougaonik, tri pogleda u metodi E.',
+    komande: ['LINE', 'RECTANG', 'OSNAP', 'ORTHO'],
+    parametri: { a: [40, 90, 5], b: [20, 50, 5], c: [15, 40, 5] },
+    telo: { dx: ['a'], dy: ['b'], dz: ['c'], slojevi: [['#']] },
+  },
+  {
+    id: 'V02', nivo: 1, naziv: 'L-profil',
+    cilj: 'Stepen vidljiv spreda; poravnanje pogleda po ordinalama (ORTHO + OSNAP Endpoint).',
+    komande: ['LINE', 'OFFSET', 'TRIM', 'LAYER'],
+    parametri: { a: [20, 45, 5], b: [20, 45, 5], c: [20, 50, 5], d: [10, 25, 5], e: [10, 30, 5] },
+    telo: { dx: ['a', 'b'], dy: ['c'], dz: ['d', 'e'], slojevi: [['##'], ['#.']] },
+  },
+  {
+    id: 'V03', nivo: 1, naziv: 'Stepenik pozadi',
+    cilj: 'Prva nevidljiva ivica: sloj NEVIDLJIVE sa tipom linije HIDDEN u nacrtu.',
+    komande: ['LAYER', 'LINETYPE', 'LINE'],
+    parametri: { a: [40, 80, 5], b: [15, 30, 5], c: [15, 30, 5], d: [10, 25, 5], e: [10, 25, 5] },
+    telo: { dx: ['a'], dy: ['b', 'c'], dz: ['d', 'e'], slojevi: [['#', '#'], ['#', '.']] },
+  },
+  {
+    id: 'V04', nivo: 2, naziv: 'Obrnuti T-blok',
+    cilj: 'Simetrija: MIRROR polovine pogleda oko ose.',
+    komande: ['LINE', 'MIRROR', 'OFFSET'],
+    parametri: { s: [15, 30, 5], m: [15, 35, 5], d: [20, 45, 5], h1: [10, 20, 5], h2: [15, 35, 5] },
+    telo: { dx: ['s', 'm', 's'], dy: ['d'], dz: ['h1', 'h2'], slojevi: [['###'], ['.#.']] },
+  },
+  {
+    id: 'V05', nivo: 2, naziv: 'U-kanal',
+    cilj: 'Zleb kroz celu dubinu: OFFSET od ivice, TRIM viska.',
+    komande: ['OFFSET', 'TRIM', 'MIRROR', 'LAYER'],
+    parametri: { z: [10, 20, 5], o: [15, 35, 5], d: [25, 60, 5], h1: [10, 20, 5], h2: [10, 25, 5] },
+    telo: { dx: ['z', 'o', 'z'], dy: ['d'], dz: ['h1', 'h2'], slojevi: [['###'], ['#.#']] },
+  },
+  {
+    id: 'V06', nivo: 2, naziv: 'Stepenice (tri gazista)',
+    cilj: 'Ponavljanje mera: COPY/ARRAY gazista i ucitavanje lanca kota.',
+    komande: ['LINE', 'COPY', 'ARRAY'],
+    parametri: { g: [15, 30, 5], d: [25, 50, 5], h: [10, 20, 5] },
+    telo: { dx: ['g', 'g', 'g'], dy: ['d'], dz: ['h', 'h', 'h'], slojevi: [['###'], ['.##'], ['..#']] },
+  },
+  {
+    id: 'V07', nivo: 3, naziv: 'Ugaoni izrez',
+    cilj: 'Izrez prednjeg desnog gornjeg ugla: ista ivica u tri pogleda (provera ordinala).',
+    komande: ['LINE', 'OFFSET', 'TRIM', 'XLINE', 'LAYER'],
+    parametri: { a: [25, 50, 5], b: [15, 30, 5], c: [15, 30, 5], d: [20, 40, 5], e: [15, 25, 5], f: [10, 25, 5] },
+    telo: { dx: ['a', 'b'], dy: ['c', 'd'], dz: ['e', 'f'], slojevi: [['##', '##'], ['#.', '##']] },
+  },
+  {
+    id: 'V08', nivo: 3, naziv: 'Ploca sa prolaznim otvorom',
+    cilj: 'Otvor odozgo do dna: vidljiv u tlocrtu, nevidljiv u nacrtu i bokocrtu.',
+    komande: ['RECTANG', 'OFFSET', 'LAYER', 'LINETYPE'],
+    parametri: { a: [10, 25, 5], b: [15, 35, 5], c: [10, 20, 5], d: [15, 30, 5], h: [10, 30, 5] },
+    telo: { dx: ['a', 'b', 'a'], dy: ['c', 'd', 'c'], dz: ['h'], slojevi: [['###', '#.#', '###']] },
+  },
+  {
+    id: 'V09', nivo: 3, naziv: 'Slepi dzep',
+    cilj: 'Dzep ne ide do dna: razlika dubine u nevidljivim linijama.',
+    komande: ['RECTANG', 'OFFSET', 'TRIM', 'LAYER', 'LINETYPE'],
+    parametri: { a: [10, 20, 5], b: [20, 40, 5], c: [10, 20, 5], d: [15, 30, 5], h1: [10, 20, 5], h2: [10, 20, 5] },
+    telo: { dx: ['a', 'b', 'a'], dy: ['c', 'd', 'c'], dz: ['h1', 'h2'], slojevi: [['###', '###', '###'], ['###', '#.#', '###']] },
+  },
+  {
+    id: 'V10', nivo: 4, naziv: 'Krst sa glavom',
+    cilj: 'Krstast osnovni oblik i centralni stub: simetrija po dve ose.',
+    komande: ['MIRROR', 'OFFSET', 'TRIM', 'OSNAP'],
+    parametri: { a: [10, 25, 5], b: [15, 30, 5], c: [10, 25, 5], d: [15, 30, 5], h1: [10, 20, 5], h2: [10, 30, 5] },
+    telo: { dx: ['a', 'b', 'a'], dy: ['c', 'd', 'c'], dz: ['h1', 'h2'], slojevi: [['.#.', '###', '.#.'], ['...', '.#.', '...']] },
+  },
+  {
+    id: 'V11', nivo: 4, naziv: 'Viljuska',
+    cilj: 'Krakovi iza visokog prednjeg dela: nevidljive ivice u nacrtu, vidljive u tlocrtu.',
+    komande: ['LINE', 'OFFSET', 'TRIM', 'MIRROR', 'LAYER'],
+    parametri: { p: [10, 20, 5], g: [15, 30, 5], l1: [15, 25, 5], l2: [25, 50, 5], h1: [10, 20, 5], h2: [10, 25, 5] },
+    telo: { dx: ['p', 'g', 'p'], dy: ['l1', 'l2'], dz: ['h1', 'h2'], slojevi: [['###', '#.#'], ['###', '...']] },
+  },
+  {
+    id: 'V12', nivo: 4, naziv: 'Postolje sa zidom i rebrom',
+    cilj: 'Tri visine i dve dubine: potpun skup vidljivih i nevidljivih ivica u sva tri pogleda.',
+    komande: ['LINE', 'OFFSET', 'TRIM', 'MIRROR', 'LAYER', 'LINETYPE'],
+    parametri: { a: [15, 30, 5], b: [15, 30, 5], c: [20, 35, 5], d: [15, 30, 5], h1: [10, 15, 5], h2: [15, 30, 5], h3: [10, 20, 5] },
+    telo: { dx: ['a', 'b', 'a'], dy: ['c', 'd'], dz: ['h1', 'h2', 'h3'], slojevi: [['###', '###'], ['#.#', '###'], ['...', '.#.']] },
+  },
+  {
+    id: 'V17', nivo: 3, naziv: 'Ploca sa zakosenim uglovima',
+    cilj: 'CHAMFER 45 stepeni na dva prednja ugla pravougaonika u tlocrtu; kosa ravan daje pravu ivicu, pa nacrt dobija dve uspravne linije, a bokocrt jednu.',
+    komande: ['RECTANG', 'CHAMFER', 'LINE', 'OSNAP'],
+    parametri: { a: [50, 90, 10], b: [30, 60, 10], h: [10, 25, 5], c: [5, 15, 5] },
+    telo: { dx: ['a'], dy: ['b'], dz: ['h'], slojevi: [['#']],
+      uglovi: [{ ugao: 'PL', tip: 'zakosi', r: 'c' }, { ugao: 'PD', tip: 'zakosi', r: 'c' }] },
+  },
+  // nivo 5: krug. valjci: uspravni valjak (tip 'valjak') ili prolazna rupa (tip 'rupa'); d je precnik.
+  // Svaki valjak i rupa imaju osu (pogled.ose, sloj OSE) koju student crta crta-tackom.
+  {
+    id: 'V13', nivo: 5, naziv: 'Ploca sa rupom',
+    cilj: 'Prolazna rupa: krug u tlocrtu (CIRCLE, centar + poluprecnik), konturne izvodnice rupe kao nevidljive linije u nacrtu i bokocrtu; osa rupe na sloju OSE (krst u tlocrtu).',
+    komande: ['RECTANG', 'CIRCLE', 'LAYER', 'LINETYPE'],
+    parametri: { a: [50, 90, 10], b: [30, 60, 10], h: [10, 25, 5], d: [10, 20, 5] },
+    telo: { dx: ['a'], dy: ['b'], dz: ['h'], slojevi: [['#']],
+      valjci: [{ tip: 'rupa', x: (p) => p.a / 2, y: (p) => p.b / 2, d: 'd', z0: 0, z1: 'h' }] },
+  },
+  {
+    id: 'V14', nivo: 5, naziv: 'Postolje sa valjkom',
+    cilj: 'Valjak na postolju: krug u tlocrtu, pravougaonik valjka na postolju u nacrtu i bokocrtu; centar kruga se hvata OSNAP-om (MID, CEN); osa valjka na sloju OSE u sva tri pogleda.',
+    komande: ['LINE', 'CIRCLE', 'OSNAP', 'OFFSET', 'LAYER'],
+    parametri: { a: [50, 80, 10], b: [40, 60, 10], h1: [10, 20, 5], d: [20, 30, 5], h2: [15, 35, 5] },
+    telo: { dx: ['a'], dy: ['b'], dz: ['h1'], slojevi: [['#']],
+      valjci: [{ tip: 'valjak', x: (p) => p.a / 2, y: (p) => p.b / 2, d: 'd', z0: 'h1', z1: (p) => p.h1 + p.h2 }] },
+  },
+  {
+    id: 'V15', nivo: 5, naziv: 'Caura',
+    cilj: 'Valjak sa prolaznom rupom: tlocrt su dva koncentricna kruga bez ijedne linije, rupa je nevidljiva u nacrtu i bokocrtu; valjak i rupa dele jednu osu (sloj OSE).',
+    komande: ['CIRCLE', 'LINE', 'LAYER', 'OSNAP'],
+    parametri: { D: [40, 60, 10], d: [10, 25, 5], h: [20, 50, 5] },
+    telo: { dx: [], dy: [], dz: [], slojevi: [],
+      valjci: [{ tip: 'valjak', x: (p) => p.D / 2, y: (p) => p.D / 2, d: 'D', z0: 0, z1: 'h' },
+        { tip: 'rupa', x: (p) => p.D / 2, y: (p) => p.D / 2, d: 'd', z0: 0, z1: 'h' }] },
+  },
+  {
+    id: 'V16', nivo: 5, naziv: 'Ploca sa zaobljenim uglovima i rupama',
+    cilj: 'FILLET R na sva cetiri ugla u tlocrtu, rupe u centrima zaobljenja (OSNAP CEN); zaobljenje u nacrtu i bokocrtu nema linije (tangentan prelaz), rupe su nevidljive sa osama na sloju OSE.',
+    komande: ['RECTANG', 'FILLET', 'CIRCLE', 'OSNAP', 'LAYER', 'LINETYPE'],
+    parametri: { a: [60, 100, 10], b: [40, 70, 10], h: [10, 20, 5], R: [8, 12, 2], d: [6, 10, 2] },
+    telo: { dx: ['a'], dy: ['b'], dz: ['h'], slojevi: [['#']],
+      uglovi: ['PL', 'PD', 'ZL', 'ZD'].map((ugao) => ({ ugao, tip: 'zaobli', r: 'R' })),
+      valjci: [[0, 0], [1, 0], [0, 1], [1, 1]].map(([i, j]) => ({ tip: 'rupa', x: (p) => (i ? p.a - p.R : p.R), y: (p) => (j ? p.b - p.R : p.R), d: 'd', z0: 0, z1: 'h' })) },
+  },
+];
+
+module.exports = { VEZBE };
+
+};
+  defs["katalog/projekcije.js"] = function (module, exports, require) {
+'use strict';
+/**
+ * cad-lab / katalog / projekcije.js
+ * Ortogonalne projekcije (ISO 5456-2, metoda E — prvi ugao) za tela sastavljena od
+ * pravougaonih celija (voxel mreza sa nejednakim korakom po osama).
+ *
+ * Telo: { dx:[..], dy:[..], dz:[..], slojevi:[ [red_y0, red_y1, ...] po z odozdo ] }
+ *   - x udesno, y u dubinu (y=0 je PREDNJA strana), z nagore
+ *   - slojevi[k][j][i] === '#' znaci da je celija (i,j,k) puna
+ * Pogledi (metoda E): nacrt (spreda), tlocrt (odozgo, ide ISPOD nacrta),
+ *   bokocrt (pogled s leva, ide DESNO od nacrta).
+ * Izlaz po pogledu: { vidljive:[seg], nevidljive:[seg], sirina, visina } u lokalnim
+ *   koordinatama pogleda (donji levi ugao okvira pogleda je 0,0). seg = {x1,y1,x2,y2}.
+ * Uspravni valjci i prolazne rupe (telo.valjci, osa z): vidi dodajValjke() ispod. Kose povrsi i
+ * vodoravne rupe nisu u ovom motoru. Bez zavisnosti.
+ */
+
+const POGLEDI = {
+  // u, v: ose crteza; w: dubina (indeks 0 = najblize posmatracu)
+  nacrt: { u: { osa: 'x', obrni: false }, v: { osa: 'z', obrni: false }, w: { osa: 'y', obrni: false } },
+  tlocrt: { u: { osa: 'x', obrni: false }, v: { osa: 'y', obrni: false }, w: { osa: 'z', obrni: true } },
+  bokocrt: { u: { osa: 'y', obrni: true }, v: { osa: 'z', obrni: false }, w: { osa: 'x', obrni: false } },
+};
+
+function proveriTelo(t) {
+  const nx = t.dx.length, ny = t.dy.length, nz = t.dz.length;
+  if (t.slojevi.length !== nz) throw new Error(`slojeva ${t.slojevi.length}, ocekivano nz=${nz}`);
+  t.slojevi.forEach((s, k) => {
+    if (s.length !== ny) throw new Error(`sloj ${k}: redova ${s.length}, ocekivano ny=${ny}`);
+    s.forEach((r, j) => { if (r.length !== nx) throw new Error(`sloj ${k} red ${j}: duzina ${r.length}, ocekivano nx=${nx}`); });
+  });
+  for (const a of ['dx', 'dy', 'dz']) t[a].forEach((d) => { if (!(d > 0)) throw new Error(`${a}: korak mora biti > 0`); });
+}
+
+function pun(t, i, j, k) {
+  if (i < 0 || j < 0 || k < 0 || k >= t.slojevi.length) return false;
+  const s = t.slojevi[k];
+  if (j >= s.length || i >= s[j].length) return false;
+  return s[j][i] === '#';
+}
+
+function kum(arr) { const o = [0]; for (const d of arr) o.push(o[o.length - 1] + d); return o; }
+
+/** Projekcija tela na jedan pogled. */
+function projektuj(t, imePogleda) {
+  proveriTelo(t);
+  const kocke = projektujKocke(t, imePogleda);
+  return (t.valjci && t.valjci.length) || (t.uglovi && t.uglovi.length) ? dodajValjke(t, imePogleda, kocke) : kocke;
+}
+
+/** Projekcija samih celija (bez valjaka). */
+function projektujKocke(t, imePogleda) {
+  const P = POGLEDI[imePogleda];
+  if (!P) throw new Error('nepoznat pogled: ' + imePogleda);
+  const korak = { x: t.dx, y: t.dy, z: t.dz };
+  const n = { x: t.dx.length, y: t.dy.length, z: t.dz.length };
+  const nu = n[P.u.osa], nv = n[P.v.osa], nw = n[P.w.osa];
+  const idx = (o, k) => (o.obrni ? n[o.osa] - 1 - k : k);
+  const red = (o) => (o.obrni ? korak[o.osa].slice().reverse() : korak[o.osa]);
+  const U = kum(red(P.u)), Vv = kum(red(P.v));
+  // occ(u,v,w) u prostoru pogleda
+  const occ = (u, v, w) => {
+    if (u < 0 || v < 0 || w < 0 || u >= nu || v >= nv || w >= nw) return false;
+    const c = {}; c[P.u.osa] = idx(P.u, u); c[P.v.osa] = idx(P.v, v); c[P.w.osa] = idx(P.w, w);
+    return pun(t, c.x, c.y, c.z);
+  };
+  const jeIvica = (a, b, c, d) => { // a=(-,w-1) b=(+,w-1) c=(-,w) d=(+,w)
+    const s = a + b + c + d;
+    if (s === 1 || s === 3) return true;
+    if (s === 2) return (a && d) || (b && c); // dijagonalno
+    return false;
+  };
+  // status linije na granici B izmedju kolona B-1 i B, u celiji poprecne ose P: 2 vidljiva, 1 nevidljiva, 0 nema
+  const status = (B, Pc, uzU) => {
+    const o = uzU ? (q, w) => occ(q, Pc, w) : (q, w) => occ(Pc, q, w);
+    let st = 0, zaklonjeno = false;
+    for (let w = 0; w <= nw; w++) {
+      if (w > 0 && (o(B - 1, w - 1) || o(B, w - 1))) zaklonjeno = true;
+      if (jeIvica(+o(B - 1, w - 1), +o(B, w - 1), +o(B - 1, w), +o(B, w))) {
+        if (!zaklonjeno) return 2;
+        st = 1;
+      }
+    }
+    return st;
+  };
+  const vidljive = [], nevidljive = [];
+  const spoji = (lista, fn) => { // fn(start,end) dodaje segment
+    let s = null, tip = 0;
+    lista.forEach((st, p) => {
+      if (st !== tip) { if (tip) fn(tip, s, p); s = p; tip = st; }
+    });
+    if (tip) fn(tip, s, lista.length);
+  };
+  // vertikalne linije (granice po u)
+  for (let B = 0; B <= nu; B++) {
+    const l = []; for (let p = 0; p < nv; p++) l.push(status(B, p, true));
+    spoji(l, (tip, a, b) => (tip === 2 ? vidljive : nevidljive).push({ x1: U[B], y1: Vv[a], x2: U[B], y2: Vv[b] }));
+  }
+  // horizontalne linije (granice po v)
+  for (let B = 0; B <= nv; B++) {
+    const l = []; for (let p = 0; p < nu; p++) l.push(status(B, p, false));
+    spoji(l, (tip, a, b) => (tip === 2 ? vidljive : nevidljive).push({ x1: U[a], y1: Vv[B], x2: U[b], y2: Vv[B] }));
+  }
+  return { vidljive, nevidljive, sirina: U[nu], visina: Vv[nv] };
+}
+
+// ---- uspravni valjci i prolazne rupe ---------------------------------------
+/*
+ * telo.valjci: [{ tip: 'valjak' | 'rupa', x, y, r, z0, z1 }] (osa je uspravna, z; mere u mm).
+ *  - valjak: puno telo; stoji na vrhu celija (z0 = visina celija) ili samostalno (telo bez celija).
+ *  - rupa: prolazna; oduzima materijal celijama i valjcima; ceo zid rupe je u materijalu.
+ * Tlocrt dobija krugove (pogled.lukovi.{vidljive,nevidljive} = [{ cx, cy, r }]), a nacrt i bokocrt
+ * konturne izvodnice i ivice osnova kao duzi. Vidljivost svake nove ivice racuna se zrakom kroz
+ * telo: ivica je nevidljiva kad je ispred nje materijal sa obe njene strane. Telo za koje ovaj
+ * postupak ne bi bio tacan (valjak ispod vrha celija, rupa koja izbija u stranu ili nije prolazna,
+ * ivica celija ispod kruga) se odbija greskom, umesto da da pogresan crtez.
+ * Ose (pogled.ose = [seg], sloj OSE, crta-tacka): svaki valjak i rupa imaju osu. Valjci sa istom
+ * osom (npr. caura: valjak i rupa) dele jednu osu preko celog svog raspona visine. Tlocrt dobija
+ * krst kroz centar (vodoravna i uspravna osa preko najveceg kruga), nacrt i bokocrt uspravnu osu.
+ * Osa prelazi konturu za OSA_PREPUST mm; to je najmanji trazeni prepust, a ocenjivac bez kazne
+ * prima jos do grader.OSA_SLOBODNO mm (ukupno 2-5 mm, kao u crtackoj praksi).
+ */
+const EPS_U = 1e-6, EPS_W = 1e-4;
+const OSA_PREPUST = 2;
+const zbir = (a) => a.reduce((s, d) => s + d, 0);
+const normUg = (u) => ((u % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+
+/** Spoljne mere tela (celije + valjci). */
+function opseg(t) {
+  const E = { x: zbir(t.dx), y: zbir(t.dy), z: zbir(t.dz) };
+  for (const c of t.valjci || []) if (c.tip === 'valjak') { E.x = Math.max(E.x, c.x + c.r); E.y = Math.max(E.y, c.y + c.r); E.z = Math.max(E.z, c.z1); }
+  return E;
+}
+
+/** Indeks celije koja strogo sadrzi vrednost (K je rastuci niz granica), inace -1. */
+function celija(K, val) {
+  for (let i = 0; i + 1 < K.length; i++) if (val > K[i] && val < K[i + 1]) return i;
+  return -1;
+}
+const uValjku = (c, x, y, z) => z > c.z0 && z < c.z1 && (x - c.x) ** 2 + (y - c.y) ** 2 < c.r * c.r;
+
+/** Da li je tacka (svet) u materijalu. bezRupa: rupe se ne oduzimaju. */
+function materijal(t, K, x, y, z, bezRupa) {
+  const i = celija(K.x, x), j = celija(K.y, y), k = celija(K.z, z);
+  let m = i >= 0 && j >= 0 && k >= 0 && pun(t, i, j, k) && !(K.U && odsecen(K.U, x, y));
+  if (!m) m = t.valjci.some((c) => c.tip === 'valjak' && uValjku(c, x, y, z));
+  if (m && !bezRupa) m = !t.valjci.some((c) => c.tip === 'rupa' && uValjku(c, x, y, z));
+  return m;
+}
+
+// ---- zaobljene i zakosene uspravne ivice (FILLET / CHAMFER u tlocrtu) -------
+/*
+ * telo.uglovi: [{ ugao: 'PL' | 'PD' | 'ZL' | 'ZD', tip: 'zaobli' | 'zakosi', r }]
+ *  P/Z = prednji (y = 0) / zadnji (y = Y), L/D = levi (x = 0) / desni (x = X) spoljni ugao tela.
+ *  zaobli: cetvrtina kruga poluprecnika r (FILLET R), zakosi: rez pod 45 stepeni, r x r (CHAMFER r,r).
+ * Ivica ide kroz celu visinu tela, pa stub celija u uglu mora biti pun u svim slojevima.
+ * Tlocrt: kontura ugla je luk ili kosa duz. Nacrt i bokocrt: zakosenje daje dve uspravne ivice
+ * (prava ivica izmedju ravni), vidljivost zrakom kroz telo kao za valjke. Zaobljenje u nacrtu i
+ * bokocrtu nema svoju liniju: prelaz luka u ravan je tangentan i po crtackoj praksi se ne crta
+ * punom linijom; obris ostaje na spoljnoj ivici tela.
+ */
+const UGLOVI = { PL: [0, 0], PD: [1, 0], ZL: [0, 1], ZD: [1, 1] };   // [na kraju x?, na kraju y?]
+
+/** Uglovi u svetu: teme (X0, Y0), smer u telo (sx, sy), celija stuba (i, j). */
+function ugloviSvet(t) {
+  const X = zbir(t.dx), Y = zbir(t.dy);
+  return (t.uglovi || []).map((u) => {
+    const [ex, ey] = UGLOVI[u.ugao] || [];
+    return { ...u, X0: ex ? X : 0, Y0: ey ? Y : 0, sx: ex ? -1 : 1, sy: ey ? -1 : 1, i: ex ? t.dx.length - 1 : 0, j: ey ? t.dy.length - 1 : 0 };
+  });
+}
+
+/** Da li je tacka (x, y) u odsecenom delu nekog ugla. */
+function odsecen(U, x, y) {
+  for (const u of U) {
+    const a = (x - u.X0) * u.sx, b = (y - u.Y0) * u.sy;
+    if (a < -1e-12 || b < -1e-12 || a >= u.r || b >= u.r) continue;
+    if (u.tip === 'zakosi' ? a + b < u.r : (u.r - a) ** 2 + (u.r - b) ** 2 > u.r * u.r) return true;
+  }
+  return false;
+}
+
+function proveriUglove(t, U) {
+  const vidjen = new Set();
+  for (const u of U) {
+    const ime = `ugao ${u.ugao}`;
+    if (!UGLOVI[u.ugao]) throw new Error('nepoznat ugao: ' + u.ugao + ' (PL, PD, ZL, ZD)');
+    if (vidjen.has(u.ugao)) throw new Error(`${ime}: zadat dvaput`);
+    vidjen.add(u.ugao);
+    if (!['zaobli', 'zakosi'].includes(u.tip)) throw new Error(`${ime}: nepoznat tip ${u.tip} (zaobli, zakosi)`);
+    if (typeof u.r !== 'number' || !(u.r > 0) || !isFinite(u.r)) throw new Error(`${ime}: r mora biti broj > 0`);
+    if (!t.dx.length || !t.dy.length || !t.dz.length) throw new Error(`${ime}: telo bez celija nema uglove`);
+    for (let k = 0; k < t.dz.length; k++) if (!pun(t, u.i, u.j, k)) throw new Error(`${ime}: stub celija u uglu nije pun kroz celu visinu`);
+    // r ostaje u celiji ugla; dva ugla iste celije na istoj strani zajedno ne prelaze tu stranu
+    for (const [d, c, ista, druga, n] of [[t.dx, t.dx[u.i], 'Y0', 'X0', 'sirinu'], [t.dy, t.dy[u.j], 'X0', 'Y0', 'dubinu']]) {
+      if (d.length > 1 ? !(u.r < c) : u.r > c + 1e-9) throw new Error(`${ime}: r = ${u.r} premasuje ${n} celije ugla (${c})`);
+      const drugi = U.find((q) => q !== u && q[ista] === u[ista] && q[druga] !== u[druga]);
+      if (d.length === 1 && drugi && u.r + drugi.r > c + 1e-9) throw new Error(`${ime} i ugao ${drugi.ugao}: zajedno ${u.r + drugi.r} > ${c}`);
+    }
+  }
+}
+
+/** Granice zraka duz ose osa (x ili y) kroz tacku p: gde zrak ulazi u odseceni deo ugla ili izlazi iz njega. */
+function graniceUglova(U, osa, p) {
+  const h = osa === 'x' ? 'y' : 'x', out = [];
+  for (const u of U) {
+    const C0 = osa === 'x' ? u.X0 : u.Y0, s = osa === 'x' ? u.sx : u.sy;
+    const H0 = h === 'x' ? u.X0 : u.Y0, sh = h === 'x' ? u.sx : u.sy;
+    const b = (p[h] - H0) * sh;
+    out.push(C0 + s * u.r);
+    if (b < 0 || b >= u.r) continue;
+    const a = u.tip === 'zakosi' ? u.r - b : u.r - Math.sqrt(Math.max(0, u.r * u.r - (u.r - b) ** 2));
+    out.push(C0 + s * a);
+  }
+  return out;
+}
+
+function proveriValjke(t, K) {
+  const Zc = zbir(t.dz), ima = Zc > 0, D = 0.01;
+  const uglovi = Array.from({ length: 64 }, (_, i) => (i + 0.5) * Math.PI / 32);
+  for (const c of t.valjci) {
+    const ime = `${c.tip} (${c.x},${c.y}) r=${c.r}`;
+    if (!['valjak', 'rupa'].includes(c.tip)) throw new Error('nepoznat tip valjka: ' + c.tip);
+    for (const k of ['x', 'y', 'r', 'z0', 'z1']) if (typeof c[k] !== 'number' || !isFinite(c[k])) throw new Error(`${ime}: ${k} nije broj`);
+    if (!(c.r > 0) || !(c.z1 > c.z0) || c.z0 < 0) throw new Error(`${ime}: mora biti r > 0 i 0 <= z0 < z1`);
+    if (ima && (c.x - c.r < -1e-9 || c.y - c.r < -1e-9 || c.x + c.r > zbir(t.dx) + 1e-9 || c.y + c.r > zbir(t.dy) + 1e-9)) throw new Error(`${ime}: izlazi iz osnove tela`);
+    if (c.tip === 'valjak') {
+      if (ima ? Math.abs(c.z0 - Zc) > 1e-9 : c.z0 !== 0) throw new Error(`${ime}: valjak mora stajati na vrhu tela (z0 = ${Zc})`);
+      if (ima) for (const u of [...uglovi, null]) {   // oslonac: ispod cele osnove valjka je materijal
+        const x = u === null ? c.x : c.x + 0.98 * c.r * Math.cos(u), y = u === null ? c.y : c.y + 0.98 * c.r * Math.sin(u);
+        if (!materijal(t, K, x, y, c.z0 - D, true)) throw new Error(`${ime}: valjak visi u vazduhu`);
+      }
+    } else {
+      const zs = [...new Set([c.z0, c.z1, ...K.z, ...t.valjci.flatMap((q) => [q.z0, q.z1])])].filter((z) => z >= c.z0 && z <= c.z1).sort((a, b) => a - b);
+      for (let q = 0; q + 1 < zs.length; q++) for (const u of uglovi) {   // zid rupe je ceo u materijalu
+        if (!materijal(t, K, c.x + (c.r + D) * Math.cos(u), c.y + (c.r + D) * Math.sin(u), (zs[q] + zs[q + 1]) / 2, true)) throw new Error(`${ime}: rupa izbija u stranu tela`);
+      }
+      const presek = [[c.x, c.y], ...[0.5, 0.9].flatMap((f) => Array.from({ length: 8 }, (_, i) => [c.x + f * c.r * Math.cos((i + 0.5) * Math.PI / 4), c.y + f * c.r * Math.sin((i + 0.5) * Math.PI / 4)]))];
+      for (const [x, y] of presek) {   // prolazna: iznad i ispod celog preseka nema materijala
+        if (materijal(t, K, x, y, c.z1 + D, true) || materijal(t, K, x, y, c.z0 - D, true)) throw new Error(`${ime}: rupa nije prolazna`);
+      }
+    }
+  }
+}
+
+/** Najkrace rastojanje tacke od duzi. */
+function odDuzi(s, px, py) {
+  const dx = s.x2 - s.x1, dy = s.y2 - s.y1, L2 = dx * dx + dy * dy;
+  const q = L2 ? Math.max(0, Math.min(1, ((px - s.x1) * dx + (py - s.y1) * dy) / L2)) : 0;
+  return Math.hypot(s.x1 + q * dx - px, s.y1 + q * dy - py);
+}
+
+/** Spaja kolinearne duzi istim postupkom kao ocenjivac i oduzima deo pokriven listom minus. */
+function spojeno(segs, minus) {
+  const G = require('./grader');
+  return G.nepokriveno(G.normalizuj(segs), G.normalizuj(minus || [])).komadi;
+}
+
+function dodajValjke(t, imePogleda, kocke) {
+  if (!t.valjci) t = { ...t, valjci: [] };
+  const P = POGLEDI[imePogleda];
+  const K = { x: kum(t.dx), y: kum(t.dy), z: kum(t.dz) };
+  const U = ugloviSvet(t);
+  if (U.length) { proveriUglove(t, U); K.U = U; }
+  proveriValjke(t, K);
+  const E = opseg(t);
+  const uV = (o, val) => (o.obrni ? E[o.osa] - val : val);   // svet <-> pogled (refleksija je sama sebi inverzna)
+  const svet = (u, v, w) => { const p = {}; p[P.u.osa] = uV(P.u, u); p[P.v.osa] = uV(P.v, v); p[P.w.osa] = uV(P.w, w); return p; };
+  const osa = P.w.osa;
+  /** Ima li materijala izmedju posmatraca i dubine wf (u pogledu) duz zraka kroz (u, v). */
+  const ispred = (u, v, wf) => {
+    const p = svet(u, v, 0);
+    const granice = [...K[osa]];
+    for (const c of t.valjci) {
+      if (osa === 'z') granice.push(c.z0, c.z1);
+      else {
+        const h = osa === 'x' ? 'y' : 'x', d2 = c.r * c.r - (p[h] - c[h]) ** 2;
+        granice.push(c[osa] - c.r, c[osa] + c.r);
+        if (d2 > 0) granice.push(c[osa] - Math.sqrt(d2), c[osa] + Math.sqrt(d2));
+      }
+    }
+    if (osa !== 'z' && U.length) granice.push(...graniceUglova(U, osa, p));
+    const kraj = wf - EPS_W;
+    const ws = [...new Set(granice.map((g) => uV(P.w, g)))].filter((w) => w < kraj).sort((a, b) => a - b);
+    ws.push(kraj);
+    for (let i = 0; i + 1 < ws.length; i++) {
+      const q = svet(u, v, (ws[i] + ws[i + 1]) / 2);
+      if (materijal(t, K, q.x, q.y, q.z, false)) return true;
+    }
+    return false;
+  };
+  const vid = [], nev = [], krugovi = [], lukoviUglova = [];
+  if (osa === 'z' && U.length) {
+    // tlocrt: spoljna kontura gubi r na obe strane ugla; umesto nje luk (zaobli) ili kosa duz (zakosi)
+    const T = (x, y) => ({ u: uV(P.u, x), v: uV(P.v, y) });
+    const minus = [];
+    for (const u of U) {
+      const A = T(u.X0, u.Y0), B = T(u.X0 + u.sx * u.r, u.Y0), C = T(u.X0, u.Y0 + u.sy * u.r);
+      minus.push({ x1: A.u, y1: A.v, x2: B.u, y2: B.v }, { x1: A.u, y1: A.v, x2: C.u, y2: C.v });
+      if (u.tip === 'zakosi') { vid.push({ x1: B.u, y1: B.v, x2: C.u, y2: C.v }); continue; }
+      const c = T(u.X0 + u.sx * u.r, u.Y0 + u.sy * u.r);
+      const ug = (q) => normUg(Math.atan2(q.v - c.v, q.u - c.u));
+      let a = ug(C), b = ug(B);
+      if (Math.abs(normUg(b - a) - Math.PI / 2) > 1e-9) [a, b] = [b, a];   // CCW cetvrtina okrenuta ka uglu
+      lukoviUglova.push({ cx: c.u, cy: c.v, r: u.r, a, b });
+    }
+    kocke = { ...kocke, vidljive: spojeno(kocke.vidljive, minus), nevidljive: spojeno(kocke.nevidljive, minus) };
+  }
+  if (osa === 'z') {
+    // tlocrt: kruznice gornje i donje osnove (u projekciji iste); vidljivost u 48 tacaka po obimu
+    for (const c of t.valjci) for (const z of [c.z1, c.z0]) {
+      const cx = uV(P.u, c.x), cy = uV(P.v, c.y), wf = uV(P.w, z);
+      const st = new Set();
+      for (let i = 0; i < 48; i++) {
+        const a = (i + 0.5) * Math.PI / 24, sk = (f) => ispred(cx + f * c.r * Math.cos(a), cy + f * c.r * Math.sin(a), wf);
+        st.add(sk(1 - EPS_U) && sk(1 + EPS_U));
+      }
+      if (st.size > 1) throw new Error(`krug (${c.x},${c.y}) r=${c.r}: delimicno zaklonjen, nije podrzano`);
+      for (const s of [...kocke.vidljive, ...kocke.nevidljive]) if (odDuzi(s, cx, cy) < c.r - 1e-6) throw new Error(`krug (${c.x},${c.y}) r=${c.r}: ivica tela prolazi ispod kruga, nije podrzano`);
+      const vidljiv = !st.has(true);
+      const g = krugovi.find((q) => Math.hypot(q.cx - cx, q.cy - cy) < 1e-9 && Math.abs(q.r - c.r) < 1e-9);
+      if (g) g.vidljiv = g.vidljiv || vidljiv; else krugovi.push({ cx, cy, r: c.r, vidljiv });
+    }
+  } else {
+    // nacrt i bokocrt: konturne izvodnice (uspravne duzi) i ivice osnova (vodoravne duzi)
+    const h = P.u.osa;
+    const tackeDuzi = (a, b, gran) => [...new Set([a, b, ...gran.filter((x) => x > a && x < b)])].sort((p, q) => p - q);
+    const granU = [...K[h].map((x) => uV(P.u, x)), ...t.valjci.flatMap((c) => [uV(P.u, c[h] - c.r), uV(P.u, c[h] + c.r)]),
+      ...U.map((u) => uV(P.u, (h === 'x' ? u.X0 : u.Y0) + (h === 'x' ? u.sx : u.sy) * u.r))];
+    const granV = [...K.z, ...t.valjci.flatMap((c) => [c.z0, c.z1])];
+    const podeli = (a, b, gran, uspravna, fix, dubina) => {   // deli duz na komade iste vidljivosti
+      const tacke = tackeDuzi(a, b, gran);
+      for (let i = 0; i + 1 < tacke.length; i++) {
+        const st = new Set([0.25, 0.5, 0.75].map((f) => {
+          const m = tacke[i] + f * (tacke[i + 1] - tacke[i]), wf = dubina(m);
+          return uspravna ? ispred(fix - EPS_U, m, wf) && ispred(fix + EPS_U, m, wf) : ispred(m, fix - EPS_U, wf) && ispred(m, fix + EPS_U, wf);
+        }));
+        if (st.size > 1) throw new Error(`ivica valjka u pogledu ${imePogleda} je delimicno zaklonjena unutar komada, nije podrzano`);
+        (st.has(true) ? nev : vid).push(uspravna ? { x1: fix, y1: tacke[i], x2: fix, y2: tacke[i + 1] } : { x1: tacke[i], y1: fix, x2: tacke[i + 1], y2: fix });
+      }
+    };
+    // zakosenje: prave ivice izmedju kose ravni i dve susedne strane, kroz celu visinu tela
+    for (const u of U) if (u.tip === 'zakosi') {
+      for (const q of [{ x: u.X0 + u.sx * u.r, y: u.Y0 }, { x: u.X0, y: u.Y0 + u.sy * u.r }]) podeli(0, zbir(t.dz), granV, true, uV(P.u, q[h]), () => uV(P.w, q[osa]));
+    }
+    for (const c of t.valjci) {
+      const u1 = uV(P.u, c[h] - c.r), u2 = uV(P.u, c[h] + c.r), wc = uV(P.w, c[osa]);
+      for (const u of [u1, u2]) podeli(c.z0, c.z1, granV, true, u, () => wc);
+      // ivica osnove: tacka kruga najbliza posmatracu za dati u
+      const prednja = (u) => { const s = Math.sqrt(Math.max(0, c.r * c.r - (uV(P.u, u) - c[h]) ** 2)); return Math.min(uV(P.w, c[osa] - s), uV(P.w, c[osa] + s)); };
+      for (const z of [c.z0, c.z1]) podeli(Math.min(u1, u2), Math.max(u1, u2), granU, false, z, prednja);
+    }
+  }
+  const vidljive = spojeno([...kocke.vidljive, ...vid]);
+  const samo = (v) => krugovi.filter((q) => q.vidljiv === v).map(({ cx, cy, r }) => ({ cx, cy, r }));
+  const out = { vidljive, nevidljive: spojeno([...kocke.nevidljive, ...nev], vidljive), sirina: E[P.u.osa], visina: E[P.v.osa] };
+  // telo samo sa zakosenim uglovima je od samih duzi: isti oblik pogleda kao telo od celija
+  if (t.valjci.length || U.some((u) => u.tip === 'zaobli')) out.lukovi = { vidljive: [...samo(true), ...lukoviUglova], nevidljive: samo(false) };
+  if (t.valjci.length) out.ose = oseValjaka(t, imePogleda, uV);
+  return out;
+}
+
+/** Ose valjaka u pogledu (lokalne koordinate pogleda): grupe po osi (x, y), raspon visine i najveci poluprecnik. */
+function oseValjaka(t, imePogleda, uV) {
+  const P = POGLEDI[imePogleda], d = OSA_PREPUST, ose = [];
+  for (const c of t.valjci) {
+    const g = ose.find((q) => Math.hypot(q.x - c.x, q.y - c.y) < 1e-9);
+    if (g) { g.r = Math.max(g.r, c.r); g.z0 = Math.min(g.z0, c.z0); g.z1 = Math.max(g.z1, c.z1); } else ose.push({ x: c.x, y: c.y, r: c.r, z0: c.z0, z1: c.z1 });
+  }
+  const segs = [];
+  for (const o of ose) {
+    if (P.w.osa === 'z') {
+      const cx = uV(P.u, o.x), cy = uV(P.v, o.y), R = o.r + d;
+      segs.push({ x1: cx - R, y1: cy, x2: cx + R, y2: cy }, { x1: cx, y1: cy - R, x2: cx, y2: cy + R });
+    } else {
+      const u = uV(P.u, o[P.u.osa]);
+      segs.push({ x1: u, y1: o.z0 - d, x2: u, y2: o.z1 + d });
+    }
+  }
+  return spojeno(segs);
+}
+
+/** Sva tri pogleda + raspored po metodi E (razmak u mm). */
+function triProjekcije(t, razmak = 20) {
+  const nacrt = projektuj(t, 'nacrt'), tlocrt = projektuj(t, 'tlocrt'), bokocrt = projektuj(t, 'bokocrt');
+  return {
+    metoda: 'E',
+    pogledi: { nacrt, tlocrt, bokocrt },
+    raspored: { // donji levi ugao okvira svakog pogleda u koordinatama lista
+      nacrt: { x: 0, y: 0 },
+      tlocrt: { x: 0, y: -razmak - tlocrt.visina },
+      bokocrt: { x: nacrt.sirina + razmak, y: 0 },
+    },
+  };
+}
+
+// ---- parametri po indeksu -------------------------------------------------
+function fnv1a(str) {
+  let h = 0x811c9dc5;
+  for (const ch of String(str)) { h ^= ch.codePointAt(0); h = Math.imul(h, 0x01000193) >>> 0; }
+  return h >>> 0;
+}
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+/** Normalizuje indeks ("2024/0123", "123-2024", " 123/24 ") u kljuc za seme. */
+function kljucIndeksa(indeks) { return String(indeks).trim().toLowerCase().replace(/\s+/g, ''); }
+
+/** Bira vrednosti parametara za vezbu i indeks (deterministicki). */
+function parametriZa(vezba, indeks) {
+  const rnd = mulberry32(fnv1a(vezba.id + '|' + kljucIndeksa(indeks)));
+  const out = {};
+  for (const [ime, opseg] of Object.entries(vezba.parametri)) {
+    const [min, max, korak] = opseg;
+    const broj = Math.floor((max - min) / korak) + 1;
+    out[ime] = min + korak * Math.floor(rnd() * broj);
+  }
+  return out;
+}
+
+/** Instancira telo vezbe sa konkretnim parametrima. Vrednost je broj, ime parametra ili funkcija (p) => broj. */
+function teloZa(vezba, p) {
+  const vr = (s) => (typeof s === 'number' ? s : typeof s === 'function' ? s(p) : p[s]);
+  const r = (lista) => lista.map(vr);
+  const t = { dx: r(vezba.telo.dx), dy: r(vezba.telo.dy), dz: r(vezba.telo.dz), slojevi: vezba.telo.slojevi };
+  if (vezba.telo.uglovi) t.uglovi = vezba.telo.uglovi.map((u) => ({ ugao: u.ugao, tip: u.tip, r: vr(u.r) }));
+  if (vezba.telo.valjci) t.valjci = vezba.telo.valjci.map((c) => ({ tip: c.tip, x: vr(c.x), y: vr(c.y), r: vr(c.d) / 2, z0: vr(c.z0), z1: vr(c.z1) }));
+  return t;
+}
+
+module.exports = { UGLOVI, ugloviSvet, POGLEDI, OSA_PREPUST, projektuj, opseg, triProjekcije, parametriZa, teloZa, kljucIndeksa, fnv1a, mulberry32, proveriTelo, pun };
+
+};
+  defs["katalog/grader.js"] = function (module, exports, require) {
+'use strict';
+/**
+ * cad-lab / katalog / grader.js
+ * Auto-provera precrtanih pogleda. Student moze da crta pogled bilo gde na listu:
+ * pogled se poravnava po donjem levom uglu svog okvira (min x, min y svih linija pogleda).
+ * Kolinearne i preklopljene duzi se spajaju, pa redosled i deljenje linija nisu bitni.
+ * Ocena po pogledu i tipu linije: pokrivena duzina ocekivanih linija i visak.
+ * Krugovi i lukovi (pogled.lukovi.vidljive|nevidljive) ocenjuju se isto, po duzini luka:
+ * grupisu se po krugu (centar i poluprecnik), uglovni intervali se spajaju, pa krug moze biti
+ * nacrtan i iz vise lukova. Okvir pogleda odredjuju linije (lukovi samo u pogledu bez linija).
+ * Ose (pogled.ose, sloj OSE, crta-tacka) su treci tip linije: ocekivana osa je najmanji trazeni
+ * prepust van konture; osa duza do OSA_SLOBODNO mm na svakom kraju nije visak. Ose ne ulaze u okvir
+ * pogleda (prepust je slobodan, pa ne sme da pomera pogled). Krug ili luk na sloju OSE je visak.
+ */
+
+const TOL = 0.05; // mm
+const OSA_SLOBODNO = 3; // mm: osa sme da bude duza od ocekivane za ovoliko na svakom kraju
+const TIPOVI = ['vidljive', 'nevidljive', 'ose'];
+
+/** Grupe sa intervalima produzenim za d na oba kraja (dozvoljen prepust ose). */
+const produzi = (grupe, d) => grupe.map((g) => ({ ...g, iv: g.iv.map(([a, b]) => [a - d, b + d]) }));
+
+function kljucPrave(s) {
+  let dx = s.x2 - s.x1, dy = s.y2 - s.y1;
+  const L = Math.hypot(dx, dy);
+  if (L < TOL) return null;
+  dx /= L; dy /= L;
+  if (dx < -1e-9 || (Math.abs(dx) < 1e-9 && dy < 0)) { dx = -dx; dy = -dy; }
+  const off = -dy * s.x1 + dx * s.y1; // rastojanje prave od koordinatnog pocetka
+  const t1 = dx * s.x1 + dy * s.y1, t2 = dx * s.x2 + dy * s.y2;
+  return { dx, dy, off, a: Math.min(t1, t2), b: Math.max(t1, t2) };
+}
+
+/** Grupise duzi po pravoj i spaja intervale. */
+function normalizuj(segs) {
+  const grupe = [];
+  for (const s of segs) {
+    const k = kljucPrave(s);
+    if (!k) continue;
+    let g = grupe.find((q) => Math.abs(q.dx - k.dx) < 1e-6 && Math.abs(q.dy - k.dy) < 1e-6 && Math.abs(q.off - k.off) < TOL);
+    if (!g) { g = { dx: k.dx, dy: k.dy, off: k.off, iv: [] }; grupe.push(g); }
+    g.iv.push([k.a, k.b]);
+  }
+  for (const g of grupe) {
+    g.iv.sort((p, q) => p[0] - q[0]);
+    const m = [];
+    for (const iv of g.iv) {
+      if (m.length && iv[0] <= m[m.length - 1][1] + TOL) m[m.length - 1][1] = Math.max(m[m.length - 1][1], iv[1]);
+      else m.push(iv.slice());
+    }
+    g.iv = m;
+  }
+  return grupe;
+}
+
+function duzina(grupe) { return grupe.reduce((s, g) => s + g.iv.reduce((t, [a, b]) => t + b - a, 0), 0); }
+
+/** Duzina dela grupa A koja NIJE pokrivena grupama B (+ lista nepokrivenih komada). */
+function nepokriveno(A, B) {
+  let L = 0; const komadi = [];
+  for (const g of A) {
+    const h = B.find((q) => Math.abs(q.dx - g.dx) < 1e-6 && Math.abs(q.dy - g.dy) < 1e-6 && Math.abs(q.off - g.off) < TOL);
+    for (const [a, b] of g.iv) {
+      let ostatak = [[a, b]];
+      if (h) for (const [c, d] of h.iv) {
+        const n = [];
+        for (const [p, q] of ostatak) {
+          if (d < p - TOL || c > q + TOL) { n.push([p, q]); continue; }
+          if (c > p + TOL) n.push([p, c]);
+          if (d < q - TOL) n.push([d, q]);
+        }
+        ostatak = n;
+      }
+      for (const [p, q] of ostatak) {
+        if (q - p <= TOL) continue;
+        L += q - p;
+        const x = (t) => ({ x: g.dx * t - g.dy * g.off, y: g.dy * t + g.dx * g.off });
+        const P1 = x(p), P2 = x(q);
+        komadi.push({ x1: +P1.x.toFixed(3), y1: +P1.y.toFixed(3), x2: +P2.x.toFixed(3), y2: +P2.y.toFixed(3) });
+      }
+    }
+  }
+  return { L, komadi };
+}
+
+// ------------------------------------------------------------ krugovi i lukovi
+// Luk: { cx, cy, r, a, b } u radijanima, CCW od a do b; bez a i b (ili a === b) je pun krug.
+const PUN = Math.PI * 2;
+const normUgao = (u) => ((u % PUN) + PUN) % PUN;
+function raspon(l) {
+  if (typeof l.a !== 'number' || typeof l.b !== 'number') return PUN;
+  let s = l.b - l.a;
+  while (s <= 1e-9) s += PUN;
+  return Math.min(s, PUN);
+}
+/** Uglovni intervali luka unutar [0, 2pi] (luk preko 0 se deli na dva). */
+function intervaliLuka(l) {
+  const s = raspon(l);
+  if (s >= PUN - 1e-9) return [[0, PUN]];
+  const a = normUgao(l.a || 0), b = a + s;
+  return b <= PUN ? [[a, b]] : [[a, PUN], [0, b - PUN]];
+}
+/** Grupise lukove po krugu i spaja uglovne intervale (tolerancija TOL po obimu). */
+function normalizujLukove(lukovi) {
+  const grupe = [];
+  for (const l of lukovi || []) {
+    if (!l || !(l.r > TOL)) continue;
+    let g = grupe.find((q) => Math.hypot(q.cx - l.cx, q.cy - l.cy) < TOL && Math.abs(q.r - l.r) < TOL);
+    if (!g) { g = { cx: l.cx, cy: l.cy, r: l.r, iv: [] }; grupe.push(g); }
+    g.iv.push(...intervaliLuka(l));
+  }
+  for (const g of grupe) {
+    const tu = TOL / g.r;
+    g.iv.sort((p, q) => p[0] - q[0]);
+    const m = [];
+    for (const iv of g.iv) {
+      if (m.length && iv[0] <= m[m.length - 1][1] + tu) m[m.length - 1][1] = Math.max(m[m.length - 1][1], iv[1]);
+      else m.push(iv.slice());
+    }
+    g.iv = m;
+  }
+  return grupe;
+}
+const duzinaLukova = (grupe) => grupe.reduce((s, g) => s + g.iv.reduce((t, [a, b]) => t + (b - a) * g.r, 0), 0);
+const stepeni = (u) => +(u * 180 / Math.PI).toFixed(2);
+
+/** Duzina lukova A koja NIJE pokrivena lukovima B (+ nepokriveni komadi, uglovi u stepenima). */
+function nepokrivenoLukovi(A, B) {
+  let L = 0; const komadi = [];
+  for (const g of A) {
+    const h = B.find((q) => Math.hypot(q.cx - g.cx, q.cy - g.cy) < TOL && Math.abs(q.r - g.r) < TOL);
+    const tu = TOL / g.r;
+    let ostatak = g.iv.map((iv) => iv.slice());
+    if (h) for (const [c, d] of h.iv) {
+      const n = [];
+      for (const [p, q] of ostatak) {
+        if (d < p - tu || c > q + tu) { n.push([p, q]); continue; }
+        if (c > p + tu) n.push([p, c]);
+        if (d < q - tu) n.push([d, q]);
+      }
+      ostatak = n;
+    }
+    ostatak = ostatak.filter(([p, q]) => (q - p) * g.r > TOL);
+    // komad koji prelazi ugao 0 prijavljuje se kao jedan luk
+    if (ostatak.length > 1 && ostatak[0][0] < tu && ostatak[ostatak.length - 1][1] > PUN - tu) {
+      const prvi = ostatak.shift(); ostatak[ostatak.length - 1] = [ostatak[ostatak.length - 1][0], prvi[1] + PUN];
+    }
+    for (const [p, q] of ostatak) {
+      L += (q - p) * g.r;
+      komadi.push({ cx: +g.cx.toFixed(3), cy: +g.cy.toFixed(3), r: +g.r.toFixed(3), od: stepeni(normUgao(p)), do: stepeni(q - p >= PUN - tu ? PUN : normUgao(q) || PUN) });
+    }
+  }
+  return { L, komadi };
+}
+
+/** Tacke koje odredjuju okvir luka: krajevi i kvadranti koji leze na luku. */
+function tackeLuka(l) {
+  const out = [];
+  for (const [a, b] of intervaliLuka(l)) {
+    for (const u of [a, b, Math.PI / 2, Math.PI, 1.5 * Math.PI]) if (u >= a - 1e-12 && u <= b + 1e-12) out.push({ x: l.cx + l.r * Math.cos(u), y: l.cy + l.r * Math.sin(u) });
+  }
+  return out;
+}
+
+/**
+ * Donji levi ugao pogleda. Okvir odredjuju linije; lukovi samo kad pogled nema nijednu liniju
+ * (npr. pogled valjka odozgo je sam krug). Tako suvisan krug van pogleda kosta svoju duzinu,
+ * a ne pomera ceo pogled. Isto pravilo vazi za ocekivani i predati pogled.
+ */
+function okvirMin(segs, lukovi) {
+  let mx = Infinity, my = Infinity;
+  for (const s of segs) { mx = Math.min(mx, s.x1, s.x2); my = Math.min(my, s.y1, s.y2); }
+  if (!segs.length) for (const l of lukovi || []) for (const p of tackeLuka(l)) { mx = Math.min(mx, p.x); my = Math.min(my, p.y); }
+  return { x: isFinite(mx) ? mx : 0, y: isFinite(my) ? my : 0 };
+}
+const pomeri = (segs, o) => segs.map((s) => ({ x1: s.x1 - o.x, y1: s.y1 - o.y, x2: s.x2 - o.x, y2: s.y2 - o.y }));
+const pomeriLukove = (lukovi, o) => (lukovi || []).map((l) => ({ ...l, cx: l.cx - o.x, cy: l.cy - o.y }));
+const lukoviTipa = (pogled, tip) => (pogled && pogled.lukovi && pogled.lukovi[tip]) || [];
+const sviLukovi = (pogled) => [...lukoviTipa(pogled, 'vidljive'), ...lukoviTipa(pogled, 'nevidljive')];
+
+/**
+ * ocekivano: { nacrt:{vidljive,nevidljive,ose?,lukovi?:{vidljive,nevidljive,ose?}}, tlocrt:{...}, bokocrt:{...} }
+ * predato:   isti oblik, koordinate bilo gde. I ocekivani i predati pogled se poravnavaju po svom okviru
+ *            (za pogled iz samih linija sa okvirom u 0,0 to je isto kao ranije).
+ * Komadi lukova u nedostaje/suvisno imaju oblik { cx, cy, r, od, do } (stepeni, CCW).
+ */
+function oceni(ocekivano, predato) {
+  const pogledi = {};
+  let ukupno = 0, pogodjeno = 0, visak = 0;
+  for (const ime of ['nacrt', 'tlocrt', 'bokocrt']) {
+    const e = ocekivano[ime], p = predato[ime] || { vidljive: [], nevidljive: [] };
+    const o = okvirMin([...(p.vidljive || []), ...(p.nevidljive || [])], sviLukovi(p));
+    const oe = okvirMin([...(e.vidljive || []), ...(e.nevidljive || [])], sviLukovi(e));
+    const r = {};
+    for (const tip of TIPOVI) {
+      const E = normalizuj(pomeri(e[tip] || [], oe)), S = normalizuj(pomeri(p[tip] || [], o));
+      const EL = normalizujLukove(pomeriLukove(lukoviTipa(e, tip), oe)), SL = normalizujLukove(pomeriLukove(lukoviTipa(p, tip), o));
+      const nedostaje = nepokriveno(E, S), suvisno = nepokriveno(S, tip === 'ose' ? produzi(E, OSA_SLOBODNO) : E);
+      const nedostajeL = nepokrivenoLukovi(EL, SL), suvisnoL = nepokrivenoLukovi(SL, EL);
+      const LE = duzina(E) + duzinaLukova(EL);
+      r[tip] = { ocekivano: +LE.toFixed(2), nedostaje: [...nedostaje.komadi, ...nedostajeL.komadi], suvisno: [...suvisno.komadi, ...suvisnoL.komadi] };
+      ukupno += LE; pogodjeno += LE - nedostaje.L - nedostajeL.L; visak += suvisno.L + suvisnoL.L;
+    }
+    r.tacno = TIPOVI.every((tip) => !r[tip].nedostaje.length && !r[tip].suvisno.length);
+    // pomak: donji levi ugao PREDATOG pogleda; komad + pomak = mesto na crtezu studenta (pregled razlike)
+    r.pomak = { x: o.x, y: o.y };
+    r.prazan = !TIPOVI.some((tip) => (p[tip] || []).length || lukoviTipa(p, tip).length);
+    pogledi[ime] = r;
+  }
+  const pokrivenost = ukupno ? pogodjeno / ukupno : 1;
+  const kazna = ukupno ? Math.min(1, visak / ukupno) : 0;
+  const poeni = Math.max(0, Math.round(100 * (pokrivenost - kazna)));
+  return { tacno: Object.values(pogledi).every((v) => v.tacno), poeni, pokrivenost: +pokrivenost.toFixed(4), visak: +visak.toFixed(2), pogledi };
+}
+
+/**
+ * Razlika ocene na crtezu studenta: komadi nedostaje/suvisno vraceni iz poravnatog okvira u koordinate crteza.
+ * Duz: { pogled, tip, vrsta, x1, y1, x2, y2 }; luk: { pogled, tip, vrsta, cx, cy, r, od, do } (stepeni, CCW).
+ * vrsta: 'nedostaje' | 'visak'. Pogled koji student nije ni poceo (prazan) nema mesto na crtezu:
+ * njegovi komadi se ne vracaju, a ime ide u `prazni` (pregled pise "ceo pogled nedostaje").
+ */
+function razlikaNaCrtezu(rez) {
+  const komadi = [], prazni = [];
+  const r3 = (v) => +v.toFixed(3);
+  for (const ime of ['nacrt', 'tlocrt', 'bokocrt']) {
+    const q = rez && rez.pogledi && rez.pogledi[ime];
+    if (!q) continue;
+    if (q.prazan) { if (!q.tacno) prazni.push(ime); continue; }
+    const o = q.pomak || { x: 0, y: 0 };
+    for (const tip of TIPOVI) {
+      for (const [vrsta, niz] of [['nedostaje', q[tip].nedostaje], ['visak', q[tip].suvisno]]) for (const k of niz) {
+        komadi.push('cx' in k ? { pogled: ime, tip, vrsta, cx: r3(k.cx + o.x), cy: r3(k.cy + o.y), r: k.r, od: k.od, do: k.do }
+          : { pogled: ime, tip, vrsta, x1: r3(k.x1 + o.x), y1: r3(k.y1 + o.y), x2: r3(k.x2 + o.x), y2: r3(k.y2 + o.y) });
+      }
+    }
+  }
+  return { komadi, prazni };
+}
+
+module.exports = { oceni, razlikaNaCrtezu, normalizuj, nepokriveno, normalizujLukove, nepokrivenoLukovi, TOL, OSA_SLOBODNO, TIPOVI };
+
+};
+  defs["katalog/svg.js"] = function (module, exports, require) {
+'use strict';
+/**
+ * cad-lab / katalog / svg.js
+ * List zadatka: tri pogleda (metoda E) sa lancima kota + izometrijska skica tela.
+ * Bez zavisnosti; izlaz je samostalan SVG (mm koordinate, viewBox).
+ */
+const { triProjekcije, opseg, OSA_PREPUST, ugloviSvet } = require('./projekcije');
+const { OSA_SLOBODNO } = require('./grader');
+
+const f = (n) => +n.toFixed(2);
+
+function linije(segs, ox, oy, klasa) {
+  return segs.map((s) => `<line class="${klasa}" x1="${f(ox + s.x1)}" y1="${f(oy - s.y1)}" x2="${f(ox + s.x2)}" y2="${f(oy - s.y2)}"/>`).join('');
+}
+
+/** Ose (crta-tacka): na listu produzene za 1 mm preko najmanjeg prepusta, pa prepust ispada 3 mm (sredina dozvoljenog 2-5). */
+const OSA_NA_LISTU = 1;
+function ose(segs, ox, oy) {
+  return linije((segs || []).map((s) => {
+    const L = Math.hypot(s.x2 - s.x1, s.y2 - s.y1), ux = (s.x2 - s.x1) / L, uy = (s.y2 - s.y1) / L, d = OSA_NA_LISTU;
+    return { x1: s.x1 - ux * d, y1: s.y1 - uy * d, x2: s.x2 + ux * d, y2: s.y2 + uy * d };
+  }), ox, oy, 'osa');
+}
+
+/** Krug ili luk (a, b u radijanima, CCW u koordinatama crteza; na ekranu je y obrnut, pa sweep-flag 0). */
+function krugovi(lukovi, ox, oy, klasa) {
+  return (lukovi || []).map((l) => {
+    if (!('a' in l)) return `<circle class="${klasa}" fill="none" cx="${f(ox + l.cx)}" cy="${f(oy - l.cy)}" r="${f(l.r)}"/>`;
+    const ugao = (((l.b - l.a) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+    const t = (u) => `${f(ox + l.cx + l.r * Math.cos(u))} ${f(oy - l.cy - l.r * Math.sin(u))}`;
+    return `<path class="${klasa}" fill="none" d="M${t(l.a)}A${f(l.r)} ${f(l.r)} 0 ${ugao > Math.PI ? 1 : 0} 0 ${t(l.b)}"/>`;
+  }).join('');
+}
+
+/** Oznaka zaobljenja i zakosenja u tlocrtu: jednom po vrsti i meri ("4×R8", "2×10×45°"), kod prvog takvog ugla. */
+function oznakeUglova(telo, ox, oy) {
+  const grupe = [];
+  for (const u of ugloviSvet(telo)) {
+    const g = grupe.find((q) => q.tip === u.tip && q.r === u.r);
+    if (g) g.n++; else grupe.push({ ...u, n: 1 });
+  }
+  return grupe.map((u) => {
+    const m = u.tip === 'zaobli' ? 1 - Math.SQRT1_2 : 0.5;   // tacka na sredini luka ili kose duzi
+    const px = ox + u.X0 + u.sx * u.r * m, py = oy - (u.Y0 + u.sy * u.r * m);
+    const qx = px - u.sx * 6, qy = py + u.sy * 6;            // pomocna linija koso van tela
+    const tekst = (u.n > 1 ? u.n + '×' : '') + (u.tip === 'zaobli' ? 'R' + f(u.r) : f(u.r) + '×45°');
+    return `<line class="kl" x1="${f(px)}" y1="${f(py)}" x2="${f(qx)}" y2="${f(qy)}"/><text class="kota" x="${f(qx - u.sx * 5)}" y="${f(qy + (u.sy > 0 ? 3 : -0.8))}">${tekst}</text>`;
+  }).join('');
+}
+
+/** Oznaka precnika: kosa pomocna linija od kruga do van najveceg kruga istog centra, pa tekst. */
+function precnici(lukovi, ox, oy) {
+  let out = '';
+  const centri = [];
+  for (const l of lukovi) {
+    if ('a' in l) continue;   // luk zaobljenja nosi oznaku R (oznakeUglova), ne precnik
+    let g = centri.find((c) => Math.hypot(c.cx - l.cx, c.cy - l.cy) < 1e-9);
+    if (!g) { g = { cx: l.cx, cy: l.cy, r: [] }; centri.push(g); }
+    if (!g.r.includes(l.r)) g.r.push(l.r);
+  }
+  for (const g of centri) {
+    const rmax = Math.max(...g.r);
+    g.r.sort((a, b) => b - a).forEach((r, i) => {
+      const u = Math.PI / 4 + i * Math.PI, c = Math.cos(u), sn = Math.sin(u);
+      const x1 = ox + g.cx + r * c, y1 = oy - g.cy - r * sn, x2 = ox + g.cx + (rmax + 6) * c, y2 = oy - g.cy - (rmax + 6) * sn;
+      out += `<line class="kl" x1="${f(x1)}" y1="${f(y1)}" x2="${f(x2)}" y2="${f(y2)}"/><text class="kota" x="${f(x2 + (c > 0 ? 4 : -4))}" y="${f(y2 + (sn > 0 ? -0.8 : 3))}">Ø${f(2 * r)}</text>`;
+    });
+  }
+  return out;
+}
+
+/** Lanac kota: koraci duz ose; horizontalno (ispod) ili vertikalno (levo/desno). */
+function lanac(koraci, x0, y0, horiz, odmak) {
+  let out = '', t = 0;
+  const T = (x, y, tekst, rot) => `<text class="kota" x="${f(x)}" y="${f(y)}"${rot ? ` transform="rotate(-90 ${f(x)} ${f(y)})"` : ''}>${tekst}</text>`;
+  const pts = [0]; koraci.forEach((d) => { t += d; pts.push(t); });
+  if (horiz) {
+    const y = y0 + odmak;
+    out += `<line class="kl" x1="${f(x0)}" y1="${f(y)}" x2="${f(x0 + t)}" y2="${f(y)}"/>`;
+    pts.forEach((p) => { out += `<line class="pom" x1="${f(x0 + p)}" y1="${f(y0 + 1)}" x2="${f(x0 + p)}" y2="${f(y + 2)}"/><line class="kv" x1="${f(x0 + p - 1)}" y1="${f(y + 1)}" x2="${f(x0 + p + 1)}" y2="${f(y - 1)}"/>`; });
+    koraci.forEach((d, i) => { out += T(x0 + pts[i] + d / 2, y - 1.2, f(d)); });
+  } else {
+    const x = x0 - odmak;
+    out += `<line class="kl" x1="${f(x)}" y1="${f(y0)}" x2="${f(x)}" y2="${f(y0 - t)}"/>`;
+    pts.forEach((p) => { out += `<line class="pom" x1="${f(x0 - 1)}" y1="${f(y0 - p)}" x2="${f(x - 2)}" y2="${f(y0 - p)}"/><line class="kv" x1="${f(x - 1)}" y1="${f(y0 - p + 1)}" x2="${f(x + 1)}" y2="${f(y0 - p - 1)}"/>`; });
+    koraci.forEach((d, i) => { out += T(x - 1.2, y0 - pts[i] - d / 2, f(d), true); });
+  }
+  return out;
+}
+
+/** Izometrijska skica: izlozene stranice celija, slikarski redosled. */
+function izometrija(telo, ox, oy, mera) {
+  const X = [0], Y = [0], Z = [0];
+  telo.dx.forEach((d) => X.push(X[X.length - 1] + d));
+  telo.dy.forEach((d) => Y.push(Y[Y.length - 1] + d));
+  telo.dz.forEach((d) => Z.push(Z[Z.length - 1] + d));
+  const c30 = Math.cos(Math.PI / 6) * mera, s30 = 0.5 * mera;
+  // x ide udesno-dole (ka posmatracu), y udesno-gore (u dubinu): vide se lica +x, -y, +z
+  const P = (x, y, z) => [ox + (x + y) * c30, oy - z * mera - (y - x) * s30];
+  const pun = (i, j, k) => k >= 0 && k < telo.slojevi.length && j >= 0 && j < telo.slojevi[k].length && i >= 0 && i < telo.slojevi[k][j].length && telo.slojevi[k][j][i] === '#';
+  // zaobljeni i zakoseni uglovi: tacke konture ugla od strane x (B) do strane y (C)
+  const U = ugloviSvet(telo);
+  const kontura = (u) => {
+    if (u.tip === 'zakosi') return [[u.X0 + u.sx * u.r, u.Y0], [u.X0, u.Y0 + u.sy * u.r]];
+    const cx = u.X0 + u.sx * u.r, cy = u.Y0 + u.sy * u.r;
+    return Array.from({ length: 13 }, (_, n) => { const t = (n / 12) * Math.PI / 2; return [cx - u.sx * u.r * Math.sin(t), cy - u.sy * u.r * Math.cos(t)]; });
+  };
+  const uglaCelije = (i, j) => U.filter((u) => u.i === i && u.j === j);
+  const lica = [];
+  for (let k = 0; k < telo.dz.length; k++) for (let j = 0; j < telo.dy.length; j++) for (let i = 0; i < telo.dx.length; i++) {
+    if (!pun(i, j, k)) continue;
+    const [x0, x1, y0, y1, z0, z1] = [X[i], X[i + 1], Y[j], Y[j + 1], Z[k], Z[k + 1]];
+    const red = i - j + k; // blize posmatracu = veci x, manji y, veci z; dalje se crta prvo
+    const uc = uglaCelije(i, j), ug = (ime) => uc.find((u) => u.ugao === ime);
+    const r = (ime) => (ug(ime) ? ug(ime).r : 0);
+    if (!pun(i, j, k + 1)) {
+      // gornja stranica: teme ugla tela zamenjuje kontura ugla
+      const gore = [];
+      for (const [x, y] of [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]) {
+        const u = uc.find((q) => q.X0 === x && q.Y0 === y);
+        if (!u) { gore.push([x, y]); continue; }
+        const kt = kontura(u), pre = gore.length ? gore[gore.length - 1] : [x0, y1];
+        const d = (q) => Math.hypot(q[0] - pre[0], q[1] - pre[1]);
+        gore.push(...(d(kt[0]) <= d(kt[kt.length - 1]) ? kt : kt.slice().reverse()));
+      }
+      lica.push({ r: red + 0.3, c: 'gore', p: gore.map(([x, y]) => P(x, y, z1)) });
+    }
+    if (!pun(i, j - 1, k)) { const a = x0 + r('PL'), b = x1 - r('PD'); lica.push({ r: red + 0.2, c: 'spreda', p: [P(a, y0, z0), P(b, y0, z0), P(b, y0, z1), P(a, y0, z1)] }); }
+    if (!pun(i + 1, j, k)) { const a = y0 + r('PD'), b = y1 - r('ZD'); lica.push({ r: red + 0.1, c: 'desno', p: [P(x1, a, z0), P(x1, b, z0), P(x1, b, z1), P(x1, a, z1)] }); }
+    // povrs ugla (vidljive su PL, PD i ZD): traka izmedju konture na z0 i z1
+    for (const u of uc) if (u.ugao !== 'ZL') {
+      // samo deo povrsi okrenut posmatracu (normala . (1, -1) >= 0); zadnji deo luka bi izasao van obrisa tela
+      const cx = u.X0 + u.sx * u.r, cy = u.Y0 + u.sy * u.r;
+      const kt = u.tip === 'zakosi' ? kontura(u) : kontura(u).filter(([x, y]) => (x - cx) - (y - cy) >= -1e-9);
+      if (kt.length < 2) continue;
+      lica.push({ r: red + 0.15, c: u.ugao === 'PL' ? 'spreda' : 'desno', p: [...kt.map(([x, y]) => P(x, y, z1)), ...kt.slice().reverse().map(([x, y]) => P(x, y, z0))] });
+    }
+  }
+  lica.sort((a, b) => a.r - b.r);
+  const poli = (klasa, pts) => `<polygon class="iso-${klasa}" points="${pts.map((q) => q.map(f).join(',')).join(' ')}"/>`;
+  let out = lica.map((l) => poli(l.c, l.p)).join('');
+  const kr = (c, z) => Array.from({ length: 48 }, (_, i) => P(c.x + c.r * Math.cos(i * Math.PI / 24), c.y + c.r * Math.sin(i * Math.PI / 24), z));
+  const Zc = Z[Z.length - 1];
+  const rupe = (gore) => (telo.valjci || []).filter((c) => c.tip === 'rupa' && (c.z1 > Zc + 1e-9) === gore).map((c) => poli('rupa', kr(c, c.z1))).join('');
+  out += rupe(false);
+  for (const c of telo.valjci || []) if (c.tip === 'valjak') out += poli('desno', omotac([...kr(c, c.z0), ...kr(c, c.z1)])) + poli('gore', kr(c, c.z1));
+  return out + rupe(true);
+}
+
+/** Konveksni omotac tacaka (monotoni lanac). */
+function omotac(pts) {
+  const p = pts.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const x = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const d = [], g = [];
+  for (const q of p) { while (d.length > 1 && x(d[d.length - 2], d[d.length - 1], q) <= 0) d.pop(); d.push(q); }
+  for (const q of p.reverse()) { while (g.length > 1 && x(g[g.length - 2], g[g.length - 1], q) <= 0) g.pop(); g.push(q); }
+  return d.slice(0, -1).concat(g.slice(0, -1));
+}
+
+function listZadatka(vezba, telo, opts = {}) {
+  const raz = opts.razmak || 20;
+  const T = triProjekcije(telo, raz);
+  const { nacrt, tlocrt, bokocrt } = T.pogledi;
+  const marg = 22;
+  const W = nacrt.sirina + raz + bokocrt.sirina + 2 * marg + 70;
+  const H = nacrt.visina + raz + tlocrt.visina + 2 * marg + 14;
+  // sidro nacrta (donji levi ugao) u SVG koordinatama
+  const ax = marg, ay = marg + 14 + nacrt.visina;
+  const tl = { x: ax + T.raspored.tlocrt.x, y: ay - T.raspored.tlocrt.y }; // donji levi ugao tlocrta
+  const bk = { x: ax + T.raspored.bokocrt.x, y: ay };
+  const crtaj = (v, o) => linije(v.vidljive, o.x, o.y, 'vid') + linije(v.nevidljive, o.x, o.y, 'nev')
+    + (v.lukovi ? krugovi(v.lukovi.vidljive, o.x, o.y, 'vid') + krugovi(v.lukovi.nevidljive, o.x, o.y, 'nev') : '') + ose(v.ose, o.x, o.y);
+  const imaOse = [nacrt, tlocrt, bokocrt].some((v) => v.ose && v.ose.length);
+  // kote: celije, a za telo sa valjcima jos visina valjka iznad celija, polozaj centara i precnici
+  const E = opseg(telo), V = telo.valjci || [], Zc = telo.dz.reduce((a, b) => a + b, 0);
+  const kx = telo.dx.length ? telo.dx : [E.x], ky = telo.dy.length ? telo.dy : [E.y];
+  const kz = telo.dz.length ? telo.dz.slice() : [E.z];
+  if (telo.dz.length && E.z > Zc) kz.push(E.z - Zc);
+  const centri = (osa, ukupno) => { const t = [...new Set(V.map((c) => c[osa]))].filter((x) => x > 0 && x < ukupno).sort((a, b) => a - b); return [...t, ukupno].map((x, i, a) => x - (i ? a[i - 1] : 0)); };
+  const poCentru = V.length && telo.dx.length ? lanac(centri('x', E.x), tl.x, tl.y, true, 14) + lanac(centri('y', E.y), tl.x, tl.y, false, 7) : '';
+  const fi = V.length ? precnici(tlocrt.lukovi.vidljive.concat(tlocrt.lukovi.nevidljive), tl.x, tl.y) : '';
+  const naslov = `${vezba.id} · ${vezba.naziv}${opts.indeks ? ' · indeks ' + String(opts.indeks).replace(/[<&>"]/g, '') : ''}`;
+  const isoMera = Math.min(1, 55 / (E.x + E.y));
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${f(W)} ${f(H)}" width="${f(W * 4)}" height="${f(H * 4)}" font-family="sans-serif">
+<style>.vid{stroke:#111;stroke-width:.5;stroke-linecap:round}.nev{stroke:#111;stroke-width:.3;stroke-dasharray:2.4 1.2}.kl,.pom,.kv{stroke:#2a6fb0;stroke-width:.18}${imaOse ? '.osa{stroke:#111;stroke-width:.2;stroke-dasharray:6 1 .5 1}' : ''}.kota{font-size:2.8px;fill:#2a6fb0;text-anchor:middle}.nas{font-size:4px;fill:#111}.mal{font-size:2.6px;fill:#555}.iso-gore{fill:#e8eef6;stroke:#444;stroke-width:.25}.iso-spreda{fill:#c9d6e6;stroke:#444;stroke-width:.25}.iso-desno{fill:#a9bcd3;stroke:#444;stroke-width:.25}${V.some((c) => c.tip === 'rupa') ? '.iso-rupa{fill:#4a5566;stroke:#444;stroke-width:.25}' : ''}</style>
+<rect x="0" y="0" width="${f(W)}" height="${f(H)}" fill="#fff"/>
+<text class="nas" x="${marg}" y="9">${naslov}</text>
+<text class="mal" x="${marg}" y="13">Metoda E (ISO 5456-2): tlocrt ispod nacrta, bokocrt (pogled s leva) desno. Mere u mm.${imaOse ? ` Ose: crta-tačka, sloj OSE, prelaze konturu ${OSA_PREPUST}–${OSA_PREPUST + OSA_SLOBODNO} mm.` : ''}</text>
+${crtaj(nacrt, { x: ax, y: ay })}${crtaj(tlocrt, tl)}${crtaj(bokocrt, bk)}
+${oznakeUglova(telo, tl.x, tl.y)}${lanac(kx, tl.x, tl.y, true, 7)}${lanac(kz, ax, ay, false, 7)}${lanac(ky.slice().reverse(), bk.x, bk.y, true, 7)}${poCentru}${fi}
+<g>${izometrija(telo, bk.x + bokocrt.sirina + 12, ay + raz + tlocrt.visina * 0.6, isoMera)}</g>
+</svg>`;
+}
+
+module.exports = { listZadatka, izometrija, lanac };
+
+};
+  defs["studio/unos.js"] = function (module, exports, require) {
+'use strict';
+/**
+ * cad-lab / studio / unos.js
+ * Parser koordinata komandne linije u AutoCAD stilu (cist, bez DOM-a — testira se u Node-u).
+ * Imena komandi i alijasi su u studio/komande.js.
+ *   "x,y"     apsolutno
+ *   "@dx,dy"  relativno od poslednje tacke
+ *   "@d<ug"   polarno relativno (ugao u stepenima, CCW od +x)
+ *   "d<ug"    polarno apsolutno od (0,0)
+ *   "d"       direktna duzina u smeru kursora (sa ORTHO zakljucan na osu)
+ */
+
+// razmaci se uklanjaju pre parsiranja; broj: 12, -3.5, .5
+const reXY = /^(@)?([-+]?(?:[0-9]+[.]?[0-9]*|[.][0-9]+))[,;]([-+]?(?:[0-9]+[.]?[0-9]*|[.][0-9]+))$/;
+const rePol = /^(@)?([-+]?(?:[0-9]+[.]?[0-9]*|[.][0-9]+))<([-+]?(?:[0-9]+[.]?[0-9]*|[.][0-9]+))$/;
+const reD = /^([-+]?(?:[0-9]+[.]?[0-9]*|[.][0-9]+))$/;
+
+/** Ortho: smer kursora zaokruzen na najblizu osu. */
+function orthoTacka(od, kursor) {
+  const dx = kursor.x - od.x, dy = kursor.y - od.y;
+  return Math.abs(dx) >= Math.abs(dy) ? { x: kursor.x, y: od.y } : { x: od.x, y: kursor.y };
+}
+
+/**
+ * tekst -> {x,y} ili null.
+ * ctx: { poslednja: {x,y}|null, kursor: {x,y}|null, ortho: bool }
+ */
+function tacka(tekst, ctx = {}) {
+  const s = String(tekst || '').trim().replace(/\s+/g, '');
+  if (!s) return null;
+  const P = ctx.poslednja || null;
+  let m = reXY.exec(s);
+  if (m) {
+    const x = +m[2], y = +m[3];
+    if (m[1]) return P ? { x: P.x + x, y: P.y + y } : null;
+    return { x, y };
+  }
+  m = rePol.exec(s);
+  if (m) {
+    const d = +m[2], a = (+m[3] * Math.PI) / 180;
+    const o = m[1] ? P : { x: 0, y: 0 };
+    if (!o) return null;
+    return { x: o.x + d * Math.cos(a), y: o.y + d * Math.sin(a) };
+  }
+  m = reD.exec(s);
+  if (m && P && ctx.kursor) {
+    const d = +m[1];
+    const k = ctx.ortho ? orthoTacka(P, ctx.kursor) : ctx.kursor;
+    const vx = k.x - P.x, vy = k.y - P.y, L = Math.hypot(vx, vy);
+    if (L < 1e-9) return null;
+    return { x: P.x + (vx / L) * d, y: P.y + (vy / L) * d };
+  }
+  return null;
+}
+
+/** Broj (npr. rastojanje za OFFSET) ili null. */
+function broj(tekst) {
+  const m = reD.exec(String(tekst || '').trim());
+  return m ? +m[1] : null;
+}
+
+/** Zaokruzivanje na preciznost crteza (izbegava 49.99999999). */
+const zaokruzi = (p, dec = 6) => ({ x: +p.x.toFixed(dec), y: +p.y.toFixed(dec) });
+
+module.exports = { tacka, broj, orthoTacka, zaokruzi };
+
+};
+  defs["studio/komande.js"] = function (module, exports, require) {
+'use strict';
+/**
+ * cad-lab / studio / komande.js
+ * Komande studija kao tabela stanja (bez DOM-a — testira se u Node-u).
+ *
+ * Svaka komanda je jedan unos u KOMANDE:
+ *   alijasi   — sta student kuca (pored punog imena)
+ *   upit(k)   — [tekst upita, [[natpis dugmeta, vrednost], ...]]
+ *   tacka(k, p, c, izvor) — klik, dodir ili otkucana tacka
+ *   tekst(k, T, c) — otkucan tekst (T = velikim slovima); undefined = nije obradjen, pa se cita kao tacka
+ *   enter(k, c)    — Enter; vraca true ako ga je komanda obradila, inace se komanda zavrsava
+ *   oslonac(k)     — tacka od koje se racunaju @dx,dy i direktna duzina
+ *   ortho          — da li ORTHO vazi od oslonca
+ *   pregled(k, kursor, ent) — duzi gumene linije [[a, b], ...]
+ *   odmah(c)       — komanda bez koraka (UNDO)
+ *   bira           — komanda pocinje izborom objekata (klik na objekat ili prozor, Enter zavrsava izbor);
+ *                    taj korak vodi motor, pa upit/tacka/enter/pregled komande vaze tek posle izbora
+ * tacka/tekst vracaju KRAJ (komanda zavrsena uz poruku) ili TIHO (zavrsena bez poruke).
+ *
+ * motor(S, spolja) vezuje tabelu za stanje studija S; spolja daje ono sto zavisi od stranice:
+ *   { zapisi(ev, podaci), poruka(tekst), sacuvaj(), zum('E'|'V'), tolerancija() -> mm }
+ */
+
+const CMD = require('../core/commands');
+const DOC = require('../core/doc');
+const GEOM = require('../core/geom');
+const U = require('./unos');
+const KOTA = require('../core/kota');
+const OSE = require('../core/ose');
+
+/** Kote idu na svoj sloj, kao DIMLAYER u AutoCAD-u: ne mesaju se sa konturom i ne ocenjuju se kao crtez. */
+const SLOJ_KOTA = 'KOTE';
+
+/** Ose idu na sloj OSE (crta-tacka), kao CENTERLAYER u AutoCAD-u postavljen na sloj osa. */
+const SLOJ_OSA = 'OSE';
+
+const KRAJ = 'kraj', TIHO = 'tiho';
+const nadji = (S, id) => S.ent.find((x) => x.id === id);
+
+/**
+ * DIMDIAMETER (vrsta 3) i DIMRADIUS (vrsta 4) kao u AutoCAD-u: izbor kruga ili luka, pa polozaj kote (pravac od centra
+ * i mesto teksta); opcija Tekst (<> = izmerena mera sa Ø ili R). Kota ide na sloj KOTE; tacka 15 je uvek na krugu ili luku.
+ */
+function radijalnaKomanda(vrsta, alijasi) {
+  const ime = vrsta === 3 ? 'DIMDIAMETER' : 'DIMRADIUS';
+  const krugOd = (k, c) => nadji(c.S, k.krug);
+  return {
+    alijasi,
+    upit(k) {
+      if (!k.krug) return ['Izaberi krug ili luk', []];
+      if (k.cekaTekst) return ['Tekst kote (<> = izmerena mera)', []];
+      return ['Položaj kote ili [Tekst]', [['Tekst', 'T']]];
+    },
+    tacka(k, p, c, izvor) {
+      if (!k.krug) {
+        const e = c.najblizi(p);
+        if (!e || (e.type !== 'CIRCLE' && e.type !== 'ARC')) return c.poruka('Izaberi krug ili luk.');
+        k.krug = e.id; k.izbor = [e.id];
+        c.zapisi('tacka', { k: ime, p, izvor, objekat: e.id });
+        return undefined;
+      }
+      const kr = krugOd(k, c);
+      if (!kr) { k.krug = null; k.izbor = []; return c.poruka('Krug više ne postoji; izaberi ponovo.'); }
+      const n = KOTA.radijalna(kr, p, vrsta);
+      c.snimak();
+      const e = { id: c.novId(), type: 'DIMENSION', p1: U.zaokruzi(n.p1), p2: U.zaokruzi(n.p2),
+        kota: { vrsta, d15: U.zaokruzi(n.kota.d15) }, text: k.tekst || '', layer: SLOJ_KOTA, pogled: c.S.pogled };
+      c.S.ent.push(e);
+      const m = KOTA.mera(n);   // mera pre zaokruzivanja tacaka na 1e-6 mm
+      c.posle('kota', { id: e.id, vrsta, mera: +m.toFixed(6), p1: e.p1, d15: e.kota.d15, od: kr.id, ...(e.text ? { tekst: e.text } : {}), izvor });
+      c.poruka(`Kota = ${KOTA.tekstKote(e)}`);
+      return TIHO;
+    },
+    tekst(k, T, c) {
+      if (!k.krug) return undefined;
+      if (k.cekaTekst) { k.tekst = T === '<>' ? '' : T; k.cekaTekst = false; return true; }
+      if (/^(T|TEKST|TEXT)$/.test(T)) { k.cekaTekst = true; return true; }
+      return undefined;
+    },
+    enter(k) { if (k.cekaTekst) { k.cekaTekst = false; return true; } return false; },
+    ortho: false,
+    pregled(k, kur, ent, okvir) {
+      const kr = k.krug && ent.find((x) => x.id === k.krug);
+      if (!kr) return [];
+      return DOC.segmentiUOkviru({ ...KOTA.radijalna(kr, kur, vrsta), text: k.tekst || '' }, okvir);
+    },
+  };
+}
+
+const KOMANDE = {
+  LINE: {
+    alijasi: ['L'],
+    upit: (k) => (k.poslednja
+      ? ['Sledeća tačka', k.broj >= 2 ? [['Zatvori', 'C'], ['Poništi', 'U']] : [['Poništi', 'U']]]
+      : ['Prva tačka', []]),
+    tacka(k, p, c, izvor) {
+      if (!k.poslednja) { k.prva = p; k.poslednja = p; c.zapisi('tacka', { k: 'LINE', p, izvor }); return; }
+      c.snimak();
+      const e = c.dodajLiniju(k.poslednja, p);
+      if (!e) return;
+      k.broj++; k.poslednja = p;
+      c.posle('linija', { id: e.id, p1: e.p1, p2: e.p2, sloj: e.layer, pogled: e.pogled, izvor });
+    },
+    tekst(k, T, c) {
+      if (!k.poslednja || (T !== 'C' && T !== 'U')) return undefined;
+      if (T === 'C') {
+        if (k.broj >= 2) { KOMANDE.LINE.tacka(k, k.prva, c, 'unos'); return KRAJ; }
+        c.poruka('Zatvori traži bar dve linije.');
+        return true;
+      }
+      if (k.broj === 0) { c.poruka('Nema linije za poništavanje.'); return true; }
+      c.ponisti(); k.broj--;
+      const e = c.S.ent[c.S.ent.length - 1];
+      k.poslednja = k.broj && e ? e.p2 : k.prva;
+      return true;
+    },
+    oslonac: (k) => k.poslednja,
+    ortho: true,
+    pregled: (k, kur) => (k.poslednja ? [[k.poslednja, kur]] : []),
+  },
+
+  RECTANG: {
+    alijasi: ['REC'],
+    upit: (k) => (k.p1 ? ['Drugi ugao (ili @širina,visina)', []] : ['Prvi ugao', []]),
+    tacka(k, p, c, izvor) {
+      if (!k.p1) { k.p1 = p; c.zapisi('tacka', { k: 'RECTANG', p, izvor }); return undefined; }
+      c.snimak();
+      const ids = uglovi(k.p1, p).map(([a, b]) => c.dodajLiniju(a, b)).filter(Boolean).map((e) => e.id);
+      c.posle('pravougaonik', { p1: k.p1, p2: p, ids, sloj: c.S.sloj, pogled: c.S.pogled, izvor });
+      return TIHO;
+    },
+    oslonac: (k) => k.p1,
+    ortho: false,
+    pregled: (k, kur) => (k.p1 ? uglovi(k.p1, kur) : []),
+  },
+
+  ERASE: {
+    alijasi: ['E'],
+    upit: (k) => (k.prozor ? UPIT_PROZORA : ['Izaberi objekat za brisanje ili ugao prozora (↵ kraj)', []]),
+    /** Klik na objekat brise taj objekat; klik u prazno otvara prozor i brise sve sto prozor izabere. */
+    tacka(k, p, c) {
+      const ids = klikIzbora(k, p, c);
+      if (!ids.length) return undefined;
+      c.snimak();
+      c.S.ent = c.S.ent.filter((x) => !ids.includes(x.id));
+      c.posle('brisanje', ids.length === 1 ? { id: ids[0] } : { ids });
+      return undefined;
+    },
+  },
+
+  OFFSET: {
+    alijasi: ['O'],
+    pocetak: (k, S) => { k.posl = S.poslednjiOffset; },
+    upit: (k) => (k.dist == null
+      ? [`Rastojanje${k.posl != null ? ' <' + k.posl + '>' : ''}`, []]
+      : k.cilj ? ['Strana na koju se pomera', []] : ['Izaberi objekat (↵ kraj)', []]),
+    tacka(k, p, c) {
+      if (k.dist == null) return c.poruka('Prvo upiši rastojanje.');
+      if (!k.cilj) {
+        const e = c.najblizi(p);
+        if (!e) return c.poruka('Nema objekta ispod kursora.');
+        k.cilj = e.id; k.izbor = [e.id];
+        return undefined;
+      }
+      const e = nadji(c.S, k.cilj);
+      const strana = stranaOffseta(e, p);
+      const oblik = CMD.offsetEntity(e, strana * k.dist);
+      k.cilj = null; k.izbor = [];
+      if (!oblik.length) return c.poruka('Rastojanje je veće od poluprečnika; na tu stranu nema offseta.');
+      c.snimak();
+      const nove = oblik.map((n) => c.uCrtez(n, e));
+      c.posle('offset', { od: e.id, dist: k.dist, strana, ids: nove.map((n) => n.id) });
+      return undefined;
+    },
+    tekst(k, T, c) {
+      if (k.dist != null) return undefined;
+      const d = U.broj(T);
+      if (d == null || d <= 0) { c.poruka('Rastojanje mora biti pozitivan broj.'); return true; }
+      k.dist = d; c.S.poslednjiOffset = d;
+      return true;
+    },
+    enter(k) {
+      if (k.dist != null || k.posl == null) return false;
+      k.dist = k.posl;
+      return true;
+    },
+  },
+
+  TRIM: {
+    alijasi: ['TR'],
+    upit: () => ['Klikni deo linije koji se odseca (↵ kraj)', []],
+    tacka(k, p, c) {
+      const r = CMD.trimAt(c.S.ent, p);
+      if (r.error) return c.poruka(r.error);
+      c.snimak();
+      const stari = nadji(c.S, r.remove[0]);
+      c.S.ent = c.S.ent.filter((x) => !r.remove.includes(x.id));
+      const nove = r.replace.map((n) => c.uCrtez(n, stari));
+      c.posle('trim', { ukloni: r.remove, ids: nove.map((n) => n.id), p });
+      return undefined;
+    },
+  },
+
+  MOVE: {
+    alijasi: ['M'],
+    bira: true,
+    upit: (k) => (!k.baza ? ['Bazna tačka', []] : ['Druga tačka', []]),
+    tacka(k, p, c) {
+      if (!k.baza) { k.baza = p; return undefined; }
+      const dx = p.x - k.baza.x, dy = p.y - k.baza.y;
+      c.snimak();
+      const pomereni = new Map(CMD.moveEntities(izabrani(k, c.S.ent), dx, dy).map((e) => [e.id, e]));
+      c.S.ent = c.S.ent.map((e) => (pomereni.has(e.id) ? zaokruziObjekat(pomereni.get(e.id)) : e));
+      c.posle('pomeranje', { ids: k.izbor, dx, dy });
+      return TIHO;
+    },
+    oslonac: (k) => k.baza,
+    ortho: true,
+    pregled: pregledPomaka,
+  },
+
+  COPY: {
+    alijasi: ['CO', 'CP'],
+    bira: true,
+    upit: (k) => (!k.baza ? ['Bazna tačka', []] : ['Druga tačka (↵ kraj)', []]),
+    /** Kao u AutoCAD-u: posle bazne tacke svaka sledeca tacka daje jos jednu kopiju, dok se ne pritisne Enter. */
+    tacka(k, p, c) {
+      if (!k.baza) { k.baza = p; return undefined; }
+      const dx = p.x - k.baza.x, dy = p.y - k.baza.y;
+      c.snimak();
+      const izvor = izabrani(k, c.S.ent);
+      const ids = CMD.moveEntities(izvor, dx, dy).map((n, i) => c.uCrtez(n, izvor[i]).id);
+      c.posle('kopija', { od: k.izbor.slice(), dx, dy, ids });
+      return undefined;
+    },
+    oslonac: (k) => k.baza,
+    ortho: true,
+    pregled: pregledPomaka,
+  },
+
+  MIRROR: {
+    alijasi: ['MI'],
+    bira: true,
+    upit: (k) => (!k.osa1 ? ['Prva tačka ose ogledanja', []]
+      : !k.osa2 ? ['Druga tačka ose ogledanja', []]
+        : ['Obrisati izvorne objekte? <Ne>', [['Da', 'D'], ['Ne', 'N']]]),
+    tacka(k, p, c) {
+      if (!k.osa1) { k.osa1 = p; return undefined; }
+      if (k.osa2) return c.poruka('Odgovori Da ili Ne (↵ = Ne).');
+      if (Math.hypot(p.x - k.osa1.x, p.y - k.osa1.y) < 1e-6) return c.poruka('Druga tačka ose mora se razlikovati od prve.');
+      k.osa2 = p;
+      return undefined;
+    },
+    tekst(k, T, c) {
+      if (!k.osa2) return undefined;
+      if (/^(D|DA|Y|YES)$/.test(T)) return ogledaj(k, c, true);
+      if (/^(N|NE|NO)$/.test(T)) return ogledaj(k, c, false);
+      c.poruka('Odgovori Da ili Ne (↵ = Ne).');
+      return true;
+    },
+    enter(k, c) {
+      if (k.osa2) ogledaj(k, c, false);   // Enter = podrazumevano Ne; komanda se zatim zavrsava
+      return false;
+    },
+    oslonac: (k) => k.osa1,
+    ortho: true,
+    pregled: (k, kur, ent, okvir) => {
+      if (!k.osa1) return [];
+      const osa2 = k.osa2 || kur;
+      const slika = CMD.mirrorEntities(izabrani(k, ent), k.osa1, { x: osa2.x - k.osa1.x, y: osa2.y - k.osa1.y });
+      return [[k.osa1, osa2], ...delovi(slika, okvir)];
+    },
+  },
+
+  ARRAY: {
+    alijasi: ['AR'],
+    bira: true,
+    upit(k) {
+      if (!k.tip) return ['Tip niza <Pravougaoni>', [['Pravougaoni', 'R'], ['Polarni', 'PO']]];
+      const q = pitanjeNiza(k);
+      return [q.upit + (q.pod != null ? ` <${q.pod}>` : ''), []];
+    },
+    tacka(k, p, c) {
+      if (!k.tip) return c.poruka('Izaberi tip niza: Pravougaoni ili Polarni.');
+      const q = pitanjeNiza(k);
+      if (!q.tacka) return c.poruka(`${q.upit}: upiši broj.`);
+      k[q.kljuc] = p;
+      return undefined;
+    },
+    tekst(k, T, c) {
+      if (!k.tip) {
+        const tip = TIP_NIZA[T];
+        if (!tip) { c.poruka('Tip niza: R (pravougaoni) ili PO (polarni).'); return true; }
+        k.tip = tip;
+        return true;
+      }
+      const q = pitanjeNiza(k);
+      if (q.tacka) return undefined;   // centar se cita kao tacka
+      const v = U.broj(T);
+      const greska = v == null ? 'upiši broj.' : q.provera(v, k);
+      if (greska) { c.poruka(`${q.upit}: ${greska}`); return true; }
+      return odgovorNiza(k, q, v, c);
+    },
+    enter(k, c) {
+      if (!k.tip) { k.tip = 'R'; return true; }
+      const q = pitanjeNiza(k);
+      if (q.pod == null) { c.poruka(`${q.upit}: nema podrazumevane vrednosti, upiši je.`); return true; }
+      const greska = q.provera(q.pod, k);
+      if (greska) { c.poruka(`${q.upit}: ${greska}`); return true; }
+      return odgovorNiza(k, q, q.pod, c) !== KRAJ;   // false = niz je napravljen, komanda se zavrsava
+    },
+  },
+
+  XLINE: {
+    alijasi: ['XL'],
+    upit(k) {
+      if (k.trazeUgao) return ['Ugao prave u stepenima', []];
+      if (k.smer || k.p) return [`Kroz tačku${k.smerIme ? ' (' + k.smerIme + ')' : ''} (↵ kraj)`, []];
+      return ['Tačka ili [Hor/Ver/Ugao]', [['Hor', 'H'], ['Ver', 'V'], ['Ugao', 'A']]];
+    },
+    /** Kao u AutoCAD-u: prva tacka pa svaka tacka "kroz" daje novu pravu kroz prvu tacku;
+     *  posle Hor, Ver ili Ugao svaka tacka daje pravu tog pravca kroz sebe. Enter zavrsava. */
+    tacka(k, p, c, izvor) {
+      if (k.trazeUgao) return c.poruka('Upiši ugao u stepenima (npr. 30).');
+      if (!k.smer && !k.p) { k.p = p; c.zapisi('tacka', { k: 'XLINE', p, izvor }); return undefined; }
+      const [a, b] = pravaKroz(k, p);
+      if (Math.hypot(b.x - a.x, b.y - a.y) < 1e-6) return c.poruka('Tačka kroz koju prolazi prava mora se razlikovati od prve.');
+      c.snimak();
+      const e = c.dodaj({ type: 'XLINE', p1: a, p2: b });
+      c.posle('xlinija', { id: e.id, p1: e.p1, p2: e.p2, sloj: e.layer, pogled: e.pogled, izvor });
+      return undefined;
+    },
+    tekst(k, T, c) {
+      if (k.trazeUgao) {
+        const v = U.broj(T);
+        if (v == null) { c.poruka('Ugao prave: upiši broj stepeni.'); return true; }
+        const r = (v * Math.PI) / 180;
+        k.trazeUgao = false; k.smer = { x: 1000 * Math.cos(r), y: 1000 * Math.sin(r) }; k.smerIme = `${v}°`;
+        return true;
+      }
+      if (k.smer || k.p) return undefined;   // tacka "kroz"
+      const smer = SMER_PRAVE[T];
+      if (!smer) return undefined;            // prva tacka
+      if (smer === 'A') k.trazeUgao = true;
+      else { k.smer = smer.v; k.smerIme = smer.ime; }
+      return true;
+    },
+    oslonac: (k) => k.p,
+    ortho: true,
+    pregled(k, kur, ent, okvir) {
+      if (k.trazeUgao || (!k.smer && !k.p)) return [];
+      const [a, b] = pravaKroz(k, kur);
+      return Math.hypot(b.x - a.x, b.y - a.y) < 1e-6 ? [] : DOC.segmentiUOkviru({ type: 'XLINE', p1: a, p2: b }, okvir);
+    },
+  },
+
+  CIRCLE: {
+    alijasi: ['C'],
+    upit(k) {
+      if (k.nacin) return [KRUG_NACIN[k.nacin].upiti[k.tacke.length], []];
+      if (!k.centar) return ['Centar kruga ili [3T/2T]', [['3T', '3P'], ['2T', '2P']]];
+      return k.precnik ? ['Prečnik', []] : ['Poluprečnik ili [Prečnik]', [['Prečnik', 'D']]];
+    },
+    /** Kao u AutoCAD-u: centar pa poluprecnik (tacka ili broj), opcija Precnik; 3T kroz tri tacke, 2T krajevi precnika. */
+    tacka(k, p, c, izvor) {
+      if (k.nacin) {
+        k.tacke.push(p);
+        if (k.tacke.length < KRUG_NACIN[k.nacin].upiti.length) return undefined;
+        const kr = KRUG_NACIN[k.nacin].krug(k.tacke);
+        if (!kr) { k.tacke.pop(); return c.poruka('Tačke su na istoj pravoj; izaberi drugu.'); }
+        return napraviKrug(kr.center, kr.r, c, izvor);
+      }
+      if (!k.centar) { k.centar = p; c.zapisi('tacka', { k: 'CIRCLE', p, izvor }); return undefined; }
+      const d = Math.hypot(p.x - k.centar.x, p.y - k.centar.y);
+      return napraviKrug(k.centar, k.precnik ? d / 2 : d, c, izvor);
+    },
+    tekst(k, T, c) {
+      if (k.nacin) return undefined;
+      if (!k.centar) {
+        const nacin = { '3P': '3P', '3T': '3P', '2P': '2P', '2T': '2P' }[T];
+        if (!nacin) return undefined;   // centar
+        k.nacin = nacin; k.tacke = [];
+        return true;
+      }
+      if (!k.precnik && /^(D|P|PRECNIK|PREČNIK|DIAMETER)$/.test(T)) { k.precnik = true; return true; }
+      const v = U.broj(T);
+      if (v == null) return undefined;   // tacka, npr. @25,0
+      if (v <= 0) { c.poruka((k.precnik ? 'Prečnik' : 'Poluprečnik') + ' mora biti pozitivan broj.'); return true; }
+      return napraviKrug(k.centar, k.precnik ? v / 2 : v, c, 'unos');
+    },
+    oslonac: (k) => (k.nacin ? k.tacke[k.tacke.length - 1] : k.centar),
+    ortho: false,
+    pregled(k, kur, ent, okvir) {
+      if (k.nacin) {
+        if (!k.tacke.length) return [];
+        const kr = KRUG_NACIN[k.nacin].krug([...k.tacke, kur]);
+        return [[k.tacke[k.tacke.length - 1], kur], ...(kr ? DOC.segmentiUOkviru({ type: 'CIRCLE', ...kr }, okvir) : [])];
+      }
+      if (!k.centar) return [];
+      const d = Math.hypot(kur.x - k.centar.x, kur.y - k.centar.y);
+      return [[k.centar, kur], ...DOC.segmentiUOkviru({ type: 'CIRCLE', center: k.centar, r: k.precnik ? d / 2 : d }, okvir)];
+    },
+  },
+
+  ARC: {
+    alijasi: ['A'],
+    upit(k) {
+      if (k.poCentru) return [!k.centar ? 'Centar luka' : !k.pocetak ? 'Početna tačka luka' : 'Krajnja tačka luka (luk ide suprotno kazaljci)', []];
+      return [['Početna tačka luka ili [Centar]', 'Druga tačka luka', 'Krajnja tačka luka'][k.tacke.length], k.tacke.length ? [] : [['Centar', 'C']]];
+    },
+    /** Kao u AutoCAD-u: tri tacke (pocetak, tacka na luku, kraj) ili Centar, pocetak, kraj (CCW). */
+    tacka(k, p, c, izvor) {
+      if (k.poCentru) {
+        if (!k.centar) { k.centar = p; c.zapisi('tacka', { k: 'ARC', p, izvor }); return undefined; }
+        if (!k.pocetak) {
+          if (Math.hypot(p.x - k.centar.x, p.y - k.centar.y) < 1e-6) return c.poruka('Početna tačka mora se razlikovati od centra.');
+          k.pocetak = p;
+          return undefined;
+        }
+        const luk = DOC.lukOdCentra(k.centar, k.pocetak, p);
+        return luk ? napraviLuk(luk, c, izvor) : c.poruka('Krajnja tačka mora dati drugi ugao od početne.');
+      }
+      if (!k.tacke.length) c.zapisi('tacka', { k: 'ARC', p, izvor });
+      k.tacke.push(p);
+      if (k.tacke.length < 3) return undefined;
+      const luk = DOC.lukKrozTriTacke(...k.tacke);
+      if (!luk) { k.tacke.pop(); return c.poruka('Tačke su na istoj pravoj; izaberi drugu krajnju tačku.'); }
+      return napraviLuk(luk, c, izvor);
+    },
+    tekst(k, T) {
+      if (k.poCentru || k.tacke.length || !/^(C|CE|CENTAR|CENTER)$/.test(T)) return undefined;
+      k.poCentru = true;
+      return true;
+    },
+    oslonac: (k) => (k.poCentru ? k.pocetak || k.centar : k.tacke[k.tacke.length - 1]),
+    ortho: false,
+    pregled(k, kur, ent, okvir) {
+      const luk = (e) => (e ? DOC.segmentiUOkviru(e, okvir) : []);
+      if (k.poCentru) return !k.centar ? [] : !k.pocetak ? [[k.centar, kur]] : [[k.centar, kur], ...luk(DOC.lukOdCentra(k.centar, k.pocetak, kur))];
+      if (k.tacke.length === 1) return [[k.tacke[0], kur]];
+      if (k.tacke.length === 2) return luk(DOC.lukKrozTriTacke(k.tacke[0], k.tacke[1], kur));
+      return [];
+    },
+  },
+
+  FILLET: {
+    alijasi: ['F'],
+    pocetak: (k, S) => { k.r = S.poslednjiRadijus || 0; },
+    upit(k) {
+      if (k.trazi) return [`Poluprečnik zaobljenja <${k.r}>`, []];
+      return k.prva ? ['Druga linija', []] : [`Prva linija ili [Poluprečnik] (R = ${k.r})`, [['Poluprečnik', 'R']]];
+    },
+    /** Kao u AutoCAD-u: dve linije, ostaju delovi na koje je kliknuto; R = 0 spaja ih u oštar ugao. */
+    tacka(k, p, c) {
+      if (k.trazi) return c.poruka('Upiši poluprečnik (0 = oštar ugao).');
+      return biraUgao(k, p, c, (A, pa, B, pb) => CMD.filletLinije(A, pa, B, pb, k.r), 'arc', 'zaobljenje', { r: k.r });
+    },
+    tekst(k, T, c) {
+      if (k.trazi) {
+        const v = U.broj(T);
+        if (v == null || v < 0) { c.poruka('Poluprečnik mora biti broj 0 ili veći.'); return true; }
+        k.r = v; c.S.poslednjiRadijus = v; k.trazi = false;
+        return true;
+      }
+      if (k.prva || !/^(R|P|POLUPRECNIK|POLUPREČNIK|RADIUS)$/.test(T)) return undefined;
+      k.trazi = true;
+      return true;
+    },
+    enter(k) {
+      if (!k.trazi) return false;
+      k.trazi = false;   // Enter zadrzava poluprecnik
+      return true;
+    },
+  },
+
+  CHAMFER: {
+    alijasi: ['CHA'],
+    pocetak: (k, S) => { const d = S.poslednjiRez || [0, 0]; k.d1 = d[0]; k.d2 = d[1]; },
+    upit(k) {
+      if (k.trazi === 'd1') return [`Prva dužina reza <${k.d1}>`, []];
+      if (k.trazi === 'd2') return [`Druga dužina reza <${k.nova}>`, []];
+      return k.prva ? ['Druga linija', []] : [`Prva linija ili [Dužine] (D1 = ${k.d1}, D2 = ${k.d2})`, [['Dužine', 'D']]];
+    },
+    /** Kao u AutoCAD-u: prva dužina se odseca od prve linije, druga od druge (meri se od ugla). */
+    tacka(k, p, c) {
+      if (k.trazi) return c.poruka('Upiši dužinu reza (0 = oštar ugao).');
+      return biraUgao(k, p, c, (A, pa, B, pb) => CMD.chamferLinije(A, pa, B, pb, k.d1, k.d2), 'extra', 'zakosenje', { d1: k.d1, d2: k.d2 });
+    },
+    tekst(k, T, c) {
+      if (k.trazi) {
+        const v = U.broj(T);
+        if (v == null || v < 0) { c.poruka('Dužina reza mora biti broj 0 ili veći.'); return true; }
+        return duzinaReza(k, v, c);
+      }
+      if (k.prva || !/^(D|DUZINE|DUŽINE|DISTANCE)$/.test(T)) return undefined;
+      k.trazi = 'd1';
+      return true;
+    },
+    enter(k, c) {
+      if (!k.trazi) return false;
+      return duzinaReza(k, k.trazi === 'd1' ? k.d1 : k.nova, c);   // Enter prihvata ponudjenu duzinu
+    },
+  },
+
+  DIMLINEAR: {
+    alijasi: ['DLI', 'DIMLIN'],
+    upit(k) {
+      if (!k.a) return ['Početak prve pomoćne linije (OSNAP na teme, ivicu ili centar)', []];
+      if (!k.b) return ['Početak druge pomoćne linije', []];
+      if (k.cekaTekst) return ['Tekst kote (<> = izmerena mera, npr. (<>) za pomoćnu)', []];
+      return ['Položaj kotne linije ili [Tekst/Hor/Ver]', [['Tekst', 'T'], ['Hor', 'H'], ['Ver', 'V']]];
+    },
+    /** Kao u AutoCAD-u: dve tacke pocetka pomocnih linija, pa polozaj kotne linije; iznad/ispod = horizontalna, levo/desno = vertikalna. */
+    tacka(k, p, c, izvor) {
+      if (!k.a) { k.a = p; c.zapisi('tacka', { k: 'DIMLINEAR', p, izvor }); return undefined; }
+      if (!k.b) {
+        if (Math.hypot(p.x - k.a.x, p.y - k.a.y) < 1e-6) return c.poruka('Druga tačka je ista kao prva.');
+        k.b = p; c.zapisi('tacka', { k: 'DIMLINEAR', p, izvor }); return undefined;
+      }
+      const n = KOTA.linearna(k.a, k.b, p, k.smer);
+      const m = KOTA.mera(n);
+      if (!(m >= 1e-6)) { c.poruka('Tačke se ne razlikuju u tom pravcu: kota bi bila 0. Izaberi Hor ili Ver.'); return undefined; }
+      c.snimak();
+      const e = { id: c.novId(), ...zaokruziObjekat(n), kota: { ...n.kota, d13: U.zaokruzi(n.kota.d13), d14: U.zaokruzi(n.kota.d14) },
+        text: k.tekst || '', layer: SLOJ_KOTA, pogled: c.S.pogled };
+      c.S.ent.push(e);
+      c.posle('kota', { id: e.id, mera: +m.toFixed(6), d13: e.kota.d13, d14: e.kota.d14, ugao: e.kota.ugao === KOTA.VER ? 90 : 0, ...(e.text ? { tekst: e.text } : {}), izvor });
+      c.poruka(`Kota = ${KOTA.tekstKote(e)}`);
+      return TIHO;
+    },
+    tekst(k, T, c) {
+      if (!k.b) return undefined;
+      if (k.cekaTekst) { k.tekst = T === '<>' ? '' : T; k.cekaTekst = false; return true; }
+      if (/^(H|HOR|HORIZONTAL)$/.test(T)) { k.smer = 'H'; return true; }
+      if (/^(V|VER|VERTICAL)$/.test(T)) { k.smer = 'V'; return true; }
+      if (/^(T|TEKST|TEXT)$/.test(T)) { k.cekaTekst = true; return true; }
+      return undefined;
+    },
+    enter(k) { if (k.cekaTekst) { k.cekaTekst = false; return true; } return false; },
+    oslonac: (k) => k.b || k.a,
+    ortho: false,
+    pregled(k, kur, ent, okvir) {
+      if (!k.a) return [];
+      if (!k.b) return [[k.a, kur]];
+      return DOC.segmentiUOkviru(KOTA.linearna(k.a, k.b, kur, k.smer), okvir);
+    },
+  },
+
+  DIMDIAMETER: radijalnaKomanda(3, ['DDI', 'DIMDIA']),
+  DIMRADIUS: radijalnaKomanda(4, ['DRA', 'DIMRAD']),
+
+  /** CENTERMARK (CM): krst kroz centar kruga ili luka na sloju OSE, prepust CENTEREXE; ponavlja se do Enter, kao u AutoCAD-u. */
+  CENTERMARK: {
+    alijasi: ['CM'],
+    upit: () => ['Izaberi krug ili luk za oznaku centra', []],
+    tacka(k, p, c, izvor) {
+      const e = c.najblizi(p);
+      if (!e || (e.type !== 'CIRCLE' && e.type !== 'ARC')) return c.poruka('Izaberi krug ili luk.');
+      c.snimak();
+      const ids = OSE.oznakaCentra(e).map(([a, b]) => c.uCrtez({ type: 'LINE', p1: a, p2: b }, { pogled: e.pogled, layer: SLOJ_OSA }).id);
+      k.broj++;
+      c.posle('oznaka-centra', { ids, od: e.id, centar: e.center, r: e.r, izvor });
+      return undefined;
+    },
+    ortho: false,
+  },
+
+  /** CENTERLINE (CL): osa na sredini izmedju dve paralelne ivice (valjak ili rupa u nacrtu i bokocrtu), prepust CENTEREXE. */
+  CENTERLINE: {
+    alijasi: ['CL'],
+    upit: (k) => [k.prva ? 'Izaberi drugu liniju' : 'Izaberi prvu liniju', []],
+    tacka(k, p, c, izvor) {
+      const e = c.najblizi(p);
+      if (!e || e.type !== 'LINE') return c.poruka('Izaberi liniju.');
+      const a = k.prva && nadji(c.S, k.prva);
+      if (!a) { k.prva = e.id; k.izbor = [e.id]; c.zapisi('tacka', { k: 'CENTERLINE', p, izvor, objekat: e.id }); return undefined; }
+      if (a.id === e.id) return c.poruka('Izaberi drugu liniju.');
+      const s = OSE.srednjaLinija(a, e);
+      if (!s) return c.poruka('Linije nisu paralelne (ili leže na istoj pravoj): osa ide između paralelnih ivica.');
+      c.snimak();
+      const n = c.uCrtez({ type: 'LINE', p1: s[0], p2: s[1] }, { pogled: a.pogled, layer: SLOJ_OSA });
+      c.posle('osa', { id: n.id, p1: n.p1, p2: n.p2, od: [a.id, e.id], izvor });
+      return TIHO;
+    },
+    ortho: false,
+  },
+
+  ZOOM: {
+    alijasi: ['Z'],
+    upit: () => ['Zum', [['Sve', 'E'], ['Vežba', 'V']]],
+    tekst(k, T, c) { c.zum(T === 'V' ? 'V' : 'E'); return TIHO; },
+  },
+
+  UNDO: {
+    alijasi: ['U'],
+    odmah: (c) => c.ponisti(),
+  },
+};
+
+/** Cetiri stranice pravougaonika sa dijagonalom a-b. */
+function uglovi(a, b) {
+  const c = { x: b.x, y: a.y }, d = { x: a.x, y: b.y };
+  return [[a, c], [c, b], [b, d], [d, a]];
+}
+/** Objekat zaokruzen na preciznost crteza (tacke i poluprecnik na 1e-6 mm; uglovi ostaju). */
+function zaokruziObjekat(e) {
+  const z = { ...e };
+  for (const k of ['p1', 'p2', 'center']) if (e[k]) z[k] = U.zaokruzi(e[k]);
+  if (typeof e.r === 'number') z.r = +e.r.toFixed(6);
+  return z;
+}
+/** Da li objekat ima velicinu (prava: dve razlicite tacke; krug i luk: poluprecnik > 0). */
+const imaVelicinu = (e) => (DOC.jePrava(e) ? Math.hypot(e.p2.x - e.p1.x, e.p2.y - e.p1.y) >= 1e-6 : e.r >= 1e-6);
+
+/** OFFSET: +1 levo od smera prave (p1 -> p2) ili spolja kod kruga i luka, -1 na drugu stranu. */
+function stranaOffseta(e, p) {
+  if (!DOC.jePrava(e)) return Math.hypot(p.x - e.center.x, p.y - e.center.y) >= e.r ? 1 : -1;
+  const d = { x: e.p2.x - e.p1.x, y: e.p2.y - e.p1.y }, v = { x: p.x - e.p1.x, y: p.y - e.p1.y };
+  return d.x * v.y - d.y * v.x >= 0 ? 1 : -1;
+}
+
+/* CIRCLE: nacini 3T (kroz tri tacke) i 2T (dve krajnje tacke precnika). */
+const KRUG_NACIN = {
+  '3P': { upiti: ['Prva tačka na krugu', 'Druga tačka na krugu', 'Treća tačka na krugu'], krug: (t) => (t.length === 3 ? GEOM.krugKrozTriTacke(...t) : null) },
+  '2P': {
+    upiti: ['Prva krajnja tačka prečnika', 'Druga krajnja tačka prečnika'],
+    krug: ([a, b]) => ({ center: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, r: Math.hypot(b.x - a.x, b.y - a.y) / 2 }),
+  },
+};
+/** Nov krug ili luk ulazi u crtez (jedan UNDO); objekat bez velicine ne ulazi i komanda ceka dalje. */
+function napravi(n, c, izvor, opis, podaci) {
+  c.snimak();
+  const e = c.dodaj(n);
+  if (!e) { c.S.undo.pop(); return c.poruka('Poluprečnik mora biti veći od nule.'); }
+  c.posle(opis, { id: e.id, ...podaci(e), sloj: e.layer, pogled: e.pogled, izvor });
+  return TIHO;
+}
+const napraviKrug = (center, r, c, izvor) => napravi({ type: 'CIRCLE', center, r }, c, izvor, 'krug', (e) => ({ centar: e.center, r: e.r }));
+const napraviLuk = (luk, c, izvor) => napravi(luk, c, izvor, 'luk', (e) => ({ centar: e.center, r: e.r, od: e.startAngle, do: e.endAngle }));
+
+/* FILLET i CHAMFER: klik na prvu pa na drugu liniju; tacka klika kaze koji deo linije ostaje.
+ * Uspeh menja obe linije (zadrzavaju oznake) i dodaje luk ili rez; komanda se zavrsava.
+ * Greska (paralelne, prevelik poluprecnik ili rez) ponistava izbor i komanda ceka novu prvu liniju. */
+function biraUgao(k, p, c, racunaj, novKljuc, opis, podaci) {
+  const e = c.najblizi(p);
+  if (!e) return c.poruka('Nema objekta ispod kursora.');
+  if (e.type !== 'LINE') return c.poruka(`${opis === 'zaobljenje' ? 'FILLET' : 'CHAMFER'} u studiju radi samo sa linijama.`);
+  if (!k.prva) { k.prva = e.id; k.pa = p; k.izbor = [e.id]; return undefined; }
+  if (e.id === k.prva) return c.poruka('Izaberi drugu liniju.');
+  const A = nadji(c.S, k.prva), pa = k.pa;
+  k.prva = null; k.izbor = [];
+  const r = racunaj(A, pa, e, p);
+  if (r.greska) return c.poruka(r.greska);
+  c.snimak();
+  const izmene = new Map([[A.id, r.lineA], [e.id, r.lineB]]);
+  c.S.ent = c.S.ent.map((x) => (izmene.has(x.id) ? zaokruziObjekat(izmene.get(x.id)) : x));
+  // AutoCAD: luk/rez je na sloju linija ako dele sloj, inace na tekucem sloju
+  const nov = r[novKljuc] && c.uCrtez(r[novKljuc], { pogled: A.pogled, layer: A.layer === e.layer ? A.layer : c.S.sloj });
+  c.posle(opis, { linije: [A.id, e.id], ...podaci, id: nov ? nov.id : null });
+  return TIHO;
+}
+/** CHAMFER > Duzine: prva duzina, pa druga (podrazumevano jednaka prvoj), kao CHAMFERA i CHAMFERB. */
+function duzinaReza(k, v, c) {
+  if (k.trazi === 'd1') { k.nova = v; k.trazi = 'd2'; return true; }
+  k.d1 = k.nova; k.d2 = v; k.trazi = null; c.S.poslednjiRez = [k.d1, k.d2];
+  return true;
+}
+
+/* Izbor objekata (prvi korak MOVE, COPY, MIRROR i ARRAY; ERASE bira i brise odmah), kao u AutoCAD-u:
+ * klik na objekat ga bira; klik u prazno je prvi ugao prozora, sledeci klik suprotan ugao.
+ * Prozor vucen sleva nadesno bira objekte koji su celi u njemu, zdesna nalevo i one koje sece.
+ * Enter zavrsava izbor (Enter bez ijednog izabranog objekta zavrsava komandu). */
+const IZBOR = ['Izaberi objekte ili ugao prozora (↵ kad završiš)', []];
+const UPIT_PROZORA = ['Suprotan ugao prozora', []];
+/** Klik u izboru -> oznake izabranih objekata ([] dok prozor ceka suprotan ugao). */
+function klikIzbora(k, p, c) {
+  if (!k.prozor) {
+    const e = c.najblizi(p);
+    if (e) return [e.id];
+    k.prozor = p;
+    return [];
+  }
+  const a = k.prozor, presecanje = p.x < a.x;
+  k.prozor = null;
+  const ids = c.S.ent.filter((e) => DOC.uProzoru(e, a, p, presecanje)).map((e) => e.id);
+  c.zapisi('prozor', { a, b: p, presecanje, ids });
+  if (!ids.length) c.poruka(`${presecanje ? 'Presecanje' : 'Prozor'}: nijedan objekat.`);
+  return ids;
+}
+function izaberi(k, p, c) {
+  const ids = klikIzbora(k, p, c).filter((id) => !k.izbor.includes(id));
+  k.izbor.push(...ids);
+  if (ids.length && k.izbor.length > 1) c.poruka(`Izabrano objekata: ${k.izbor.length}.`);
+}
+function zavrsiIzbor(k) {
+  if (!k.izbor.length) return false;
+  k.izabrano = true; k.prozor = null;
+  return true;
+}
+const izabrani = (k, ent) => ent.filter((e) => k.izbor.includes(e.id));
+const uIzboru = (d, k) => !!(d && d.bira && !k.izabrano);
+/** Duzi za crtanje objekata (beskonacni odseceni okvirom pogleda). */
+const delovi = (ent, okvir) => ent.flatMap((e) => DOC.segmentiUOkviru(e, okvir));
+
+/** Gumena linija MOVE i COPY: izabrani objekti pomereni od bazne tacke do kursora. */
+function pregledPomaka(k, kur, ent, okvir) {
+  if (!k.baza) return [];
+  return delovi(CMD.moveEntities(izabrani(k, ent), kur.x - k.baza.x, kur.y - k.baza.y), okvir);
+}
+
+/* XLINE: smer posle opcije (duzina 1000 drzi pravac tacnim i posle zaokruzivanja na 1e-6 mm). */
+const SMER_PRAVE = {
+  H: { v: { x: 1000, y: 0 }, ime: 'Hor' }, HOR: { v: { x: 1000, y: 0 }, ime: 'Hor' },
+  V: { v: { x: 0, y: 1000 }, ime: 'Ver' }, VER: { v: { x: 0, y: 1000 }, ime: 'Ver' },
+  A: 'A', ANG: 'A', UG: 'A', UGAO: 'A',
+};
+/** Dve tacke prave: kroz prvu tacku i p, ili kroz p u zadatom smeru. */
+const pravaKroz = (k, p) => (k.smer ? [p, { x: p.x + k.smer.x, y: p.y + k.smer.y }] : [k.p, p]);
+
+/** MIRROR: slike izabranih objekata preko ose osa1-osa2 ulaze u crtez; izvorni se brisu ako je trazeno. */
+function ogledaj(k, c, brisi) {
+  const izvor = izabrani(k, c.S.ent);
+  const smer = { x: k.osa2.x - k.osa1.x, y: k.osa2.y - k.osa1.y };
+  c.snimak();
+  const ids = CMD.mirrorEntities(izvor, k.osa1, smer).map((n, i) => c.uCrtez(n, izvor[i]).id);
+  if (brisi) c.S.ent = c.S.ent.filter((e) => !k.izbor.includes(e.id));
+  c.posle('ogledalo', { od: k.izbor.slice(), osa: [k.osa1, k.osa2], obrisano: brisi, ids });
+  return KRAJ;
+}
+
+/* ARRAY: posle izbora i tipa komanda postavlja pitanja redom; preskace ona koja ne vaze
+ * (razmak kolona kad je kolona 1). Podrazumevane vrednosti su AutoCAD-ove (4 x 3, 6 elemenata, 360°). */
+const MAX_NIZ = 400;
+const TIP_NIZA = { R: 'R', RECTANGULAR: 'R', PRAVOUGAONI: 'R', PO: 'PO', POLAR: 'PO', POLARNI: 'PO' };
+const ceo = (min) => (v) => (!Number.isInteger(v) || v < min ? `mora biti ceo broj, najmanje ${min}.` : null);
+const nijeNula = (v) => (v === 0 ? 'ne sme biti 0.' : null);
+const PITANJA_NIZA = {
+  R: [
+    { kljuc: 'kol', upit: 'Broj kolona', pod: 4, provera: ceo(1) },
+    {
+      kljuc: 'red', upit: 'Broj redova', pod: 3,
+      provera: (v, k) => ceo(1)(v) || (v * k.kol < 2 ? 'niz mora imati bar 2 elementa.' : v * k.kol > MAX_NIZ ? `najviše ${MAX_NIZ} elemenata.` : null),
+    },
+    { kljuc: 'dk', upit: 'Razmak kolona', provera: nijeNula, vazi: (k) => k.kol > 1 },
+    { kljuc: 'dr', upit: 'Razmak redova', provera: nijeNula, vazi: (k) => k.red > 1 },
+  ],
+  PO: [
+    { kljuc: 'centar', upit: 'Centar niza', tacka: true },
+    { kljuc: 'n', upit: 'Broj elemenata', pod: 6, provera: (v) => ceo(2)(v) || (v > MAX_NIZ ? `najviše ${MAX_NIZ} elemenata.` : null) },
+    { kljuc: 'ug', upit: 'Ugao popunjavanja', pod: 360, provera: (v) => nijeNula(v) || (Math.abs(v) > 360 ? 'najviše 360°.' : null) },
+  ],
+};
+const pitanjeNiza = (k) => PITANJA_NIZA[k.tip].find((q) => k[q.kljuc] == null && (!q.vazi || q.vazi(k)));
+
+/** Upisuje odgovor; kad vise nema pitanja, pravi niz (KRAJ), inace true (komanda ceka sledece pitanje). */
+function odgovorNiza(k, q, v, c) {
+  k[q.kljuc] = v;
+  if (pitanjeNiza(k)) return true;
+  const izvor = izabrani(k, c.S.ent);
+  let nove;
+  if (k.tip === 'R') {
+    nove = CMD.arrayRect(izvor, k.kol, k.red, k.dk || 0, k.dr || 0);
+  } else {
+    // AutoCAD: pun krug deli 360° na n jednakih koraka; deo kruga stavlja prvi i poslednji element na krajeve ugla.
+    const ug = (k.ug * Math.PI) / 180;
+    nove = CMD.arrayPolar(izvor, k.centar, k.n, Math.abs(k.ug) === 360 ? ug : (ug * k.n) / (k.n - 1));
+  }
+  c.snimak();
+  // prvi blok niza je sam izvor (pomak 0, ugao 0) — on vec postoji u crtezu
+  const ids = nove.slice(izvor.length).map((n, i) => c.uCrtez(n, izvor[i % izvor.length]).id);
+  const podaci = k.tip === 'R' ? { kol: k.kol, red: k.red, dk: k.dk || 0, dr: k.dr || 0 } : { centar: k.centar, n: k.n, ug: k.ug };
+  c.posle('niz', { od: k.izbor.slice(), tip: k.tip, ...podaci, ids });
+  return KRAJ;
+}
+
+/** Alijas -> puno ime, izvedeno iz tabele (jedini spisak komandi). */
+const ALIJASI = Object.freeze(Object.fromEntries(Object.entries(KOMANDE).flatMap(([ime, d]) => [[ime, ime], ...d.alijasi.map((a) => [a, ime])])));
+
+/** "l", "_rec", ".tr" -> puno ime komande ili null. */
+function komanda(tekst) {
+  const k = String(tekst || '').trim().toUpperCase().replace(/^[_.-]+/, '');
+  return ALIJASI[k] || null;
+}
+
+/**
+ * Motor komandi nad stanjem studija.
+ * S: { ent, undo, nextId, sloj, pogled, kursor, ortho, kom, poslednjaKom, poslednjiOffset, poslednjiRadijus, poslednjiRez }
+ */
+function motor(S, spolja) {
+  const c = {
+    S,
+    zapisi: spolja.zapisi,
+    poruka: spolja.poruka,
+    zum: spolja.zum,
+    novId: () => 'S' + (S.nextId++),
+    snimak() {
+      S.undo.push(JSON.stringify({ ent: S.ent, nextId: S.nextId }));
+      if (S.undo.length > 200) S.undo.shift();
+    },
+    ponisti() {
+      if (!S.undo.length) return spolja.poruka('Nema šta da se poništi.');
+      const d = JSON.parse(S.undo.pop()); S.ent = d.ent; S.nextId = d.nextId;
+      spolja.sacuvaj(); spolja.zapisi('undo', { n: S.ent.length }); spolja.poruka('Poništeno.');
+      return undefined;
+    },
+    posle(opis, podaci) { spolja.sacuvaj(); spolja.zapisi(opis, podaci); },
+    /** Nov objekat (LINE, XLINE, CIRCLE, ARC) na tekucem sloju i pogledu; objekat bez velicine se odbija (null). */
+    dodaj(n) {
+      const z = zaokruziObjekat(n);
+      if (!imaVelicinu(z)) return null;
+      const e = { id: c.novId(), ...z, layer: S.sloj, pogled: S.pogled };
+      S.ent.push(e);
+      return e;
+    },
+    dodajLiniju: (a, b) => c.dodaj({ type: 'LINE', p1: a, p2: b }),
+    /** Nov objekat iz jezgra (OFFSET, TRIM) ulazi u crtez sa sopstvenom oznakom, slojem i pogledom uzora. */
+    uCrtez(n, uzor) {
+      const e = zaokruziObjekat({ ...n, id: c.novId(), pogled: uzor.pogled, layer: uzor.layer });
+      S.ent.push(e);
+      return e;
+    },
+    najblizi(p) {
+      let best = null, bd = spolja.tolerancija();
+      for (const e of S.ent) {
+        const q = DOC.closestPointOn(e, p);
+        if (!q) continue;
+        const d = Math.hypot(q.x - p.x, q.y - p.y);
+        if (d < bd) { bd = d; best = e; }
+      }
+      return best;
+    },
+  };
+
+  const def = () => (S.kom ? KOMANDE[S.kom.ime] : null);
+
+  function prekini(tiho) {
+    if (S.kom && !tiho) spolja.poruka(`${S.kom.ime} završen.`);
+    S.kom = null;
+  }
+  function zavrsi(r) { if (r === KRAJ || r === TIHO) prekini(r === TIHO); }
+
+  function pokreni(ime) {
+    const d = KOMANDE[ime];
+    if (!d) return spolja.poruka(`Nepoznata komanda: ${ime}`);
+    if (d.odmah) return d.odmah(c);
+    prekini(true);
+    S.kom = { ime, izbor: [], broj: 0, tacke: [] };
+    if (d.pocetak) d.pocetak(S.kom, S);
+    S.poslednjaKom = ime;
+    spolja.zapisi('komanda', { k: ime });
+    return undefined;
+  }
+
+  /** Tacka iz klika/dodira ili otkucana — jedini ulaz za sve komande. */
+  function tacka(p, izvor) {
+    const d = def();
+    if (!d || !d.tacka) return;
+    p = U.zaokruzi(p);
+    if (uIzboru(d, S.kom)) { izaberi(S.kom, p, c); return; }
+    zavrsi(d.tacka(S.kom, p, c, izvor));
+  }
+
+  /** Enter / otkucan tekst iz komandne linije. */
+  function predaj(tekst) {
+    const t = String(tekst || '').trim();
+    const k = S.kom, d = def();
+    if (!t) {   // Enter: zavrsi korak ili ponovi poslednju komandu
+      if (!k) { if (S.poslednjaKom) pokreni(S.poslednjaKom); return; }
+      if (uIzboru(d, k) ? zavrsiIzbor(k) : d.enter && d.enter(k, c)) return;
+      prekini();
+      return;
+    }
+    spolja.zapisi('unos', { tekst: t, k: k ? k.ime : null });
+    if (!k) {
+      const ime = komanda(t);
+      if (!ime) { spolja.poruka(`Nepoznata komanda: ${t}`); return; }
+      pokreni(ime);
+      return;
+    }
+    const r = d.tekst && !uIzboru(d, k) ? d.tekst(k, t.toUpperCase(), c) : undefined;   // u izboru tekst je tacka
+    if (r !== undefined) { zavrsi(r); return; }
+    const p = U.tacka(t, { poslednja: oslonac(), kursor: S.kursor, ortho: S.ortho });
+    if (p) { tacka(p, 'unos'); return; }
+    const ime = komanda(t);
+    if (ime) { pokreni(ime); return; }
+    spolja.poruka(`Ne razumem „${t}“. Primeri: 10,20 · @30,0 · @25<90 · 40`);
+  }
+
+  const oslonac = () => { const d = def(); return (d && d.oslonac && d.oslonac(S.kom)) || null; };
+
+  return {
+    pokreni, tacka, predaj, prekini,
+    ponisti: c.ponisti, snimak: c.snimak, posle: c.posle,
+    /** [tekst upita, opcije] za trenutno stanje. */
+    upit() {
+      const k = S.kom, d = def();
+      if (!k) return ['Komanda', []];
+      if (uIzboru(d, k)) return k.prozor ? UPIT_PROZORA : IZBOR;
+      return d.upit(k);
+    },
+    oslonac,
+    /** Oslonac za ORTHO (pravougaonik ga nema). */
+    orthoOd: () => { const d = def(); return d && d.ortho ? oslonac() : null; },
+    /** Duzi gumene linije za kursor (okvir pogleda odseca beskonacne prave). */
+    pregled: (kursor, okvir) => { const d = def(); return d && d.pregled && !uIzboru(d, S.kom) ? d.pregled(S.kom, kursor, S.ent, okvir) : []; },
+    /** Prozor izbora koji se vuce do kursora: { a, b, presecanje } ili null. */
+    prozor: (kursor) => (S.kom && S.kom.prozor ? { a: S.kom.prozor, b: kursor, presecanje: kursor.x < S.kom.prozor.x } : null),
+  };
+}
+
+module.exports = { KOMANDE, ALIJASI, KRAJ, TIHO, SLOJ_KOTA, SLOJ_OSA, komanda, motor };
+
+};
+  defs["core/kota.js"] = function (module, exports, require) {
+'use strict';
+/**
+ * cad-lab / core / kota.js
+ * Linearna kota (DIMLINEAR) u studiju: isti oblik objekta kao kota procitana iz AutoCAD DXF-a (core/dxf.js),
+ * pa je predaja/kote.js ocenjuje bez prevodjenja:
+ *   { type: 'DIMENSION', p1: tacka na kotnoj liniji (DXF kod 10), text: '' (prazno ili "<>" = izmerena mera),
+ *     kota: { vrsta: 0 (rotirana), ugao: 0 horizontalna | pi/2 vertikalna, d13, d14: pocetak pomocnih linija } }
+ * Izgled po stilu ISO-25 (AutoCAD acadiso.dwt): strelica 2,5, tekst 2,5 iznad kotne linije, decimalni zarez,
+ * pomocna linija pocinje 0,625 od tacke i prelazi kotnu liniju 1,25.
+ * Granica: samo rotirana kota pod 0 ili 90 stepeni; strelice su uvek unutra (kratka kota ih ne izbacuje napolje).
+ *
+ * Radijalna kota (DIMDIAMETER, DIMRADIUS), isti oblik kao u R12 DXF-u iz AutoCAD-a 2025 (tests/acad2025/v16_kote_R12.dxf):
+ *   precnik (vrsta 3): p1 (kod 10) i kota.d15 (kod 15) su suprotne tacke na krugu, d15 je na strani teksta;
+ *   poluprecnik (vrsta 4): p1 je centar, kota.d15 tacka na krugu ili luku; p2 (kod 11) je sredina teksta.
+ * Izgled po ISO-25 (DIMTOFL uklj., DIMTAD 1, tekst poravnat sa kotnom linijom): kotna linija kroz centar (Ø) ili od
+ * centra (R), strelice iznutra vrhom na krugu, tekst Ø/R + mera iznad linije; tekst van kruga produzava liniju ispod sebe.
+ * Granica: bez oznake centra (DIMCEN; osa je na sloju OSE) i bez lomljene kote (JOG); sirina teksta je procena (0,7 visine po znaku).
+ */
+
+const STIL = Object.freeze({ strelica: 2.5, tekst: 2.5, odmak: 0.625, preko: 1.25, razmak: 0.625 });
+const HOR = 0, VER = Math.PI / 2;
+/** Znak ispred izmerene mere: AutoCAD ga sam dodaje kotama precnika i poluprecnika. */
+const ZNAK = Object.freeze({ 3: 'Ø', 4: 'R' });
+const SIRINA_ZNAKA = 0.7;   // procena sirine znaka u visinama teksta (produzetak kotne linije ispod teksta van kruga)
+const jeRadijalna = (k) => !!(k && (k.vrsta === 3 || k.vrsta === 4));
+/** Kota koju studio, DXF pisac i predaja razumeju: linearna sa 13/14 ili radijalna sa 15. */
+const ispravna = (e) => !!(e && e.type === 'DIMENSION' && e.p1 && e.kota
+  && ((e.kota.vrsta === 0 || e.kota.vrsta === 1) ? e.kota.d13 && e.kota.d14 : jeRadijalna(e.kota) && e.kota.d15));
+
+/** Ugao citljivog teksta: (-90, 90] stepeni, kao tekst kote u AutoCAD-u. */
+function citljiv(ug) {
+  let tu = ug;
+  while (tu > Math.PI / 2 + 1e-9) tu -= Math.PI;
+  while (tu <= -Math.PI / 2 + 1e-9) tu += Math.PI;
+  return tu;
+}
+const D2 = 2 * Math.PI, norm = (a) => ((a % D2) + D2) % D2;
+/** Ugao a na luku (od startAngle do endAngle, suprotno kazaljci); van luka -> blizi kraj luka. */
+function naLukUgao(luk, a) {
+  const s = norm(luk.endAngle - luk.startAngle) || D2, u = norm(a - luk.startAngle);
+  if (u <= s) return a;
+  return u - s < D2 - u ? luk.endAngle : luk.startAngle;
+}
+
+/** Pravac merenja: 'H', 'V' ili po polozaju kotne linije kao u AutoCAD-u (iznad/ispod = horizontalna, levo/desno = vertikalna). */
+function smerKote(a, b, mesto, smer) {
+  if (smer === 'H') return HOR;
+  if (smer === 'V') return VER;
+  const izvanX = Math.max(Math.min(a.x, b.x) - mesto.x, mesto.x - Math.max(a.x, b.x), 0);
+  const izvanY = Math.max(Math.min(a.y, b.y) - mesto.y, mesto.y - Math.max(a.y, b.y), 0);
+  if (izvanY > 0 && izvanX === 0) return HOR;
+  if (izvanX > 0 && izvanY === 0) return VER;
+  if (izvanX === 0 && izvanY === 0) return Math.abs(b.x - a.x) >= Math.abs(b.y - a.y) ? HOR : VER;
+  return izvanY >= izvanX ? HOR : VER;
+}
+
+/** Nova linearna kota od tacaka a, b (pocetak pomocnih linija) sa kotnom linijom kroz tacku mesto. */
+function linearna(a, b, mesto, smer) {
+  const ugao = smerKote(a, b, mesto, smer);
+  const p1 = ugao === HOR ? { x: b.x, y: mesto.y } : { x: mesto.x, y: b.y };
+  return { type: 'DIMENSION', p1, text: '', kota: { vrsta: 0, ugao, d13: { x: a.x, y: a.y }, d14: { x: b.x, y: b.y } } };
+}
+
+/**
+ * Nova kota precnika (vrsta 3) ili poluprecnika (vrsta 4) kruga ili luka {type, center, r[, startAngle, endAngle]},
+ * sa tekstom u pravcu od centra ka tacki mesto (kao DIMDIAMETER/DIMRADIUS: izbor kruga, pa polozaj kote).
+ * Na luku pravac ostaje na luku (blizi kraj), jer ocena trazi tacku 15 na samom luku.
+ */
+function radijalna(krug, mesto, vrsta) {
+  const c = krug.center, r = krug.r;
+  let a = Math.hypot(mesto.x - c.x, mesto.y - c.y) > 1e-9 ? Math.atan2(mesto.y - c.y, mesto.x - c.x) : 0;
+  if (krug.type === 'ARC') a = naLukUgao(krug, a);
+  const u = { x: Math.cos(a), y: Math.sin(a) };
+  const d15 = { x: c.x + r * u.x, y: c.y + r * u.y };
+  const p1 = vrsta === 3 ? { x: c.x - r * u.x, y: c.y - r * u.y } : { x: c.x, y: c.y };
+  const d = Math.max(0, (mesto.x - c.x) * u.x + (mesto.y - c.y) * u.y);
+  const tu = citljiv(a), h = STIL.razmak + STIL.tekst / 2;
+  const p2 = { x: c.x + u.x * d - Math.sin(tu) * h, y: c.y + u.y * d + Math.cos(tu) * h };
+  return { type: 'DIMENSION', p1, p2, text: '', kota: { vrsta, d15 } };
+}
+
+/** Izmerena vrednost: projekcija d13 -> d14 na pravac kote (rotirana), rastojanje (poravnata), |10 -> 15| (Ø, R). */
+function mera(e) {
+  const k = e.kota || {};
+  if (jeRadijalna(k)) return k.d15 && e.p1 ? Math.hypot(k.d15.x - e.p1.x, k.d15.y - e.p1.y) : null;
+  if (!k.d13 || !k.d14) return null;
+  if (k.vrsta === 1) return Math.hypot(k.d14.x - k.d13.x, k.d14.y - k.d13.y);
+  if (k.vrsta !== 0) return null;
+  return Math.abs((k.d14.x - k.d13.x) * Math.cos(k.ugao || 0) + (k.d14.y - k.d13.y) * Math.sin(k.ugao || 0));
+}
+
+/** Broj kao na kotama ISO-25: najvise dve decimale, bez nula na kraju, decimalni zarez. */
+const format = (m) => String(+m.toFixed(2)).replace('.', ',');
+
+/** Tekst koji se vidi: prazno ili "<>" = izmerena mera (Ø ili R ispred kod radijalne kote); inace zamenjen tekst. */
+function tekstKote(e) {
+  const m = mera(e);
+  const t = String(e.text || '');
+  const izm = m === null ? '' : (ZNAK[(e.kota || {}).vrsta] || '') + format(m);
+  if (!t) return izm;
+  const s = t.includes('<>') ? t.split('<>').join(izm) : t;
+  return s.replace(/%%c/gi, 'Ø').replace(/%%d/gi, '°').replace(/%%p/gi, '±');   // kontrolni kodovi AutoCAD-a
+}
+
+/**
+ * Sta se crta: pomocne linije i kotna linija kao duzi, strelice kao trouglovi, tekst sa polozajem i uglom.
+ * @returns {{duzi:[{x,y},{x,y}][], strelice:{x,y}[][], tekst:{p:{x,y}, ugao:number, s:string, visina:number}}|null}
+ */
+function crtez(e) {
+  const k = e.kota;
+  if (jeRadijalna(k)) return ispravna(e) ? crtezRadijalne(e) : null;
+  if (!k || !k.d13 || !k.d14 || !e.p1 || (k.vrsta !== 0 && k.vrsta !== 1)) return null;
+  const ug = k.vrsta === 1 ? Math.atan2(k.d14.y - k.d13.y, k.d14.x - k.d13.x) : k.ugao || 0;
+  const u = { x: Math.cos(ug), y: Math.sin(ug) }, n = { x: -u.y, y: u.x };
+  const na = (p, v, s) => ({ x: p.x + v.x * s, y: p.y + v.y * s });
+  const dot = (p, v) => p.x * v.x + p.y * v.y;
+  const naLiniji = (d) => na(d, n, dot({ x: e.p1.x - d.x, y: e.p1.y - d.y }, n));
+  const q13 = naLiniji(k.d13), q14 = naLiniji(k.d14);
+  const duzi = [];
+  for (const [d, q] of [[k.d13, q13], [k.d14, q14]]) {
+    const L = dot({ x: q.x - d.x, y: q.y - d.y }, n), s = Math.sign(L);
+    if (Math.abs(L) > STIL.odmak) duzi.push([na(d, n, s * STIL.odmak), na(q, n, s * STIL.preko)]);
+  }
+  duzi.push([q13, q14]);
+  const strelice = [];
+  const duz = Math.hypot(q14.x - q13.x, q14.y - q13.y);
+  if (duz > 1e-9) {
+    const v = { x: (q14.x - q13.x) / duz, y: (q14.y - q13.y) / duz }, w = STIL.strelica / 6;
+    for (const [vrh, s] of [[q13, 1], [q14, -1]]) {
+      const baza = na(vrh, v, s * STIL.strelica);
+      strelice.push([vrh, na(baza, n, w), na(baza, n, -w)]);
+    }
+  }
+  // tekst iznad kotne linije, citljiv odozdo ili zdesna (ugao u (-90, 90])
+  const tu = citljiv(ug);
+  const gore = { x: -Math.sin(tu), y: Math.cos(tu) };
+  const sred = { x: (q13.x + q14.x) / 2, y: (q13.y + q14.y) / 2 };
+  return { duzi, strelice, tekst: { p: na(sred, gore, STIL.razmak), ugao: tu, s: tekstKote(e), visina: STIL.tekst } };
+}
+
+/** Radijalna kota: kotna linija kroz centar (Ø) ili od centra (R), strelice iznutra vrhom na krugu, tekst iznad
+ *  linije na mestu sredine teksta p2 projektovane na pravac kote (bez p2: Ø u centru, R na polovini poluprecnika). */
+function crtezRadijalne(e) {
+  const k = e.kota, A = k.d15;
+  const c = k.vrsta === 3 ? { x: (e.p1.x + A.x) / 2, y: (e.p1.y + A.y) / 2 } : e.p1;
+  const r = Math.hypot(A.x - c.x, A.y - c.y);
+  if (!(r > 1e-9)) return null;
+  const u = { x: (A.x - c.x) / r, y: (A.y - c.y) / r }, n = { x: -u.y, y: u.x };
+  const na = (p, v, s) => ({ x: p.x + v.x * s, y: p.y + v.y * s });
+  const tu = citljiv(Math.atan2(u.y, u.x)), gore = { x: -Math.sin(tu), y: Math.cos(tu) };
+  const d = e.p2 ? (e.p2.x - c.x) * u.x + (e.p2.y - c.y) * u.y : (k.vrsta === 3 ? 0 : r / 2);
+  const s = tekstKote(e), w = SIRINA_ZNAKA * STIL.tekst * s.length;
+  let lo = k.vrsta === 3 ? -r : 0, hi = r;
+  if (d > r) hi = d + w / 2;
+  if (d < lo) lo = d - w / 2;
+  // strelica: vrh na krugu, baza prema centru (iznutra)
+  const strela = (V, smer) => { const b = na(V, u, smer * STIL.strelica), w6 = STIL.strelica / 6; return [V, na(b, n, w6), na(b, n, -w6)]; };
+  const strelice = k.vrsta === 3 ? [strela(A, -1), strela(e.p1, 1)] : [strela(A, -1)];
+  return { duzi: [[na(c, u, lo), na(c, u, hi)]], strelice, tekst: { p: na(na(c, u, d), gore, STIL.razmak), ugao: tu, s, visina: STIL.tekst } };
+}
+
+/** Kota kroz preslikavanje (MOVE, COPY, MIRROR, ROTATE, ARRAY): tacke se preslikavaju, ugao prati pravac. */
+function preslikajKotu(e, f) {
+  const k = JSON.parse(JSON.stringify(e));
+  k.p1 = f(e.p1);
+  for (const t of ['d13', 'd14', 'd15']) if (e.kota[t]) k.kota[t] = f(e.kota[t]);
+  if (jeRadijalna(e.kota)) {
+    // sredina teksta opet iznad linije (MIRROR bi je spustio ispod): ista udaljenost duz kote, citljiv ugao
+    const c = crtezRadijalne({ ...k, p2: e.p2 ? f(e.p2) : undefined });
+    if (c) k.p2 = { x: c.tekst.p.x - Math.sin(c.tekst.ugao) * STIL.tekst / 2, y: c.tekst.p.y + Math.cos(c.tekst.ugao) * STIL.tekst / 2 };
+    return k;
+  }
+  if (e.p2) k.p2 = f(e.p2);
+  if (e.kota.vrsta === 0) {
+    const o = f({ x: 0, y: 0 }), t = f({ x: Math.cos(e.kota.ugao || 0), y: Math.sin(e.kota.ugao || 0) });
+    let ug = Math.atan2(t.y - o.y, t.x - o.x);
+    if (ug < 0) ug += Math.PI;   // pravac kote nema smer: [0, pi)
+    if (ug >= Math.PI - 1e-9) ug = 0;
+    k.kota.ugao = Math.abs(ug - VER) < 1e-9 ? VER : Math.abs(ug) < 1e-9 ? HOR : ug;
+  }
+  return k;
+}
+
+module.exports = { STIL, HOR, VER, ZNAK, smerKote, linearna, radijalna, jeRadijalna, ispravna, mera, format, tekstKote, crtez, preslikajKotu };
+
+};
+  defs["core/ose.js"] = function (module, exports, require) {
+'use strict';
+/**
+ * cad-lab / core / ose.js
+ * Osne linije iz komandi, kao u AutoCAD-u od 2017: CENTERMARK (oznaka centra kruga ili luka) i CENTERLINE (osa izmedju
+ * dve ivice). Prepust preko kruga ili preko krajeva ivica je CENTEREXE; u acadiso.dwt je 3,5 mm, sto je u dozvoljenom
+ * prepustu ocene (2 do 5 mm, katalog/projekcije.js OSA_PREPUST i katalog/grader.js OSA_SLOBODNO).
+ *
+ * Granica (namerna): rezultat su obicne duzi na sloju OSE, kao CENTERMARK/CENTERLINE posle EXPLODE, bez procepa krsta
+ * (CENTERCROSSGAP) i bez asocijativnosti: pomeren krug ne vuce osu. CENTERLINE crta osu samo izmedju paralelnih ivica
+ * (osa valjka ili rupe u nacrtu i bokocrtu); AutoCAD za neparalelne crta simetralu ugla, studio to odbija porukom.
+ */
+
+/** CENTEREXE u acadiso.dwt (mm). */
+const CENTEREXE = 3.5;
+const EPS = 1e-9;
+
+/** Krst kroz centar kruga ili luka: dve duzi [a, b], vodoravna pa uspravna, svaka prelazi krug za ext. */
+function oznakaCentra(krug, ext = CENTEREXE) {
+  if (!krug || !krug.center || !(krug.r > 0)) return null;
+  const { x, y } = krug.center, d = krug.r + ext;
+  return [[{ x: x - d, y }, { x: x + d, y }], [{ x, y: y - d }, { x, y: y + d }]];
+}
+
+/**
+ * Osa izmedju dve paralelne duzi: prava na sredini razmaka, od najnize do najvise projekcije krajeva obe duzi,
+ * produzena za ext na oba kraja. null kad duzi nisu paralelne, kad se poklapaju (razmak 0) ili kad nemaju duzinu.
+ */
+function srednjaLinija(l1, l2, ext = CENTEREXE) {
+  const dx = l1.p2.x - l1.p1.x, dy = l1.p2.y - l1.p1.y, L = Math.hypot(dx, dy);
+  const ex = l2.p2.x - l2.p1.x, ey = l2.p2.y - l2.p1.y, M = Math.hypot(ex, ey);
+  if (L < EPS || M < EPS) return null;
+  const ux = dx / L, uy = dy / L;
+  if (Math.abs(ux * ey - uy * ex) / M > 1e-9) return null;            // nisu paralelne
+  const nx = -uy, ny = ux;
+  const o1 = nx * l1.p1.x + ny * l1.p1.y, o2 = nx * l2.p1.x + ny * l2.p1.y;
+  if (Math.abs(o1 - o2) < EPS) return null;                             // ista prava
+  const o = (o1 + o2) / 2;
+  const t = [l1.p1, l1.p2, l2.p1, l2.p2].map((p) => ux * p.x + uy * p.y);
+  const a = Math.min(...t) - ext, b = Math.max(...t) + ext;
+  const tacka = (s) => ({ x: ux * s + nx * o, y: uy * s + ny * o });
+  return [tacka(a), tacka(b)];
+}
+
+module.exports = { CENTEREXE, oznakaCentra, srednjaLinija };
+
+};
+  defs["katalog/kurikulum.js"] = function (module, exports, require) {
+'use strict';
+/**
+ * cad-lab / katalog / kurikulum.js
+ * Jedan redosled AutoCAD bloka: nedelja 0 (PSVT:R screening + remedijalna radionica, F33) i
+ * nedelje 1-5 — teme, komande koje se uvode i vezbe iz kataloga.
+ *
+ * Polaziste je radni nacrt "kicme" (sesija c1796079100542mk99, 20_KURIKULUM_PRESEK.md), uskladjen sa
+ * vezbama koje postoje: nedelja n dobija vezbe nivoa n, a komanda se uvodi najkasnije u nedelji prve
+ * vezbe koja je trazi. Zato OFFSET, TRIM i LAYER idu u 1. nedelju: vec V02 ima nevidljivu ivicu i
+ * trazi OFFSET/TRIM. Anotacija (4.) i list (5.) postoje samo u pravom AutoCAD-u; studio ih nema.
+ * Ovo je predlog za odluku profesora, ne potvrdjen raspored predmeta.
+ */
+const { VEZBE } = require('./vezbe');
+const PSVT = require('./psvt');
+
+/** Kako se komanda radi u studiju kad nije komanda iz komandne linije. */
+const STUDIO_PUT = Object.freeze({
+  OSNAP: 'taster F3 ili dugme OSNAP',
+  ORTHO: 'taster F8 ili dugme ORTHO',
+  LAYER: 'dugme sloja: Vidljive, Nevidljive, Ose',
+  LINETYPE: 'tip linije ide sa slojem: Nevidljive isprekidano, Ose crta-tacka',
+});
+
+const NEDELJE = Object.freeze([
+  {
+    n: 1, tema: 'Prostor, preciznost i prve izmene',
+    ishod: 'Student crta tacno po merama (koordinate, ORTHO, OSNAP), nevidljivu ivicu stavlja na njen sloj i cita tri pogleda kvadra.',
+    uvodi: ['LINE', 'RECTANG', 'ORTHO', 'OSNAP', 'ZOOM', 'ERASE', 'UNDO', 'OFFSET', 'TRIM', 'LAYER', 'LINETYPE'],
+    samoAutocad: ['UNITS', 'interfejs i radni prostor', 'cuvanje .dwg i izvoz .dxf'],
+  },
+  {
+    n: 2, tema: 'Izmene i ponavljanje',
+    ishod: 'Student gradi simetrican i ponovljen oblik izmenom postojecih linija umesto crtanja iz pocetka.',
+    uvodi: ['MOVE', 'COPY', 'MIRROR', 'ARRAY', 'FILLET', 'CHAMFER'],
+    samoAutocad: ['ROTATE', 'EXTEND'],
+  },
+  {
+    n: 3, tema: 'Organizacija i citanje crteza',
+    ishod: 'Student prenosi mere izmedju pogleda konstrukcionim linijama i razlikuje vidljivo od skrivenog u sva tri pogleda.',
+    uvodi: ['XLINE'],
+    samoAutocad: ['svojstva sloja (boja, debljina)', 'LTSCALE'],
+  },
+  {
+    n: 4, tema: 'Anotacija',
+    ishod: 'Student kotira i oznacava crtez tako da ga drugi moze izraditi bez pitanja.',
+    uvodi: ['DIMLINEAR'],
+    samoAutocad: ['TEXT', 'DIMSTYLE', 'HATCH', 'BLOCK', 'INSERT'],
+  },
+  {
+    n: 5, tema: 'Kruzni oblici, list i predaja',
+    ishod: 'Student crta krug i luk sa osama, stavlja crtez na list u razmeri i predaje PDF i .dxf.',
+    uvodi: ['CIRCLE', 'ARC', 'CENTERMARK', 'CENTERLINE', 'DIMDIAMETER', 'DIMRADIUS'],
+    samoAutocad: ['LAYOUT', 'viewport u razmeri', 'PLOT u PDF'],
+  },
+].map((x) => Object.freeze({ ...x, vezbe: VEZBE.filter((v) => v.nivo === x.n).map((v) => v.id) })));
+
+/**
+ * Nedelja 0 (pre bloka): PSVT:R screening prostorne vizuelizacije + remedijalna radionica (F33,
+ * iz literature 10.18260/1-2--31736 ugrađene u proizvod). Nije deo NEDELJE: vezbe postoje samo
+ * u nedeljama 1-5, a nedelja 0 ne uvodi nijednu komandu studija.
+ */
+const NEDELJA_0 = Object.freeze({
+  n: 0,
+  tema: 'Provera prostorne vizuelizacije (PSVT:R) i remedijalna radionica',
+  ishod: 'Svaki student radi PSVT:R u prvoj nedelji kursa; skor ispod 70% poziva u 4-nedeljnu radionicu prostorne vizuelizacije (Sorby), ucesce u radionici nosi 5% ocene kursa, uz ponovni PSVT:R posle svake faze. Upitnik se radi kao GUI u studiju (dugme "Nedelja 0", F34): skor se cuva u stanje studenta i ulazi u .cadpack manifest (polje nedelja0).',
+  izvor: PSVT.IZVOR,
+});
+
+/** Nedelja u kojoj se komanda uvodi (0 ako nigde). */
+const nedeljaKomande = (k) => (NEDELJE.find((x) => x.uvodi.includes(k)) || { n: 0 }).n;
+/** Nedelja vezbe (po nivou). */
+const nedeljaVezbe = (id) => (NEDELJE.find((x) => x.vezbe.includes(id)) || { n: 0 }).n;
+
+/**
+ * Nesklad kurikuluma: vezba koja trazi komandu uvedenu kasnije ili nigde, komanda bez puta u studiju,
+ * komanda studija koja nije uvedena, vezba van nedelja. Prazan niz znaci da je redosled uskladjen.
+ * @param {string[]} komandeStudija imena iz studio/komande.js KOMANDE
+ */
+function nesklad(komandeStudija) {
+  const out = [];
+  for (const v of VEZBE) {
+    const n = nedeljaVezbe(v.id);
+    if (!n) out.push(`${v.id}: nije ni u jednoj nedelji`);
+    for (const k of v.komande) {
+      const m = nedeljaKomande(k);
+      if (!m) out.push(`${v.id}: komanda ${k} se nigde ne uvodi`);
+      else if (m > n) out.push(`${v.id} (${n}. nedelja): komanda ${k} se uvodi tek u ${m}. nedelji`);
+    }
+  }
+  const studio = new Set(komandeStudija);
+  for (const x of NEDELJE) for (const k of x.uvodi) if (!studio.has(k) && !STUDIO_PUT[k]) out.push(`${k} (${x.n}. nedelja): nema je u studiju`);
+  for (const k of studio) if (!nedeljaKomande(k)) out.push(`${k}: studio je ima, kurikulum je ne uvodi`);
+  return out;
+}
+
+/** Komande studija koje nijedna vezba ne trazi (uvedene, ali se ne vezbaju u ocenjenoj vezbi). */
+function bezVezbe(komandeStudija) {
+  const trazene = new Set(VEZBE.flatMap((v) => v.komande));
+  return komandeStudija.filter((k) => !trazene.has(k));
+}
+
+/** KURIKULUM.md: jedna tabela po nedeljama + napomene, iz istih podataka koje proverava test. */
+function uMarkdown(komandeStudija) {
+  const ime = Object.fromEntries(VEZBE.map((v) => [v.id, v.naziv]));
+  const red = (x) => {
+    const st = x.uvodi.map((k) => (STUDIO_PUT[k] ? `${k} (${STUDIO_PUT[k]})` : k)).join(', ') || '—';
+    const vz = x.vezbe.map((id) => `${id} ${ime[id]}`).join('; ') || '—';
+    return `| ${x.n} | **${x.tema}**<br>${x.ishod} | ${st} | ${x.samoAutocad.join(', ') || '—'} | ${vz} |`;
+  };
+  const nes = nesklad(komandeStudija), bv = bezVezbe(komandeStudija);
+  return [
+    '# Kurikulum AutoCAD bloka: nedelje 0-5',
+    '',
+    '> Generisano iz `katalog/kurikulum.js` (`npm run kurikulum`, tj. `node tools/gen-kurikulum.js`); testovi `tests/kurikulum.test.js` i `tests/f33-nedelja0.test.js` proveravaju isti sadrzaj. Predlog za odluku profesora, ne potvrdjen raspored predmeta.',
+    '',
+    '## Nedelja 0 — PSVT:R screening i remedijalna radionica (pre svih vezbi, F33)',
+    '',
+    `- **${NEDELJA_0.tema}:** ${NEDELJA_0.ishod}`,
+    `- Prag poziva u radionicu: PSVT:R skor strogo ispod ${PSVT.PRAG_RADIONICE * 100}%. Radionica nosi ${PSVT.UDIO_U_OCENI * 100}% ocene kursa (max ${PSVT.MAX_BODOVA} bodova — Workshop A = ${PSVT.BODOVI_WORKSHOP_A}, oba workshopa = ${PSVT.MAX_BODOVA}), uz ponovni PSVT:R posle svake radionice.`,
+    `- Izvor: ${PSVT.IZVOR} — ${PSVT.CITAT_EFEKTA}.`,
+    '',
+    'Pravilo za nedelje 1-5: nedelja n dobija vezbe nivoa n; komanda se uvodi najkasnije u nedelji prve vezbe koja je trazi. Komanda koja nije u komandnoj liniji studija ima opisan put (taster ili dugme).',
+    '',
+    '| Ned. | Tema i ishod | Uvodi se (studio) | Samo u AutoCAD-u | Vezbe u studiju |',
+    '|---|---|---|---|---|',
+    ...NEDELJE.map(red),
+    '',
+    `Nesklad: ${nes.length ? nes.join('; ') : 'nema (svaka vezba trazi samo vec uvedene komande, svaka komanda studija je uvedena)'}.`,
+    '',
+    `Uvedeno u studiju, a nijedna ocenjena vezba ga ne trazi: ${bv.join(', ') || 'nista'}.`,
+    '',
+  ].join('\n');
+}
+
+module.exports = { NEDELJE, NEDELJA_0, STUDIO_PUT, nedeljaKomande, nedeljaVezbe, nesklad, bezVezbe, uMarkdown };
+
+};
+  defs["katalog/psvt.js"] = function (module, exports, require) {
+'use strict';
+/**
+ * cad-lab / katalog / psvt.js
+ * Nedelja 0 (pre svih vezbi): ulazni PSVT:R screening prostorne vizuelizacije + remedijalna
+ * radionica prostorne vizuelizacije (F33, iz literature ugrađene u proizvod).
+ *
+ * Izvor: Fontaine, DeRosa, Metz — "A First-Year Engineering Spatial Skills Workshop:
+ * Implementation, Effectiveness, and Gender Differences", ASEE 2019, PaperID#24792,
+ * DOI 10.18260/1-2--31736 (pročitano u krugu #7, tekst krug7-literatura/tekst/10_18260_1_2_31736.txt):
+ * - PSVT:R rade svi studenti prve nedelje kursa (nedelja 0 bloka);
+ * - skor ISPOD 70% -> poziv u 4-nedeljnu radionicu (Sorby kurikulum prostorne vizuelizacije,
+ *   koji se koristi na 41+ inženjerskih škola); posle radionice ponovni PSVT:R, a studenti koji
+ *   i dalje budu ispod 70% idu u drugu 4-nedeljnu radionicu (Workshop B);
+ * - najefikasniji podsticaj za učešće: radionica nosi 5% ocene kursa — Workshop A = 3 od 5 bodova,
+ *   oba workshopa (A+B) = svih 5 bodova, bez obzira na skor ponovnog testa;
+ * - efekat: prolaznost prvog kursa žene 53% -> 89%, muškarci 83% -> 91%
+ *   (URM 55% -> 82%, non-URM 77% -> 92%).
+ */
+
+/** DOI izvornog rada (Fontaine i sar., ASEE 2019). */
+const IZVOR = 'Fontaine i sar., ASEE 2019, PaperID#24792, DOI 10.18260/1-2--31736';
+
+/** Prag za poziv u radionicu: PSVT:R skor strogo ispod 70%. */
+const PRAG_RADIONICE = 0.7;
+/** Udeo radionice u oceni kursa (najefikasniji podsticaj po izvoru). */
+const UDIO_U_OCENI = 0.05;
+/** Maksimalno bodova za radionicu (to je tih 5% ocene). */
+const MAX_BODOVA = 5;
+/** Bodovi za završen Workshop A (prva 4-nedeljna radionica). */
+const BODOVI_WORKSHOP_A = 3;
+/** Trajanje jedne radionice u nedeljama. */
+const NEDELJA_RADIONICE = 4;
+
+/**
+ * Da li početni PSVT:R skor poziva studenta u remedijalnu radionicu (strogo ispod praga).
+ * @param {number} p skor PSVT:R kao deo od 0 do 1
+ */
+function pozivURadionicu(p) {
+  if (typeof p !== 'number' || !Number.isFinite(p) || p < 0 || p > 1) throw new RangeError(`PSVT:R skor mora biti u [0,1], dobijeno: ${p}`);
+  return p < PRAG_RADIONICE;
+}
+
+/**
+ * Bodovi koje student dobija za učešće u radionici (deo od 5% ocene kursa).
+ * @param {{workshopA?: boolean, workshopB?: boolean}} ucesce
+ */
+function bodoviRadionice(ucesce) {
+  const a = !!(ucesce && ucesce.workshopA), b = !!(ucesce && ucesce.workshopB);
+  if (a && b) return MAX_BODOVA;
+  if (a) return BODOVI_WORKSHOP_A;
+  return 0;
+}
+
+/**
+ * Plan nedelje 0 i remedijalnog programa: PSVT:R za sve, pa radionice uz ponovni test.
+ * Svaka faza posle radionice završava se ponovnim PSVT:R (re-take), kao u izvoru.
+ */
+function planNedelja0() {
+  return Object.freeze([
+    Object.freeze({ faza: 'nedelja 0', aktivnost: 'PSVT:R screening za sve studente (prva nedelja kursa)', trajanjeNedelja: 0, ponoviTest: false }),
+    Object.freeze({ faza: 'workshop A', aktivnost: `Radionica prostorne vizuelizacije (Sorby), poziv za skor < ${PRAG_RADIONICE * 100}%`, trajanjeNedelja: NEDELJA_RADIONICE, ponoviTest: true }),
+    Object.freeze({ faza: 'workshop B', aktivnost: 'Druga radionica za one koji i posle A ostanu < praga', trajanjeNedelja: NEDELJA_RADIONICE, ponoviTest: true }),
+  ]);
+}
+
+/**
+ * Preporuka za studenta na osnovu početnog PSVT:R skora.
+ * @param {number} p skor PSVT:R kao deo od 0 do 1
+ */
+function preporuka(p) {
+  return Object.freeze({
+    prag: PRAG_RADIONICE,
+    poziv: pozivURadionicu(p),
+    maxBodova: MAX_BODOVA,
+    udioUOceni: UDIO_U_OCENI,
+    izvor: IZVOR,
+  });
+}
+
+/** Kratak citat efekta programa (brojevi iz izvora), za izveštaje i KURIKULUM.md. */
+const CITAT_EFEKTA = 'prolaznost prvog kursa: zene 53% -> 89%, muskarci 83% -> 91% (URM 55% -> 82%, non-URM 77% -> 92%)';
+
+module.exports = {
+  IZVOR,
+  PRAG_RADIONICE,
+  UDIO_U_OCENI,
+  MAX_BODOVA,
+  BODOVI_WORKSHOP_A,
+  NEDELJA_RADIONICE,
+  CITAT_EFEKTA,
+  pozivURadionicu,
+  bodoviRadionice,
+  planNedelja0,
+  preporuka,
+};
+
+};
+  defs["katalog/upitnik.js"] = function (module, exports, require) {
+'use strict';
+/**
+ * cad-lab / katalog / upitnik.js
+ * F34: ulazni upitnik prostorne vizuelizacije za NEDELJU 0, kao GUI u studiju
+ * (dugme "Nedelja 0", studio/app.js). Skor se cuva u stanju studenta (localStorage,
+ * kljuc zavisi samo od indeksa) i ulazi u .cadpack manifest (polje nedelja0), pa ga
+ * profesor vidi u izvestaju — kao dokaz, ne kao ocenu vezbe.
+ *
+ * Stavke su DOMACI ekvivalenti PSVT:R tipa (rotacija, presavijanje, pogledi/metoda E);
+ * pravi PSVT:R test je zasticen autorskim pravom i ne distribuira se. Logika bodovanja,
+ * prag (strogo ispod 70%) i program radionice nasledjeni su iz katalog/psvt.js (F33):
+ * izvor Fontaine i sar., ASEE 2019, DOI 10.18260/1-2--31736.
+ *
+ * Isti modul radi u Node-u (testovi) i u pregledacu (bundle). Bez zavisnosti.
+ */
+const PSVT = require('./psvt.js');
+
+/**
+ * Pitanja nedelje 0. Svako: { id, vrsta, tekst, opcije[], tacan } — tacan je indeks u opcije.
+ * Vrste: rotacija, presavijanje, kocke, pogled (metoda E), presecanje.
+ */
+const PITANJA = Object.freeze([
+  Object.freeze({ id: 'Q1', vrsta: 'rotacija', tekst: 'Tacka (3, 4) u ravni se rotira za 90° oko koordinatnog pocetka u pozitivnom smeru (suprotno od kazaljke). Koje su nove koordinate?', opcije: Object.freeze(['(-4, 3)', '(4, -3)', '(-3, -4)', '(3, -4)']), tacan: 0 }),
+  Object.freeze({ id: 'Q2', vrsta: 'rotacija', tekst: 'Tacka (5, -2) se rotira za 180° oko koordinatnog pocetka. Koje su nove koordinate?', opcije: Object.freeze(['(-5, 2)', '(5, 2)', '(-5, -2)', '(2, -5)']), tacan: 0 }),
+  Object.freeze({ id: 'Q3', vrsta: 'rotacija', tekst: 'Tacka (0, 3, 0) u prostoru se rotira za 90° oko x-ose (y -> z). Koje su nove koordinate?', opcije: Object.freeze(['(0, 0, 3)', '(0, 0, -3)', '(0, -3, 0)', '(3, 0, 0)']), tacan: 0 }),
+  Object.freeze({ id: 'Q4', vrsta: 'presavijanje', tekst: 'Kvadratni list papira se savije na pola, pa jos jednom na pola (u istom smeru). Koliko slojeva papira ima na mestu gde se seku sva cetiri ugla originala?', opcije: Object.freeze(['2', '3', '4', '8']), tacan: 2 }),
+  Object.freeze({ id: 'Q5', vrsta: 'kocke', tekst: 'Kvadar ima 12 ivica. Koliko ivica ima kocka iste osobine (pravougli paralelepiped)?', opcije: Object.freeze(['8', '10', '12', '16']), tacan: 2 }),
+  Object.freeze({ id: 'Q6', vrsta: 'kocke', tekst: 'Velika kocka je obojena sa svih strana i isecena na 27 jednakih malih kocki (3×3×3). Koliko malih kocki ima tacno DVE obojene strane?', opcije: Object.freeze(['6', '8', '12', '24']), tacan: 2 }),
+  Object.freeze({ id: 'Q7', vrsta: 'pogled', tekst: 'U metodi E (kao u studiju), gde se crta TLOCRT u odnosu na NACRT na listu?', opcije: Object.freeze(['Ispod nacrta', 'Iznad nacrta', 'Desno od nacrta', 'Preko nacrta']), tacan: 0 }),
+  Object.freeze({ id: 'Q8', vrsta: 'pogled', tekst: 'Gledas uspravni valjak precnika 10 mm i visine 20 mm STROGO odozgo (tlocrt). Sta vidis?', opcije: Object.freeze(['Krug precnika 10 mm', 'Pravougaonik 10×20 mm', 'Krug precnika 20 mm', 'Pravougaonik 20×10 mm i dve ose']), tacan: 0 }),
+  Object.freeze({ id: 'Q9', vrsta: 'pogled', tekst: 'Mreza (razvijanje) kocke sastoji se od koliko kvadrata?', opcije: Object.freeze(['4', '5', '6', '8']), tacan: 2 }),
+  Object.freeze({ id: 'Q10', vrsta: 'presecanje', tekst: 'Dve paralelne ravni presece treca ravan. Kakve su dve presecnice u toj trecoj ravni?', opcije: Object.freeze(['Paralelne prave', 'Prava koja se sece pod pravim uglom', 'Jedan pravac', 'Krugovi']), tacan: 0 }),
+]);
+
+/**
+ * Ocena upitnika: odgovori je niz duzine PITANJA.length; svaki clan je null (bez odgovora)
+ * ili indeks izabrane opcije. Vraca { ukupno, odgovoreno, tacno, skor, procenat }.
+ * Baca RangeError za lose odgovore (van opsega ili pogresna duzina).
+ */
+function oceniUpitnik(odgovori) {
+  if (!Array.isArray(odgovori) || odgovori.length !== PITANJA.length) {
+    throw new RangeError(`odgovori moraju biti niz od ${PITANJA.length} clanova, dobijeno: ${Array.isArray(odgovori) ? odgovori.length : typeof odgovori}`);
+  }
+  let tacno = 0, odgovoreno = 0;
+  for (let i = 0; i < odgovori.length; i++) {
+    const o = odgovori[i], q = PITANJA[i];
+    if (o === null || o === undefined) continue;
+    if (typeof o !== 'number' || !Number.isInteger(o) || o < 0 || o >= q.opcije.length) {
+      throw new RangeError(`odgovor na ${q.id} mora biti null ili ceo broj u [0, ${q.opcije.length}), dobijeno: ${o}`);
+    }
+    odgovoreno++;
+    if (o === q.tacan) tacno++;
+  }
+  const skor = tacno / PITANJA.length;
+  return Object.freeze({ ukupno: PITANJA.length, odgovoreno, tacno, skor, procenat: Math.round(skor * 1000) / 10 });
+}
+
+/**
+ * Pun rezultat nedelje 0: ocena upitnika + poziv u radionicu (prag iz psvt.js) + plan
+ * + izvor. `sada` je ISO datum (opciono, za zapis u stanje); odgovori se pamte uz rezultat.
+ */
+function rezultatNedelja0(odgovori, sada) {
+  const ocena = oceniUpitnik(odgovori);
+  return Object.freeze({
+    format: 'cadlab-psvt/1',
+    datum: typeof sada === 'string' ? sada : null,
+    odgovori: Object.freeze(odgovori.map((o) => (o === undefined ? null : o))),
+    ocena,
+    poziv: PSVT.pozivURadionicu(ocena.skor),
+    preporuka: PSVT.preporuka(ocena.skor),
+    plan: PSVT.planNedelja0(),
+    izvor: PSVT.IZVOR,
+  });
+}
+
+/** Serijalizuje rezultat za cuvanje u stanju (JSON string). */
+function serijalizujRezultat(r) {
+  if (!r || r.format !== 'cadlab-psvt/1' || !r.ocena) throw new RangeError('nije rezultat nedelje 0 (cadlab-psvt/1)');
+  return JSON.stringify(r);
+}
+
+/**
+ * Parsira sacuvani rezultat iz stanja; vraca null ako nema/nije ispravan.
+ * Ne baca — stanje pregledaca sme biti staro ili ostecenо.
+ */
+function parsajRezultat(tekst) {
+  if (!tekst) return null;
+  let r;
+  try { r = JSON.parse(tekst); } catch (_) { return null; }
+  if (!r || r.format !== 'cadlab-psvt/1' || !r.ocena) return null;
+  const o = r.ocena;
+  if (typeof o.skor !== 'number' || !(o.skor >= 0 && o.skor <= 1)) return null;
+  if (typeof r.poziv !== 'boolean' || r.poziv !== PSVT.pozivURadionicu(o.skor)) return null;
+  if (!Array.isArray(r.odgovori) || r.odgovori.length !== PITANJA.length) return null;
+  return r;
+}
+
+module.exports = { PITANJA, oceniUpitnik, rezultatNedelja0, serijalizujRezultat, parsajRezultat };
+
+};
+  defs["predaja/kote.js"] = function (module, exports, require) {
+'use strict';
+/**
+ * cad-lab / predaja / kote.js
+ * Ocena kota (DIMENSION) u .dxf predaji iz AutoCAD-a, odvojeno od ocene geometrije.
+ *
+ *  - Mera kote se racuna iz tacaka definicije, ne iz bloka *D ni iz koda 42 (R12 ga nema):
+ *    rotirana (DIMLINEAR) = projekcija 13->14 na pravac ugla 50; poravnata (DIMALIGNED) = |13->14|;
+ *    precnik (DIMDIAMETER) = |10->15|; poluprecnik (DIMRADIUS) = |10->15|, 10 je centar.
+ *  - Vezana kota: tacke definicije leze na konturi crteza (duz, luk, krug ili centar kruga/luka),
+ *    kao kad se hvataju sa OSNAP END/INT/CEN/QUA. Kota "u vazduhu" ne meri crtez.
+ *  - Lazna kota: tekst je zamenjen brojem koji nije izmerena vrednost (tekst sa <> prikazuje meru).
+ *  - Potrebne kote za telo: gabariti (sirina, dubina, visina), Ø za svaku razlicitu rupu ili valjak,
+ *    R za svako razlicito zaobljenje, krak za svako razlicito zakosenje. Jedna kota ispunjava jednu potrebu.
+ *  - Rasturena kota (EXPLODE, predaja/rasturene.js) nije kota: ne ispunjava potrebu i broji se kao losa.
+ *  - Poeni = ispunjene / (potrebne + nevezane + lazne + rasturene) * 100: visak losih kota obara ocenu kao visak linija.
+ *  - Lanac unutrasnjih mera (preporuka, ne menja poene): kota se preslikava iz crteza u koordinate tela
+ *    (pogled iz rasporeda, horizontalna = osa u pogleda, vertikalna = osa v). Po svakoj osi cvorovi su
+ *    ivice tela, granice stepenika (celije se tu menjaju) i centri rupa/valjaka (z: dno i vrh valjka).
+ *    Cvor je odredjen kad ga lanac kota vezuje za ivicu 0 ili E; centar koncentrican sa zaobljenjem
+ *    odredjuje R, centar u simetrali simetricnog tela odredjuje simetrija. Neodredjen cvor, zatvoren
+ *    lanac (kota koja sledi iz ostalih) i dvostruka kota su preporuke. Kota u zagradi "(<>)" je pomocna.
+ *  Granica: lanac vidi samo horizontalne i vertikalne linearne kote cije su obe tacke na cvoru tela;
+ *  kota do kraja zakosenja ili kosa poravnata kota se ne povezuje.
+ */
+const P = require('../katalog/projekcije');
+
+const TOL = 0.01;   // mm
+const VRSTE = ['rotirana', 'poravnata', 'ugaona', 'precnik', 'poluprecnik', 'ugaona 3 tacke', 'ordinata'];
+const zaok = (x) => +x.toFixed(3);
+const rast = (a, b) => Math.hypot(b.x - a.x, b.y - a.y);
+
+/** Izmerena vrednost kote iz tacaka definicije; null za vrste koje se ne mere (ugaona, ordinata) ili nepotpune. */
+function meraKote(e) {
+  const k = e.kota || {};
+  if ((k.vrsta === 0 || k.vrsta === 1) && k.d13 && k.d14) {
+    if (k.vrsta === 1) return rast(k.d13, k.d14);
+    return Math.abs((k.d14.x - k.d13.x) * Math.cos(k.ugao || 0) + (k.d14.y - k.d13.y) * Math.sin(k.ugao || 0));
+  }
+  if ((k.vrsta === 3 || k.vrsta === 4) && k.d15 && e.p1) return rast(e.p1, k.d15);
+  return null;
+}
+
+/**
+ * Tekst kote: null kad prikazuje samo izmerenu meru ("" ili <> bez znaka precnika);
+ * { broj: null, precnik: true } za "%%c<>": izmerena mera sa znakom precnika, kako se u AutoCAD-u rupa kotira
+ * linearnom kotom (pre 03.12.2026 vracano null, pa takva kota nije ispunjavala Ø, a prepisan "%%c15" jeste);
+ * inace { broj, precnik } iz zamenjenog teksta.
+ */
+function zamenaTeksta(tekst) {
+  const t = String(tekst || '');
+  if (!t.trim()) return null;
+  const cist = t.replace(/\\[A-Za-z][^;\\]*;/g, '').replace(/[{}]/g, '');
+  const precnik = /%%c|Ø|\\U\+2205/i.test(cist);
+  if (t.includes('<>')) return precnik ? { broj: null, precnik: true, tekst: t } : null;
+  const m = cist.replace(/%%[cdp]/gi, ' ').match(/-?\d+(?:[.,]\d+)?/);
+  return { broj: m ? parseFloat(m[0].replace(',', '.')) : null, precnik, tekst: t };
+}
+
+const naDuzi = (p, a, b) => {
+  const dx = b.x - a.x, dy = b.y - a.y, L2 = dx * dx + dy * dy;
+  const u = L2 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / L2)) : 0;
+  return Math.hypot(a.x + u * dx - p.x, a.y + u * dy - p.y) <= TOL;
+};
+const uLuku = (e, p) => {
+  if (e.type === 'CIRCLE') return true;
+  const D = 2 * Math.PI, n = (x) => ((x % D) + D) % D;
+  const u = n(Math.atan2(p.y - e.center.y, p.x - e.center.x) - e.startAngle), s = n(e.endAngle - e.startAngle) || D;
+  return u <= s + TOL / e.r || u >= D - TOL / e.r;
+};
+/** Tacka lezi na konturi: na duzi, na luku/krugu ili u centru kruga/luka. */
+function naGeometriji(p, ent) {
+  return ent.some((e) => (e.type === 'LINE' ? naDuzi(p, e.p1, e.p2)
+    : (Math.abs(rast(e.center, p) - e.r) <= TOL && uLuku(e, p)) || rast(e.center, p) <= TOL));
+}
+const naKrugu = (p, ent, centar) => ent.some((e) => e.type !== 'LINE' && Math.abs(rast(e.center, p) - e.r) <= TOL && uLuku(e, p)
+  && (!centar || rast(e.center, centar) <= TOL));
+
+function vezana(e, ent) {
+  const k = e.kota;
+  if (k.vrsta === 0 || k.vrsta === 1) return naGeometriji(k.d13, ent) && naGeometriji(k.d14, ent);
+  if (k.vrsta === 3) return naKrugu(k.d15, ent) && naKrugu(e.p1, ent);
+  if (k.vrsta === 4) return naKrugu(k.d15, ent, e.p1);
+  return false;
+}
+
+// ---- lanac unutrasnjih mera ---------------------------------------------------------------
+const OSE = ['x', 'y', 'z'];
+const kum = (a) => { const o = [0]; for (const d of a) o.push(o[o.length - 1] + d); return o; };
+const blizu = (a, b) => Math.abs(a - b) <= TOL;
+const MIR = { x: { PL: 'PD', PD: 'PL', ZL: 'ZD', ZD: 'ZL' }, y: { PL: 'ZL', ZL: 'PL', PD: 'ZD', ZD: 'PD' } };
+
+/** Granica celija na indeksu g ose je stepenik kad se neka celija sa dve strane razlikuje. */
+function stepenik(t, osa, g) {
+  const n = [t.dx.length, t.dy.length, t.dz.length], a = OSE.indexOf(osa);
+  const [o1, o2] = [0, 1, 2].filter((q) => q !== a);
+  for (let p = 0; p < n[o1]; p++) for (let q = 0; q < n[o2]; q++) {
+    const c = [0, 0, 0], d = [0, 0, 0];
+    c[a] = g - 1; d[a] = g; c[o1] = d[o1] = p; c[o2] = d[o2] = q;
+    if (P.pun(t, ...c) !== P.pun(t, ...d)) return true;
+  }
+  return false;
+}
+
+/** Telo je ogledalno simetricno po osi x ili y (celije, valjci i uglovi). */
+function simetricno(t, osa) {
+  const d = t['d' + osa], n = d.length, E = P.opseg(t)[osa];
+  if (d.some((v, i) => !blizu(v, d[n - 1 - i]))) return false;
+  for (let k = 0; k < t.dz.length; k++) for (let j = 0; j < t.dy.length; j++) for (let i = 0; i < t.dx.length; i++) {
+    const m = osa === 'x' ? [t.dx.length - 1 - i, j, k] : [i, t.dy.length - 1 - j, k];
+    if (P.pun(t, i, j, k) !== P.pun(t, ...m)) return false;
+  }
+  const druga = osa === 'x' ? 'y' : 'x', V = t.valjci || [];
+  if (!V.every((c) => V.some((q) => q.tip === c.tip && blizu(q.r, c.r) && blizu(q.z0, c.z0) && blizu(q.z1, c.z1)
+    && blizu(q[osa], E - c[osa]) && blizu(q[druga], c[druga])))) return false;
+  const U = t.uglovi || [];
+  return U.every((u) => U.some((q) => q.ugao === MIR[osa][u.ugao] && q.tip === u.tip && blizu(q.r, u.r)));
+}
+
+/** Cvorovi ose: [{ v, sta }] sortirano, bez duplikata (prvi opis ostaje). */
+function cvoroviOse(t, osa) {
+  const E = P.opseg(t)[osa], d = t['d' + osa] || [], B = kum(d), out = [];
+  const dodaj = (v, sta) => { if (!out.some((c) => blizu(c.v, v))) out.push({ v: zaok(v), sta }); };
+  dodaj(0, 'ivica'); dodaj(E, 'ivica');
+  for (let g = 1; g < d.length; g++) if (stepenik(t, osa, g)) dodaj(B[g], 'stepenik');
+  if (d.length) dodaj(B[d.length], 'stepenik');
+  for (const c of t.valjci || []) {
+    const ime = c.tip === 'rupa' ? 'rupe' : 'valjka';
+    if (osa === 'z') { dodaj(c.z0, 'dno ' + ime); dodaj(c.z1, 'vrh ' + ime); } else dodaj(c[osa], 'centar ' + ime);
+  }
+  return out.sort((a, b) => a.v - b.v);
+}
+
+/** Kota u koordinatama tela: { osa, pogled, a, b } ili null kad nije horizontalna/vertikalna ili nije ni u jednom pogledu. */
+function kotaUTelu(e, raspored, E) {
+  const k = e.kota;
+  const ug = k.vrsta === 1 ? Math.atan2(k.d14.y - k.d13.y, k.d14.x - k.d13.x) : (k.ugao || 0);
+  const hor = Math.abs(Math.sin(ug)) < 1e-6, ver = Math.abs(Math.cos(ug)) < 1e-6;
+  if (!hor && !ver) return null;
+  for (const [ime, o] of Object.entries(raspored || {})) {
+    const PG = P.POGLEDI[ime];
+    if (!PG) continue;
+    const W = E[PG.u.osa], H = E[PG.v.osa];
+    const unutra = (p) => p.x >= o.x - TOL && p.x <= o.x + W + TOL && p.y >= o.y - TOL && p.y <= o.y + H + TOL;
+    if (!unutra(k.d13) || !unutra(k.d14)) continue;
+    const S = hor ? PG.u : PG.v, L = hor ? W : H;
+    const u = (p) => { const r = hor ? p.x - o.x : p.y - o.y; return S.obrni ? L - r : r; };
+    return { osa: S.osa, pogled: ime, a: u(k.d13), b: u(k.d14) };
+  }
+  return null;
+}
+
+/**
+ * Lanac unutrasnjih mera po osama.
+ * @param {object} telo
+ * @param {{osa,a,b,mera,pomocna}[]} ivice kote preslikane u telo
+ * @returns {{neodredjeni:{osa,mesto,sta}[], zatvoreni:{osa,mera}[], dvostruke:{osa,mera}[]}}
+ */
+function lanacMera(telo, ivice) {
+  const E = P.opseg(telo), out = { neodredjeni: [], zatvoreni: [], dvostruke: [] };
+  const UG = P.ugloviSvet(telo).filter((u) => u.tip === 'zaobli');
+  for (const osa of OSE) {
+    const C = cvoroviOse(telo, osa), roditelj = C.map((_, i) => i);
+    const nadji = (i) => (roditelj[i] === i ? i : (roditelj[i] = nadji(roditelj[i])));
+    const spoji = (i, j) => { if (i < 0 || j < 0) return true; const a = nadji(i), b = nadji(j); if (a === b) return false; roditelj[a] = b; return true; };
+    const ind = (v) => C.findIndex((c) => blizu(c.v, v));
+    const vidjene = [];
+    for (const iv of ivice.filter((x) => x.osa === osa && !x.pomocna)) {
+      const i = ind(iv.a), j = ind(iv.b);
+      if (i < 0 || j < 0 || i === j) continue;
+      const par = [Math.min(i, j), Math.max(i, j)].join();
+      if (vidjene.includes(par)) out.dvostruke.push({ osa, mera: zaok(iv.mera) });
+      else if (!spoji(i, j)) out.zatvoreni.push({ osa, mera: zaok(iv.mera) });
+      vidjene.push(par);
+    }
+    // podrazumevano odredjeni (posle kota, da ne prave zatvoren lanac):
+    // centar koncentrican sa zaobljenjem (R tangentno na ivice odredjuje centar), centar u simetrali simetricnog tela
+    if (osa !== 'z') {
+      for (const c of telo.valjci || []) for (const u of UG) {
+        if (blizu(c.x, u.X0 + u.sx * u.r) && blizu(c.y, u.Y0 + u.sy * u.r)) spoji(ind(osa === 'x' ? u.X0 : u.Y0), ind(c[osa]));
+      }
+      const s = ind(E[osa] / 2);
+      if (s > 0 && simetricno(telo, osa)) spoji(0, s);
+    }
+    const kraj = ind(E[osa]);
+    C.forEach((c, i) => {
+      if (i === 0 || i === kraj) return;
+      if (nadji(i) !== nadji(0) && nadji(i) !== nadji(kraj)) out.neodredjeni.push({ osa, mesto: c.v, sta: c.sta });
+    });
+  }
+  return out;
+}
+
+/** Kota u zagradi, "(<>)" ili "(35)", je pomocna: ne ulazi u lanac. */
+const pomocnaKota = (tekst) => /^\s*\(.*\)\s*$/.test(String(tekst || '').replace(/\\[A-Za-z][^;\\]*;/g, '').replace(/[{}]/g, ''));
+
+/** Potrebne kote za telo vezbe. */
+function potrebneKote(telo) {
+  const E = P.opseg(telo);
+  const out = [
+    { oznaka: 'sirina', vrednost: E.x, vrste: [0, 1] },
+    { oznaka: 'dubina', vrednost: E.y, vrste: [0, 1] },
+    { oznaka: 'visina', vrednost: E.z, vrste: [0, 1] },
+  ];
+  const jednom = (lista, kljuc, napravi) => {
+    const vidjeno = new Map();
+    for (const x of lista) { const v = zaok(kljuc(x)); vidjeno.set(v, (vidjeno.get(v) || 0) + 1); }
+    for (const [v, n] of vidjeno) out.push(napravi(v, n));
+  };
+  jednom(telo.valjci || [], (c) => 2 * c.r, (v, n) => ({ oznaka: `${n > 1 ? n + 'x' : ''}Ø${v}`, vrednost: v, vrste: [3], precnik: true }));
+  jednom((telo.uglovi || []).filter((u) => u.tip === 'zaobli'), (u) => u.r, (v, n) => ({ oznaka: `${n > 1 ? n + 'x' : ''}R${v}`, vrednost: v, vrste: [4] }));
+  jednom((telo.uglovi || []).filter((u) => u.tip === 'zakosi'), (u) => u.r, (v, n) => ({ oznaka: `${n > 1 ? n + 'x' : ''}${v}x45°`, vrednost: v, vrste: [0, 1] }));
+  return out;
+}
+
+/**
+ * Ocena kota.
+ * @param {object[]} entiteti svi entiteti DXF-a (uzimaju se DIMENSION u modelu)
+ * @param {object[]} kontura LINE/ARC/CIRCLE koji se ocenjuju (bez okvira lista), u koordinatama crteza
+ * @param {object} telo telo vezbe (projekcije.teloZa)
+ * @param {{obavezne?:boolean, rasturene?:{mera:number|null}[], raspored?:object}} [o] obavezne: vezba je iz nedelje anotacije ili kasnije,
+ *   pa crtez bez kota dobija 0; rasturene: kote razbijene sa EXPLODE (predaja/rasturene.js);
+ *   raspored: { nacrt:{x,y}, tlocrt, bokocrt } donji levi ugao pogleda, za lanac unutrasnjih mera (preporuke)
+ * @returns {null|{poeni, kota, potrebne[], nevezane[], lazne[], rasturene[], neocenjene, greske[], preporuke[], lanac}}
+ */
+function oceniKote(entiteti, kontura, telo, o = {}) {
+  const kote = entiteti.filter((e) => e.type === 'DIMENSION' && e.kota && !e.papir);
+  const rasturene = o.rasturene || [];
+  if (!kote.length && !rasturene.length && !o.obavezne) return null;
+  const potrebne = potrebneKote(telo).map((p) => ({ ...p, ispunjeno: false }));
+  const nevezane = [], lazne = [], dobre = [];
+  let neocenjene = 0;
+  for (const e of kote) {
+    const m = meraKote(e);
+    if (m === null) { neocenjene++; continue; }
+    const z = zamenaTeksta(e.text);
+    const opis = { vrsta: VRSTE[e.kota.vrsta], mera: zaok(m), sloj: e.layer, ...(z ? { tekst: z.tekst } : {}) };
+    if (!vezana(e, kontura)) { nevezane.push(opis); continue; }
+    if (z && z.broj !== null && Math.abs(z.broj - m) > TOL) { lazne.push(opis); continue; }
+    dobre.push({ vrsta: e.kota.vrsta, mera: m, precnik: !!(z && z.precnik), e });
+  }
+  const linijske = dobre.filter((d) => d.vrsta <= 1 && !d.precnik);
+  // svaka dobra kota ispunjava najvise jednu potrebu; Ø se prihvata i kao linearna kota sa znakom precnika
+  for (const p of potrebne) {
+    const i = dobre.findIndex((d) => Math.abs(d.mera - p.vrednost) <= TOL && (p.vrste.includes(d.vrsta) || (p.precnik && d.precnik && d.vrsta <= 1)));
+    if (i >= 0) { p.ispunjeno = true; dobre.splice(i, 1); }
+  }
+  const ispunjeno = potrebne.filter((p) => p.ispunjeno).length;
+  const greske = [];
+  const nema = potrebne.filter((p) => !p.ispunjeno).map((p) => (p.vrste.includes(0) && !/x45°$/.test(p.oznaka) ? `${p.oznaka} ${p.vrednost}` : p.oznaka));
+  if (nema.length) greske.push('nedostaje kota: ' + nema.join(', '));
+  for (const n of nevezane) greske.push(`kota ${n.mera} (${n.vrsta}) nije vezana za crtez: pocetak pomocne linije nije na ivici, temenu ni centru (OSNAP)`);
+  for (const l of lazne) greske.push(`kota ${l.mera} ima prepisan tekst "${l.tekst}" koji nije izmerena vrednost`);
+  if (rasturene.length) greske.push(`${rasturene.length} kota je rasturena (EXPLODE): to su linije i tekst, ne kota; vrati UNDO ili kotiraj ponovo`);
+  // lanac unutrasnjih mera: preporuke, poeni ostaju isti
+  const preporuke = [];
+  let lanac = null;
+  if (o.raspored && kote.length) {
+    const E = P.opseg(telo);
+    const ivice = linijske.map((d) => { const k = kotaUTelu(d.e, o.raspored, E); return k && { ...k, mera: d.mera, pomocna: pomocnaKota(d.e.text) }; }).filter(Boolean);
+    lanac = lanacMera(telo, ivice);
+    const poOsi = (lista, f) => OSE.map((osa) => lista.filter((x) => x.osa === osa)).filter((l) => l.length).forEach(f);
+    if (lanac.neodredjeni.length) preporuke.push('odredi polozaj: ' + lanac.neodredjeni.map((n) => `${n.osa} ${n.mesto} (${n.sta})`).join(', ')
+      + ': nijedna kota ga ne vezuje za ivicu ni za drugu kotiranu meru (kotiraj u lancu ili od baze)');
+    poOsi(lanac.zatvoreni, (l) => preporuke.push(`zatvoren lanac po ${l[0].osa}: kota ${l.map((x) => x.mera).join(', ')} sledi iz ostalih; izostavi je ili je stavi u zagradu kao pomocnu`));
+    poOsi(lanac.dvostruke, (l) => preporuke.push(`dvostruka kota po ${l[0].osa}: ${l.map((x) => x.mera).join(', ')} je vec kotirana; svaka mera se kotira jednom`));
+  }
+  if (neocenjene) greske.push(`${neocenjene} kota (ugaona ili ordinata) se ne ocenjuje`);
+  return {
+    poeni: Math.round((100 * ispunjeno) / (potrebne.length + nevezane.length + lazne.length + rasturene.length)),
+    kota: kote.length,
+    potrebne: potrebne.map(({ oznaka, vrednost, ispunjeno: i }) => ({ oznaka, vrednost: zaok(vrednost), ispunjeno: i })),
+    nevezane, lazne, rasturene: rasturene.map((k) => ({ mera: k.mera })), neocenjene, greske, preporuke, lanac,
+  };
+}
+
+module.exports = { oceniKote, potrebneKote, meraKote, zamenaTeksta, naGeometriji, cvoroviOse, kotaUTelu, lanacMera, simetricno, pomocnaKota, TOL };
+
+};
+  defs["predaja/cadpack.js"] = function (module, exports, require) {
+'use strict';
+/* cad-lab · .cadpack — predaja crteza kao jedan JSON fajl.
+ *
+ * Sadrzaj: crtez.json (entiteti), crtez.dxf (R12, otvara se u AutoCAD-u), dnevnik.jsonl (svaki potez).
+ * Manifest nosi indeks, vezbu, parametre, ocenu studija i za svaki deo broj bajtova + SHA-256 (UTF-8).
+ * manifest_sha256 je hes kanonskog JSON-a manifesta (kljucevi sortirani).
+ *
+ * Granica (tacno izgovorena): hes dokazuje da paket nije menjan POSLE sastavljanja i da delovi odgovaraju
+ * manifestu. Ne dokazuje autorstvo: paket se sastavlja u pregledacu studenta. Zato proveri() uvek
+ * PONOVO racuna ocenu iz crteza i parametara indeksa, i ne veruje upisanoj oceni.
+ *
+ * Isti modul radi u Node-u (tools/cadpack-proveri.js, testovi) i u pregledacu (bundle). Bez zavisnosti.
+ */
+const P = require('../katalog/projekcije');
+const G = require('../katalog/grader');
+const { VEZBE } = require('../katalog/vezbe');
+const DXF = require('../core/dxf');
+const KT = require('./kote');
+const KOTA = require('../core/kota');
+const KUR = require('../katalog/kurikulum');
+const PSVT = require('../katalog/psvt.js');
+
+const FORMAT = 'cadpack/1';
+
+// ------------------------------------------------------------ SHA-256 (FIPS 180-4), cist JS
+const K = new Uint32Array([
+  0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+  0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+  0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+  0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+  0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+  0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+  0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+  0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+]);
+
+function utf8(str) {
+  if (typeof TextEncoder !== 'undefined') return new TextEncoder().encode(str);
+  return Uint8Array.from(Buffer.from(str, 'utf8'));
+}
+
+function sha256(input) {
+  const msg = typeof input === 'string' ? utf8(input) : input;
+  const n = msg.length, blokova = ((n + 9 + 63) >> 6);
+  const buf = new Uint8Array(blokova * 64);
+  buf.set(msg); buf[n] = 0x80;
+  const bitHi = Math.floor(n / 0x20000000), bitLo = (n << 3) >>> 0;
+  const dv = new DataView(buf.buffer);
+  dv.setUint32(buf.length - 8, bitHi); dv.setUint32(buf.length - 4, bitLo);
+  const H = new Uint32Array([0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19]);
+  const w = new Uint32Array(64);
+  const rotr = (x, r) => (x >>> r) | (x << (32 - r));
+  for (let off = 0; off < buf.length; off += 64) {
+    for (let i = 0; i < 16; i++) w[i] = dv.getUint32(off + i * 4);
+    for (let i = 16; i < 64; i++) {
+      const s0 = rotr(w[i - 15], 7) ^ rotr(w[i - 15], 18) ^ (w[i - 15] >>> 3);
+      const s1 = rotr(w[i - 2], 17) ^ rotr(w[i - 2], 19) ^ (w[i - 2] >>> 10);
+      w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
+    }
+    let [a, b, c, d, e, f, g, h] = H;
+    for (let i = 0; i < 64; i++) {
+      const S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
+      const ch = (e & f) ^ (~e & g);
+      const t1 = (h + S1 + ch + K[i] + w[i]) >>> 0;
+      const S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
+      const maj = (a & b) ^ (a & c) ^ (b & c);
+      const t2 = (S0 + maj) >>> 0;
+      h = g; g = f; f = e; e = (d + t1) >>> 0; d = c; c = b; b = a; a = (t1 + t2) >>> 0;
+    }
+    H[0] += a; H[1] += b; H[2] += c; H[3] += d; H[4] += e; H[5] += f; H[6] += g; H[7] += h;
+  }
+  return Array.from(H, (x) => x.toString(16).padStart(8, '0')).join('');
+}
+
+// ------------------------------------------------------------ pomocno
+function kanonski(v) {
+  if (Array.isArray(v)) return '[' + v.map(kanonski).join(',') + ']';
+  if (v && typeof v === 'object') return '{' + Object.keys(v).sort().map((k) => JSON.stringify(k) + ':' + kanonski(v[k])).join(',') + '}';
+  return JSON.stringify(v === undefined ? null : v);
+}
+
+/** entiteti studija -> { nacrt|tlocrt|bokocrt: { vidljive:[seg], nevidljive:[seg], ose:[seg], lukovi:{ vidljive:[luk], nevidljive:[luk], ose?:[luk] } } }
+ *  LINE -> duz; CIRCLE -> pun krug { cx, cy, r }; ARC -> { cx, cy, r, a, b } (radijani, CCW). XLINE/RAY se ne ocenjuju.
+ *  Sloj NEVIDLJIVE -> nevidljive, OSE -> ose (krug ili luk na sloju OSE dobija lukovi.ose i ocenjuje se kao visak), ostalo -> vidljive. */
+const TIP_SLOJA = { NEVIDLJIVE: 'nevidljive', OSE: 'ose' };
+function predatoIzEntiteta(ent) {
+  const out = {};
+  for (const p of ['nacrt', 'tlocrt', 'bokocrt']) out[p] = { vidljive: [], nevidljive: [], ose: [], lukovi: { vidljive: [], nevidljive: [] } };
+  for (const e of ent || []) {
+    if (!e || !out[e.pogled]) continue;
+    const tip = TIP_SLOJA[e.layer] || 'vidljive';
+    if (e.type === 'LINE' && e.p1 && e.p2) out[e.pogled][tip].push({ x1: e.p1.x, y1: e.p1.y, x2: e.p2.x, y2: e.p2.y });
+    else if ((e.type === 'CIRCLE' || e.type === 'ARC') && e.center && typeof e.r === 'number') {
+      const l = { cx: e.center.x, cy: e.center.y, r: e.r };
+      if (e.type === 'ARC') { l.a = e.startAngle; l.b = e.endAngle; }
+      (out[e.pogled].lukovi[tip] || (out[e.pogled].lukovi[tip] = [])).push(l);
+    }
+  }
+  return out;
+}
+
+function ocekivanoZa(vezbaId, indeks) {
+  const v = VEZBE.find((x) => x.id === vezbaId);
+  if (!v) return null;
+  const parametri = P.parametriZa(v, indeks);
+  const telo = P.teloZa(v, parametri), T = P.triProjekcije(telo);
+  return { v, parametri, telo, pogledi: T.pogledi, raspored: T.raspored };
+}
+
+/** Kota iz studija (core/kota.js: DIMLINEAR, DIMDIAMETER, DIMRADIUS): isti oblik kao DIMENSION iz AutoCAD DXF-a. */
+const jeKota = KOTA.ispravna;
+/** Od ove nedelje crtez bez kota je nepotpun (isto pravilo kao za .dxf iz AutoCAD-a, predaja/acad.js). */
+const NEDELJA_KOTA = KUR.nedeljaKomande('DIMLINEAR') || Infinity;
+
+/**
+ * Ocena kota crteza iz studija: kote se vezuju za konturu (LINE, CIRCLE, ARC na svim slojevima, kao OSNAP),
+ * potrebne kote i lanac mera po rasporedu metode E. null kad crtez nema kota.
+ * Kote u studiju nisu obavezne (za razliku od .dxf iz AutoCAD-a od nedelje kotiranja). Ø se ispunjava kotom
+ * precnika (DIMDIAMETER) ili linearnom kotom sa tekstom %%c<>; R kotom poluprecnika (DIMRADIUS, od 04.12.2026).
+ * @returns {null|{poeni:number, kota:number, greske:string[], preporuke:string[], potrebne:object[]}}
+ */
+function oceniKoteStudija(ent, vezbaId, indeks) {
+  const oc = ocekivanoZa(vezbaId, indeks);
+  if (!oc) return null;
+  const sve = ent || [];
+  return KT.oceniKote(sve.filter(jeKota), sve.filter(uCrtezu), oc.telo,
+    { obavezne: false, raspored: oc.raspored });
+}
+const ukratko = (k) => ({ poeni: k.poeni, kota: k.kota });
+
+const SLOJEVI = {
+  '0': { name: '0', color: 7, linetype: 'CONTINUOUS', lineweight: 25 },
+  VIDLJIVE: { name: 'VIDLJIVE', color: 7, linetype: 'CONTINUOUS', lineweight: 50 },
+  NEVIDLJIVE: { name: 'NEVIDLJIVE', color: 8, linetype: 'CONTINUOUS', lineweight: 25 },
+  OSE: { name: 'OSE', color: 1, linetype: 'CENTER', lineweight: 18 },   // crvena, crta-tacka (DXF dobija LTYPE tabelu sa CENTER)
+  KOTE: { name: 'KOTE', color: 3, linetype: 'CONTINUOUS', lineweight: 18 },   // zelena, kao u tests/acad2025/kote.scr
+};
+
+/** Slojevi DXF-a: 0, VIDLJIVE i NEVIDLJIVE uvek; OSE i KOTE samo kad crtez ima nesto na njima
+ *  (predaja bez ose i bez kota ostaje bajt-ista). Sloj kote koji nije KOTE dobija podrazumevani stil (R12 to dozvoljava). */
+function slojeviZa(ent) {
+  const s = { '0': SLOJEVI['0'], VIDLJIVE: SLOJEVI.VIDLJIVE, NEVIDLJIVE: SLOJEVI.NEVIDLJIVE };
+  if (ent.some((e) => e.layer === 'OSE')) s.OSE = SLOJEVI.OSE;
+  if (ent.some((e) => e.layer === 'KOTE')) s.KOTE = SLOJEVI.KOTE;
+  return s;
+}
+
+/** Sta ulazi u crtez predaje (crtez.json i DXF). Ocenjuju se LINE, CIRCLE i ARC; pomocne prave (XLINE, RAY) ne ulaze. */
+const CRTEZ = { LINE: 'linija', CIRCLE: 'krugova', ARC: 'lukova' };
+const uCrtezu = (e) => !!(e && CRTEZ[e.type] && (e.type === 'LINE' ? e.p1 && e.p2 : e.center && typeof e.r === 'number'));
+/** Objekat za DXF: samo geometrija i sloj (kota: tacke definicije, vrsta, ugao i tekst). */
+function uDxf(e) {
+  if (e.type === 'DIMENSION') {
+    const k = e.kota;
+    if (KOTA.jeRadijalna(k)) {
+      return { type: 'DIMENSION', layer: e.layer, p1: e.p1, ...(e.p2 ? { p2: e.p2 } : {}), text: e.text || '',
+        kota: { vrsta: k.vrsta, d15: k.d15 } };
+    }
+    return { type: 'DIMENSION', layer: e.layer, p1: e.p1, text: e.text || '',
+      kota: { vrsta: k.vrsta, ugao: k.ugao || 0, d13: k.d13, d14: k.d14 } };
+  }
+  if (e.type === 'LINE') return { type: 'LINE', layer: e.layer, p1: e.p1, p2: e.p2 };
+  const k = { type: e.type, layer: e.layer, center: e.center, r: e.r };
+  return e.type === 'ARC' ? { ...k, startAngle: e.startAngle, endAngle: e.endAngle } : k;
+}
+const poTipu = (niz) => niz.reduce((m, e) => { if (CRTEZ[e.type]) m[e.type] = (m[e.type] || 0) + 1; return m; }, {});
+
+function bezbednoIme(s) { return String(s).trim().replace(/[^\w-]+/g, '_') || 'bez-indeksa'; }
+
+/**
+ * Zaglavlje crtez.dxf paketa (F20): blok ZAGLAVLJE sa ATTDEF poljima i INSERT+ATTRIB, isto kao AutoCAD 2025 R12.
+ * U AutoCAD-u dvoklik na zaglavlje (EATTEDIT) upisuje ime; profesor cita indeks iz atributa INDEKS (acad.js oznake).
+ * F23: `ime` (upisano klikom na polje IME u studiju) ide kao vrednost polja IME — i u crtez.json i u ATTRIB IME.
+ */
+function zaglavljePaketa(indeks, vezbaId, ime) {
+  return {
+    polja: [
+      { oznaka: 'IME', natpis: 'IME I PREZIME', upit: 'Ime i prezime', vrednost: ime ? String(ime) : '' },
+      { oznaka: 'INDEKS', natpis: 'INDEKS', upit: 'Broj indeksa (npr. 2024/0123)', vrednost: String(indeks) },
+      { oznaka: 'VEZBA', natpis: 'VEZBA', upit: 'Oznaka vezbe', vrednost: String(vezbaId) },
+    ],
+  };
+}
+
+// ------------------------------------------------------------ sastavi
+/**
+ * F34: opcionalno polje nedelja0 — rezultat ulaznog PSVT:R upitnika nedelje 0
+ * (katalog/upitnik.js rezultatNedelja0, GUI u studiju). Ide u manifest kao dokaz
+ * (ne kao ocena vezbe): { skor, procenat, tacno, odgovoreno, ukupno, poziv, datum, izvor }.
+ * Baca Error ako skor nije u [0,1] ili poziv nije u skladu sa pragom (psvt.js).
+ */
+function nedelja0Manifest(n0) {
+  if (!n0 || typeof n0 !== 'object') throw new Error('cadpack: nedelja0 mora biti objekat');
+  const skor = Number(n0.skor);
+  if (!Number.isFinite(skor) || skor < 0 || skor > 1) throw new Error(`cadpack: nedelja0.skor mora biti u [0,1], dobijeno: ${n0.skor}`);
+  const poziv = n0.poziv;
+  if (poziv !== PSVT.pozivURadionicu(skor)) throw new Error(`cadpack: nedelja0.poziv (${poziv}) nije u skladu sa skorom ${skor} (prag ${PSVT.PRAG_RADIONICE})`);
+  return {
+    skor, procenat: typeof n0.procenat === 'number' ? n0.procenat : Math.round(skor * 1000) / 10,
+    tacno: Number(n0.tacno) || 0, odgovoreno: Number(n0.odgovoreno) || 0, ukupno: Number(n0.ukupno) || 0,
+    poziv, datum: typeof n0.datum === 'string' ? n0.datum : null, izvor: PSVT.IZVOR,
+  };
+}
+
+/**
+ * @param {{indeks:string, vezba:string, ime?:string, ent:object[], dnevnik:string, kreirano?:string, sesija?:string, alat?:string, nedelja0?:object}} ulaz
+ * @returns {{ime:string, tekst:string, paket:object}}
+ */
+function sastavi(ulaz) {
+  const indeks = String(ulaz.indeks || '').trim();
+  const oc = ocekivanoZa(ulaz.vezba, indeks);
+  if (!indeks) throw new Error('cadpack: nema indeksa');
+  if (!oc) throw new Error('cadpack: nepoznata vezba ' + ulaz.vezba);
+  const ent = (ulaz.ent || []).filter(uCrtezu), kote = (ulaz.ent || []).filter(jeKota);
+  const r = G.oceni(oc.pogledi, predatoIzEntiteta(ent));
+  const ok = oceniKoteStudija([...ent, ...kote], oc.v.id, indeks);
+  const n = poTipu(ent);
+  const delovi = {
+    // F21: crtez.json nosi i zaglavlje (polja IME/INDEKS/VEZBA), isto kao blok ZAGLAVLJE u crtez.dxf;
+    // zaglavlje je izvor indeksa/vezbe, ne crtez — ne ulazi u entiteti i ne ocenjuje se
+    'crtez.json': JSON.stringify({ format: 'cadlab-crtez/1', jedinice: 'mm', zaglavlje: zaglavljePaketa(indeks, oc.v.id, ulaz.ime), entiteti: kote.length ? [...ent, ...kote] : ent }),
+    // F20: zaglavlje kao blok sa atributima (IME/INDEKS/VEZBA), isto kao AutoCAD 2025: u AutoCAD-u dvoklik
+    // na zaglavlje (EATTEDIT) upisuje ime, a profesor cita indeks iz atributa INDEKS (predaja/acad.js oznake)
+    'crtez.dxf': DXF.entitiesToDxf({
+      entities: [...ent, ...kote].map(uDxf),
+      layers: slojeviZa([...ent, ...kote]),
+      zaglavlje: zaglavljePaketa(indeks, oc.v.id, ulaz.ime),
+    }),
+    'dnevnik.jsonl': String(ulaz.dnevnik || ''),
+  };
+  const MIME = { 'crtez.json': 'application/json', 'crtez.dxf': 'image/vnd.dxf', 'dnevnik.jsonl': 'application/x-ndjson' };
+  const manifest = {
+    format: FORMAT,
+    alat: ulaz.alat || 'cad-lab studio 0.1',
+    indeks, kljuc_indeksa: P.kljucIndeksa(indeks),
+    vezba: oc.v.id, nivo: oc.v.nivo, parametri: oc.parametri,
+    kreirano: ulaz.kreirano || new Date().toISOString(),
+    sesija: ulaz.sesija || null,
+    // krugova i lukova se upisuje samo kad ih ima, pa paket sa samim linijama ostaje isti kao pre 03.12.2026
+    ocena_studija: { poeni: r.poeni, tacno: r.tacno, pokrivenost: r.pokrivenost, visak: r.visak, linija: n.LINE || 0,
+      ...(n.CIRCLE ? { krugova: n.CIRCLE } : {}), ...(n.ARC ? { lukova: n.ARC } : {}), ...(ok ? { kote: ukratko(ok) } : {}) },
+    // F34: nedelja 0 (PSVT:R upitnik u studiju) — samo kad student ima sacuvan rezultat
+    ...(ulaz.nedelja0 ? { nedelja0: nedelja0Manifest(ulaz.nedelja0) } : {}),
+    delovi: Object.keys(delovi).map((ime) => ({ ime, mime: MIME[ime], bajtova: utf8(delovi[ime]).length, sha256: sha256(delovi[ime]) })),
+  };
+  const paket = { format: FORMAT, manifest, manifest_sha256: sha256(kanonski(manifest)), delovi };
+  return { ime: `cadlab-${bezbednoIme(indeks)}-${oc.v.id}.cadpack`, tekst: JSON.stringify(paket, null, 1), paket };
+}
+
+// ------------------------------------------------------------ proveri
+/** Kote iz crtez.json i iz crtez.dxf, istim redom: tacke definicije (13/14 ili 15), tacka 10, vrsta, ugao i tekst
+ *  (tekst poreden posle Ø/°/± -> %%c/%%d/%%p, jer R12 DXF je ASCII). Vraca listu razlika. */
+function razlikaKota(json, dxf) {
+  if (json.length !== dxf.length) return [`DXF ima ${dxf.length} kota, crtez.json ${json.length}`];
+  const blizu = (a, b) => !!(a && b && Math.abs(a.x - b.x) < 1e-5 && Math.abs(a.y - b.y) < 1e-5);
+  const kod = (t) => String(t || '').replace(/Ø/g, '%%c').replace(/°/g, '%%d').replace(/±/g, '%%p').toLowerCase();
+  const r = [];
+  json.forEach((j, i) => {
+    const d = dxf[i], kj = j.kota, kd = d.kota;
+    const ug = kj.vrsta === 0 ? Math.abs((kj.ugao || 0) - (kd.ugao || 0)) < 1e-9 : true;
+    const tacke = KOTA.jeRadijalna(kj) ? blizu(kj.d15, kd.d15) : blizu(kj.d13, kd.d13) && blizu(kj.d14, kd.d14);
+    if (!blizu(j.p1, d.p1) || !tacke || kj.vrsta !== kd.vrsta || !ug || kod(j.text) !== kod(d.text)) {
+      r.push(`kota ${i + 1} u DXF-u se razlikuje od crtez.json`);
+    }
+  });
+  return r;
+}
+
+function statistikaDnevnika(tekst, kljucIdx, vezba, greske, upoz) {
+  const st = { redova: 0, linija: 0, unosa: 0, undo: 0, provera: 0, najbolji: null, pocetak: null, kraj: null, trajanje_min: 0, sesija: 0 };
+  const sesije = new Set();
+  let preth = null, losRed = 0, tudj = 0, unazad = 0;
+  for (const red of String(tekst).split('\n')) {
+    if (!red.trim()) continue;
+    let d; try { d = JSON.parse(red); } catch (_) { losRed++; continue; }
+    st.redova++;
+    if (P.kljucIndeksa(d.indeks || '') !== kljucIdx || d.vezba !== vezba) tudj++;
+    if (d.sid) sesije.add(d.sid);
+    if (d.ev === 'linija' || d.ev === 'pravougaonik') st.linija++;
+    if (d.ev === 'unos') st.unosa++;
+    if (d.ev === 'undo') st.undo++;
+    if (d.ev === 'proveri') { st.provera++; if (st.najbolji == null || d.poeni > st.najbolji) st.najbolji = d.poeni; }
+    const t = Date.parse(d.t);
+    if (!Number.isNaN(t)) {
+      if (preth != null && t < preth) unazad++;
+      preth = t; if (st.pocetak == null) st.pocetak = d.t; st.kraj = d.t;
+    }
+  }
+  st.sesija = sesije.size;
+  if (st.pocetak) st.trajanje_min = +((Date.parse(st.kraj) - Date.parse(st.pocetak)) / 60000).toFixed(1);
+  if (losRed) greske.push(`dnevnik: ${losRed} red(ova) nije JSON`);
+  if (tudj) upoz.push(`dnevnik: ${tudj} red(ova) za drugi indeks/vezbu`);
+  if (unazad) upoz.push(`dnevnik: vreme ide unazad ${unazad} put(a)`);
+  if (!st.redova) upoz.push('dnevnik je prazan');
+  return st;
+}
+
+/**
+ * Proverava .cadpack tekst: format, SHA-256 svakog dela i manifesta, DXF<->JSON, parametre indeksa,
+ * i PONOVO ocenjuje crtez. Ne baca izuzetak; vraca { ispravan, greske[], upozorenja[], ... }.
+ */
+function proveri(tekst) {
+  const greske = [], upozorenja = [];
+  const izv = { ispravan: false, greske, upozorenja, indeks: null, vezba: null, ocena: null, prijavljeno: null, dnevnik: null, nedelja0: null };
+  let pk;
+  try { pk = typeof tekst === 'string' ? JSON.parse(tekst) : tekst; } catch (e) { greske.push('nije JSON: ' + e.message); return izv; }
+  if (!pk || pk.format !== FORMAT || !pk.manifest || !pk.delovi) { greske.push('nije ' + FORMAT); return izv; }
+  const m = pk.manifest;
+  izv.indeks = m.indeks; izv.vezba = m.vezba; izv.prijavljeno = m.ocena_studija || null; izv.kreirano = m.kreirano;
+  if (sha256(kanonski(m)) !== pk.manifest_sha256) greske.push('manifest_sha256 se ne slaze (manifest menjan)');
+  // F34: manifest.nedelja0 (rezultat ulaznog PSVT:R upitnika, nedelja 0) — dokaz, ne ocena vezbe;
+  // proverava se samo saglasnost skora i poziva sa pragom iz katalog/psvt.js
+  if (m.nedelja0 !== undefined) {
+    const n0 = m.nedelja0;
+    if (!n0 || typeof n0.skor !== 'number' || !(n0.skor >= 0 && n0.skor <= 1)) greske.push('nedelja0: skor mora biti broj u [0,1]');
+    else if (n0.poziv !== PSVT.pozivURadionicu(n0.skor)) greske.push(`nedelja0: poziv (${n0.poziv}) nije u skladu sa skorom ${n0.skor} (prag ${PSVT.PRAG_RADIONICE})`);
+    izv.nedelja0 = n0 || null;
+  }
+  const imena = new Set((m.delovi || []).map((d) => d.ime));
+  for (const ime of Object.keys(pk.delovi)) if (!imena.has(ime)) greske.push(`deo ${ime} nije u manifestu`);
+  for (const d of m.delovi || []) {
+    const s = pk.delovi[d.ime];
+    if (typeof s !== 'string') { greske.push(`nedostaje deo ${d.ime}`); continue; }
+    if (sha256(s) !== d.sha256) greske.push(`SHA-256 se ne slaze: ${d.ime}`);
+    if (utf8(s).length !== d.bajtova) greske.push(`broj bajtova se ne slaze: ${d.ime}`);
+  }
+  // crtez
+  let sve = [], kote = [], zagJson = null;
+  try {
+    const c = JSON.parse(pk.delovi['crtez.json'] || 'null');
+    const svi = c && Array.isArray(c.entiteti) ? c.entiteti : [];
+    sve = svi.filter(uCrtezu); kote = svi.filter(jeKota);
+    zagJson = c && c.zaglavlje && Array.isArray(c.zaglavlje.polja) ? c.zaglavlje : null;
+  } catch (_) { greske.push('crtez.json nije citljiv'); }
+  const ent = sve.filter((e) => e.type === 'LINE');
+  let koteDxf = null, zagDxf = null;
+  try {
+    const doc = DXF.parseDxfDoc(pk.delovi['crtez.dxf'] || '');
+    const dx = doc.entities;
+    koteDxf = dx.filter(jeKota);
+    const nDxf = poTipu(dx), nJson = poTipu(sve);
+    for (const [tip, ime] of Object.entries(CRTEZ)) {
+      if ((nDxf[tip] || 0) !== (nJson[tip] || 0)) greske.push(`DXF ima ${nDxf[tip] || 0} ${ime}, crtez.json ${nJson[tip] || 0}`);
+    }
+    // F21: zaglavlje = blok ZAGLAVLJE sa ATTRIB poljima u crtez.dxf (INSERT se ne broji kao crtez, vec iznad)
+    const ins = dx.find((e) => e.type === 'INSERT' && e.blok === 'ZAGLAVLJE' && e.atributi && e.atributi.length);
+    if (ins) zagDxf = Object.fromEntries(ins.atributi.map((a) => [String(a.oznaka), String(a.text || '')]));
+  } catch (e) { greske.push('crtez.dxf nije citljiv: ' + e.message); }
+  // zaglavlje je izvor indeksa/vezbe, ne crtez: proverava se samo saglasnost (F21) — atributi u DXF-u
+  // moraju odgovarati manifestu, a crtez.json (kad ga nosi, od F21) atributima u DXF-u
+  if (zagDxf) {
+    if (m.indeks && zagDxf.INDEKS !== undefined && zagDxf.INDEKS !== String(m.indeks)) greske.push(`zaglavlje: atribut INDEKS u crtez.dxf je "${zagDxf.INDEKS}", a manifest kaze "${m.indeks}"`);
+    if (m.vezba && zagDxf.VEZBA !== undefined && zagDxf.VEZBA !== String(m.vezba)) greske.push(`zaglavlje: atribut VEZBA u crtez.dxf je "${zagDxf.VEZBA}", a manifest kaze "${m.vezba}"`);
+  }
+  if (zagJson) {
+    if (!zagDxf) greske.push('crtez.json ima zaglavlje, a crtez.dxf nema blok ZAGLAVLJE sa atributima');
+    else for (const p of zagJson.polja) {
+      if (p && p.oznaka && zagDxf[p.oznaka] !== undefined && zagDxf[p.oznaka] !== String(p.vrednost || '')) {
+        greske.push(`zaglavlje: atribut ${p.oznaka} u crtez.dxf je "${zagDxf[p.oznaka]}", u crtez.json "${p.vrednost || ''}"`);
+      }
+    }
+  }
+  izv.zaglavlje = zagDxf ? { blok: 'ZAGLAVLJE', polja: zagDxf } : null;
+  // parametri i ponovna ocena (ne veruje se upisanoj oceni)
+  const oc = ocekivanoZa(m.vezba, m.indeks || '');
+  if (!oc) greske.push('nepoznata vezba ' + m.vezba);
+  else {
+    if (kanonski(oc.parametri) !== kanonski(m.parametri)) greske.push('parametri ne odgovaraju indeksu (crtano za drugi indeks?)');
+    const r = G.oceni(oc.pogledi, predatoIzEntiteta(sve));   // linije, krugovi i lukovi, kao u studiju
+    izv.ocena = { poeni: r.poeni, tacno: r.tacno, pokrivenost: r.pokrivenost, visak: r.visak, linija: ent.length,
+      pogledi: Object.fromEntries(Object.entries(r.pogledi).map(([k, q]) => [k, q.tacno])), razlika: G.razlikaNaCrtezu(r) };
+    // ose (F20): isti saveti kao u DXF predaji — npr. kratka osa kad student skrati osu (LENGTHEN/TRIM) u studiju
+    const A = require('./acad');
+    for (const s of A.savetOsa(izv.ocena.razlika, sve)) upozorenja.push('ose, savet: ' + s);
+    if (izv.prijavljeno && izv.prijavljeno.poeni !== r.poeni) greske.push(`upisana ocena ${izv.prijavljeno.poeni} != ponovo izracunata ${r.poeni}`);
+    // kote: ponovo ocenjene iz crtez.json (ne veruje se upisanim poenima kota)
+    const ok = oceniKoteStudija([...sve, ...kote], m.vezba, m.indeks || '');
+    izv.kote = ok;
+    const upisano = izv.prijavljeno && izv.prijavljeno.kote;
+    if (upisano && (!ok || upisano.poeni !== ok.poeni || upisano.kota !== ok.kota)) greske.push(`upisane kote ${upisano.poeni} poena (${upisano.kota} kota) != ponovo izracunato ${ok ? ok.poeni + ' poena (' + ok.kota + ' kota)' : 'bez ocene kota'}`);
+    if (!upisano && ok && kote.length) greske.push('crtez ima kote, a manifest nema ocenu kota');
+    if (ok) upozorenja.push(`kote: ${ok.poeni} poena (${ok.kota} kota)` + (ok.greske.length ? '; ' + ok.greske.join('; ') : ''));
+    if (ok && ok.preporuke.length) upozorenja.push('kote, preporuka: ' + ok.preporuke.join('; '));
+    // kote u DXF-u (od 04.12.2026): iste tacke, vrsta, ugao i tekst kao u crtez.json, i ista ocena kota iz DXF-a;
+    // predaja pre toga ima kote samo u crtez.json, pa je DXF bez kota samo upozorenje
+    if (koteDxf && koteDxf.length) {
+      for (const g of razlikaKota(kote, koteDxf)) greske.push(g);
+      const od = oceniKoteStudija([...sve, ...koteDxf], m.vezba, m.indeks || '');
+      if (ok && od && (od.poeni !== ok.poeni || od.kota !== ok.kota)) greske.push(`kote iz crtez.dxf ${od.poeni} poena (${od.kota} kota) != iz crtez.json ${ok.poeni} poena (${ok.kota} kota)`);
+    } else if (kote.length) upozorenja.push(`crtez.dxf ne nosi kote (predaja pre 04.12.2026): ${kote.length} kota je samo u crtez.json`);
+    izv.koteDxf = koteDxf ? koteDxf.length : null;
+  }
+  izv.dnevnik = statistikaDnevnika(pk.delovi['dnevnik.jsonl'] || '', P.kljucIndeksa(m.indeks || ''), m.vezba, greske, upozorenja);
+  izv.ispravan = greske.length === 0;
+  return izv;
+}
+
+module.exports = { FORMAT, sha256, kanonski, sastavi, proveri, nedelja0Manifest, predatoIzEntiteta, ocekivanoZa, oceniKoteStudija, jeKota, NEDELJA_KOTA, utf8, zaglavljePaketa };
+
+};
+  defs["predaja/rasturene.js"] = function (module, exports, require) {
+'use strict';
+/**
+ * cad-lab / predaja / rasturene.js
+ * Rasturene kote (EXPLODE) u .dxf predaji: prepoznaje ih da ne bi usle u konturu crteza.
+ *
+ * Kota razbijena sa EXPLODE u AutoCAD-u 2025 ostaje na sloju same kote (KOTE, 0 ili VIDLJIVE) kao:
+ *  - SOLID strelice: teme 1 i 2 su osnova, teme 3 = 4 je vrh;
+ *  - kotna linija: LINE koja pocinje u sredini osnove (ili u vrhu) strelice, na osi strelice;
+ *  - pomocne linije: LINE normalne na osu strelice koje prolaze kroz njen vrh (linearna kota);
+ *  - polica: kratka LINE nastavljena na slobodan kraj kotne linije (Ø i R sa tekstom napolju);
+ *  - krstic centra: dve kratke normalne LINE sa sredinom u centru kruga/luka na osi strelice;
+ *  - MTEXT (u R12 INSERT) sa tekstom mere: ne ocenjuje se ni ovako ni onako.
+ * Dokaz: tests/acad2025/rasturene.scr (V01 sa tri DIMLINEAR i V16 sa DIMLINEAR, DIMDIAMETER, DIMRADIUS).
+ *
+ * Pravilo sloja: sve LINE/ARC/CIRCLE/LWPOLYLINE na sloju cije ime kaze "kota" (KOTE, KOTA, KOTIRANJE,
+ * DIM, DIMENSION...) ne ulaze u konturu, bez obzira na oblik.
+ * Strelice drugog oblika (kosa crtica, tacka, otvorena, prazna) ostaju posle EXPLODE kao INSERT standardnog bloka
+ * (_Oblique, _ArchTick, _Dot, _Open, _ClosedBlank...) i prepoznaju se i van sloja kota.
+ * Granica: blok strelice sa korisnickim imenom (DIMBLK = MOJA) se ne prepoznaje van sloja kota.
+ */
+
+const SLOJ_KOTA = /^(KOT[AEI]?|KOTIRANJE|KOTE?_.*|DIM.*|DIMENSIONS?|MERE|MJERE)$/i;
+const EPS = 1e-3;
+
+const sub = (a, b) => ({ x: a.x - b.x, y: a.y - b.y });
+const duz = (v) => Math.hypot(v.x, v.y);
+const rast = (a, b) => duz(sub(a, b));
+const vek = (a, b) => a.x * b.y - a.y * b.x;
+const skal = (a, b) => a.x * b.x + a.y * b.y;
+
+/**
+ * Standardni blokovi strelica AutoCAD-a (DIMBLK, DIMBLK1/2, DIMLDRBLK). Posle EXPLODE kota sa takvom strelicom
+ * ostavlja INSERT bloka: tacka umetanja je vrh, osa X bloka (ugao 50) pokazuje od kote ka vrhu, razmera (41) je
+ * velicina strelice (DIMASZ x DIMSCALE). Dokaz: tests/acad2025/strelice.scr (_Oblique, _ArchTick, _Dot, _Open,
+ * _ClosedBlank; 2018 i R12). Blok sa korisnickim imenom se ne prepoznaje.
+ */
+const BLOK_STRELICE = /^_?(CLOSEDFILLED|CLOSEDBLANK|CLOSED|DOT|DOTSMALL|DOTBLANK|ARCHTICK|OBLIQUE|OPEN|OPEN30|OPEN90|ORIGIN|ORIGIN2|SMALL|BOXBLANK|BOXFILLED|DATUMBLANK|DATUMFILLED|INTEGRAL|NONE)$/i;
+
+/** Strelica iz SOLID trougla ili INSERT bloka strelice: { vrh, osnova (sredina), osa (jedinicni, od osnove ka vrhu), L } ili null. */
+function strelica(e) {
+  if (e.type === 'INSERT') {
+    if (!e.p1 || !BLOK_STRELICE.test(e.blok || '')) return null;
+    const L = Math.abs(e.razmera === undefined ? 1 : e.razmera), a = e.startAngle || 0;
+    if (L < EPS) return null;
+    const osa = { x: Math.cos(a), y: Math.sin(a) };
+    return { vrh: e.p1, osnova: { x: e.p1.x - L * osa.x, y: e.p1.y - L * osa.y }, osa, L, e, blok: e.blok };
+  }
+  if (e.type !== 'SOLID' || !e.p1 || !e.p2 || !e.p3) return null;
+  const p4 = e.p4 || e.p3;
+  if (rast(e.p3, p4) > EPS) return null;            // cetvorougao, nije strelica
+  const vrh = e.p3, osnova = { x: (e.p1.x + e.p2.x) / 2, y: (e.p1.y + e.p2.y) / 2 };
+  const L = rast(vrh, osnova), sirina = rast(e.p1, e.p2);
+  if (L < EPS || sirina >= L * 1.5) return null;    // vrh mora biti dalje od osnove nego sto je osnova siroka
+  const d = sub(vrh, osnova);
+  return { vrh, osnova, osa: { x: d.x / L, y: d.y / L }, L, e };
+}
+
+/** Rastojanje tacke p od prave kroz tacku a sa jedinicnim pravcem u. */
+const odPrave = (p, a, u) => Math.abs(vek(u, sub(p, a)));
+/** Tacka p lezi na duzi a-b (tolerancija t). */
+function naDuzi(p, a, b, t) {
+  const d = sub(b, a), L2 = skal(d, d);
+  const u = L2 ? Math.max(0, Math.min(1, skal(sub(p, a), d) / L2)) : 0;
+  return Math.hypot(a.x + u * d.x - p.x, a.y + u * d.y - p.y) <= t;
+}
+const pravac = (e) => { const d = sub(e.p2, e.p1), L = duz(d); return L ? { x: d.x / L, y: d.y / L } : null; };
+
+/**
+ * Pronalazi rasturene kote medju entitetima modela.
+ * @param {object[]} entiteti entiteti DXF-a (parseDxfDoc)
+ * @returns {{ izuzeti: Set<object>, kote: {vrsta:string, mera:number|null, sloj:string}[], linija:number }}
+ *   izuzeti: entiteti koji ne ulaze u konturu; kote: jedna stavka po rasturenoj koti (mera = rastojanje vrhova
+ *   para strelica, null za Ø/R sa jednom strelicom); linija: broj izuzetih LINE.
+ */
+function nadjiRasturene(entiteti) {
+  const model = entiteti.filter((e) => !e.papir);
+  const strelice = model.map(strelica).filter(Boolean);
+  const izuzeti = new Set();
+  if (!strelice.length) return { izuzeti, kote: [], linija: 0 };
+  const linije = model.filter((e) => e.type === 'LINE' && e.p1 && e.p2 && rast(e.p1, e.p2) > EPS);
+  const kotne = new Map();   // LINE -> strelica
+  for (const s of strelice) {
+    izuzeti.add(s.e);
+    const t = Math.max(EPS, s.L * 0.01);
+    for (const l of linije) {
+      const u = pravac(l);
+      // kotna linija: na osi strelice, jedan kraj u osnovi ili vrhu
+      if (Math.abs(vek(u, s.osa)) <= 1e-3 && odPrave(l.p1, s.vrh, s.osa) <= t
+        && [l.p1, l.p2].some((p) => rast(p, s.osnova) <= t || rast(p, s.vrh) <= t)) { kotne.set(l, s); izuzeti.add(l); continue; }
+      // pomocna linija: normalna na osu, prolazi kroz vrh
+      if (Math.abs(skal(u, s.osa)) <= 1e-3 && naDuzi(s.vrh, l.p1, l.p2, t)) { izuzeti.add(l); s.pomocna = true; }
+    }
+  }
+  // polica: kratka linija nastavljena na slobodan kraj kotne linije (jedan korak, ne lanac)
+  for (const [k, s] of kotne) {
+    const slobodan = [k.p1, k.p2].find((p) => rast(p, s.osnova) > s.L * 0.01 + EPS && rast(p, s.vrh) > s.L * 0.01 + EPS);
+    if (!slobodan) continue;
+    for (const l of linije) {
+      if (izuzeti.has(l) || rast(l.p1, l.p2) > 1.5 * s.L + EPS) continue;
+      if (rast(l.p1, slobodan) <= EPS || rast(l.p2, slobodan) <= EPS) izuzeti.add(l);
+    }
+  }
+  // krstic centra: dve kratke normalne linije sa istom sredinom, na osi neke strelice, u centru kruga/luka
+  const centri = model.filter((e) => (e.type === 'CIRCLE' || e.type === 'ARC') && e.center).map((e) => e.center);
+  const sredina = (l) => ({ x: (l.p1.x + l.p2.x) / 2, y: (l.p1.y + l.p2.y) / 2 });
+  for (const s of strelice) {
+    const t = Math.max(EPS, s.L * 0.01);
+    const kratke = linije.filter((l) => !izuzeti.has(l) && rast(l.p1, l.p2) <= 2 * s.L + EPS);
+    for (const c of centri) {
+      if (odPrave(c, s.vrh, s.osa) > t) continue;
+      const tu = kratke.filter((l) => rast(sredina(l), c) <= t);
+      const ima = (f) => tu.some((l) => f(Math.abs(pravac(l).x)));
+      if (ima((x) => x > 1 - 1e-3) && ima((x) => x < 1e-3)) tu.forEach((l) => izuzeti.add(l));
+    }
+  }
+  // kote: par suprotnih strelica na istoj pravoj = linearna kota ako oba vrha imaju pomocnu liniju,
+  // ili Ø unutar kruga ako je sredina izmedju vrhova centar kruga; sama strelica = Ø ili R sa tekstom napolju.
+  // (Ø i R na istom pravcu kroz centar nisu par: nemaju pomocne linije, a sredina im nije centar.)
+  const krugovi = model.filter((e) => (e.type === 'CIRCLE' || e.type === 'ARC') && e.center && e.r > 0);
+  const upar = (a, b) => (a.pomocna && b.pomocna) || krugovi.some((c) => rast(c.center, { x: (a.vrh.x + b.vrh.x) / 2, y: (a.vrh.y + b.vrh.y) / 2 }) <= Math.max(EPS, a.L * 0.01)
+    && Math.abs(rast(a.vrh, b.vrh) - 2 * c.r) <= Math.max(EPS, a.L * 0.01));
+  const kote = [], uzete = new Set();
+  for (const a of strelice) {
+    if (uzete.has(a)) continue;
+    uzete.add(a);
+    const t = Math.max(EPS, a.L * 0.01);
+    // druga strana iste kote: najbliza suprotno okrenuta strelica na istoj pravoj (strelice unutra ili spolja)
+    const b = strelice.filter((x) => !uzete.has(x) && skal(x.osa, a.osa) < -1 + 1e-3 && odPrave(x.vrh, a.vrh, a.osa) <= t && upar(a, x))
+      .sort((x, y) => rast(x.vrh, a.vrh) - rast(y.vrh, a.vrh))[0];
+    if (b) kote.push({ vrsta: a.pomocna ? 'linearna' : 'precnik', mera: +rast(a.vrh, b.vrh).toFixed(3), sloj: a.e.layer || '0' });
+    else kote.push({ vrsta: 'Ø ili R', mera: null, sloj: a.e.layer || '0' });
+    if (b) uzete.add(b);
+  }
+  return { izuzeti, kote, linija: [...izuzeti].filter((e) => e.type === 'LINE').length };
+}
+
+module.exports = { nadjiRasturene, strelica, SLOJ_KOTA, BLOK_STRELICE };
+
+};
+  defs["predaja/acad.js"] = function (module, exports, require) {
+'use strict';
+/**
+ * cad-lab / predaja / acad.js
+ * Predaja nacrtana u pravom AutoCAD-u (.dxf) ocenjuje se istim ocenjivacem kao predaja iz studija.
+ *
+ *  1. Citanje: core/dxf.parseDxfDoc (DXF 2018 i R12, tabele LAYER/LTYPE, OCS -> WCS).
+ *  2. Razlaganje: LWPOLYLINE (i R12 POLYLINE) -> LINE i ARC; ispupcenje (bulge) b u temenu je luk
+ *     od tog temena do sledeceg, ugao 4*atan(b), b > 0 u smeru suprotnom kazaljci.
+ *  3. Tip linije: sloj VIDLJIVE / NEVIDLJIVE / OSE po imenu (kao u studiju). Drugi sloj se tumaci po
+ *     tipu linije (entiteta, pa sloja): HIDDEN/DASHED -> NEVIDLJIVE, CENTER/DASHDOT -> OSE, inace
+ *     VIDLJIVE, uz upozorenje. Iskljucen ili zamrznut sloj se ne vidi, pa se ne ocenjuje.
+ *  4. Pogledi: konturne linije (bez osa) se grupisu po dodiru okvira; tri grupe su tri pogleda po
+ *     metodi E: najdesnija je bokocrt, od preostale dve visa je nacrt, niza tlocrt. Ose idu pogledu
+ *     u cijem su okviru (sa prepustom), inace najblizem. Ako bi zamena pogleda dala vise poena,
+ *     ocena ostaje po rasporedu, a upozorenje to kaze (pogrešan raspored je greska crteza).
+ *  4a. Okvir lista (pravougaonik po spoljnim granicama svega, i rub papira oko njega) i zaglavlje
+ *     (grupe koje dodiruju okvir iznutra) se izuzimaju iz ocene, uz upozorenje.
+ *  4b. Kote (DIMENSION) se ocenjuju odvojeno (predaja/kote.js): izv.kote, ne menja ocenu geometrije.
+ *      Lanac unutrasnjih mera (polozaj stepenika i rupa, zatvoren lanac, dvostruka kota) je preporuka: izv.kote.preporuke.
+ *  4c. Rasturene kote (EXPLODE: strelice SOLID, kotne i pomocne linije) i sve na sloju kota (KOTE, DIM...)
+ *      ne ulaze u konturu (predaja/rasturene.js); rasturena kota obara ocenu kota, ne crteza.
+ *  4d. Blok samo sa LINE/ARC/CIRCLE/LWPOLYLINE (i ugnezdenim takvim blokom) se razvija u svetske koordinate
+ *      (tacka umetanja, razmera, ugao): anonimni *U (AutoCAD CENTERMARK i CENTERLINE, F15) i korisnicki blok
+ *      (RUPA: krug + ose, F17). Deo na sloju 0 dobija sloj umetanja, BYBLOCK tip linije umetanja. Strelica kote,
+ *      *D/*X i blok sa tekstom (zaglavlje) ostaju neocenjeni INSERT; razmera X != Y sa krugom se ne razvija, uz upozorenje.
+ *  5. Indeks i vezba: opcije, pa atribut bloka zaglavlja (ATTRIB sa tagom INDEKS/VEZBA, i na listu; F19),
+ *     pa tekst u crtezu ("INDEKS 2024/0123", "V01"), pa ime fajla (samo vezba). ATTDEF nije vrednost.
+ *     Blok sa atributima je zaglavlje: ne ocenjuje se kao crtez i ne broji se u "ne ocenjuje se".
+ */
+const DXF = require('../core/dxf');
+const C = require('./cadpack');
+const G = require('../katalog/grader');
+const P = require('../katalog/projekcije');
+const K = require('./kote');
+const RAS = require('./rasturene');
+const KUR = require('../katalog/kurikulum');
+
+/** Nedelja kurikuluma koja uvodi kotiranje (DIMLINEAR): od nje je crtez bez kota nepotpun. */
+const NEDELJA_KOTA = C.NEDELJA_KOTA;   // nedelja u kojoj kurikulum uvodi DIMLINEAR
+
+const DODIR = 0.5;      // mm: okviri blizi od ovoga pripadaju istom pogledu
+// mm: kolinearni komadi ose sa ovolikim procepom su jedna osa. AutoCAD CENTERMARK pravi procep krsta
+// CENTERCROSSGAP = 0,05x precnika (0,75 mm za Ø15, 3 mm za Ø60); izmereno u AutoCAD 2025 (F15).
+const PROCEP_OSE = 3;
+const POGLEDI = ['nacrt', 'tlocrt', 'bokocrt'];
+const DVA_PI = 2 * Math.PI;
+const ugao = (a) => ((a % DVA_PI) + DVA_PI) % DVA_PI;
+const SLOJ_TIP = { VIDLJIVE: 'VIDLJIVE', NEVIDLJIVE: 'NEVIDLJIVE', OSE: 'OSE' };
+const OBRADJENO = new Set(['LINE', 'CIRCLE', 'ARC', 'LWPOLYLINE']);
+
+/** Segment polilinije od a do b sa ispupcenjem -> LINE ili ARC (null kad je duzina 0). */
+function segment(a, b, bulge, layer) {
+  const dx = b.x - a.x, dy = b.y - a.y, c = Math.hypot(dx, dy);
+  if (c < 1e-9) return null;
+  if (!bulge) return { type: 'LINE', layer, p1: { x: a.x, y: a.y }, p2: { x: b.x, y: b.y } };
+  // centar je na simetrali tetive, levo od smera a->b za b > 0, na rastojanju c/2 * (1 - b^2) / (2b)
+  const k = (c / 2) * (1 - bulge * bulge) / (2 * bulge);
+  const cx = (a.x + b.x) / 2 - (dy / c) * k, cy = (a.y + b.y) / 2 + (dx / c) * k;
+  const r = (c / 2) * (1 + bulge * bulge) / (2 * Math.abs(bulge));
+  const ua = ugao(Math.atan2(a.y - cy, a.x - cx)), ub = ugao(Math.atan2(b.y - cy, b.x - cx));
+  return { type: 'ARC', layer, center: { x: cx, y: cy }, r, startAngle: bulge > 0 ? ua : ub, endAngle: bulge > 0 ? ub : ua };
+}
+
+/** LWPOLYLINE -> niz LINE/ARC. */
+function razloziPoliliniju(e) {
+  const v = e.vertices || [], out = [];
+  const n = e.closed ? v.length : v.length - 1;
+  for (let i = 0; i < n; i++) {
+    const s = segment(v[i], v[(i + 1) % v.length], v[i].bulge || 0, e.layer);
+    if (s) out.push(s);
+  }
+  return out;
+}
+
+const RAZVIJA = new Set(['LINE', 'ARC', 'CIRCLE', 'LWPOLYLINE']);
+const DUBINA_BLOKA = 4;   // ugnezdeni blok (blok u bloku) se razvija do ove dubine
+
+/**
+ * Blok koji se razvija u entitete: anonimni *U (AutoCAD CENTERMARK/CENTERLINE, F15) i korisnicki imenovani blok
+ * (npr. RUPA: krug + ose, F17). Ne razvija se: drugi anonimni (*D kota, *X srafura, *T tabela, *Model_Space),
+ * strelica kote (_Oblique, _Dot...; predaja/rasturene.js), sistemski (_..., ACAD_...).
+ */
+function blokZaRazvoj(ime) {
+  const s = String(ime || '');
+  if (/^\*U/i.test(s)) return 'anonimni';
+  if (!s || /^[*_$]/.test(s) || /^ACAD_/i.test(s) || RAS.BLOK_STRELICE.test(s)) return null;
+  return 'imenovani';
+}
+
+/**
+ * INSERT bloka za razvoj (blokZaRazvoj) -> entiteti u svetu:
+ * svet = umetanje + R(ugao) * (sx * (x - bx), sy * (y - by)); ekstruzija (0,0,-1) (`ogledalo`) okrece sy.
+ * Blok sme da sadrzi samo LINE/ARC/CIRCLE/LWPOLYLINE i INSERT drugog takvog bloka (do DUBINA_BLOKA).
+ * Krug i luk traze |sx| = |sy| (inace bi bili elipsa); takav INSERT se ne razvija.
+ * Deo na sloju 0 dobija sloj umetanja, BYBLOCK tip linije tip umetanja (pravilo AutoCAD-a).
+ * @param {object} [razlog] popunjava se kad se blok za razvoj ipak ne razvije: { ime, zasto }
+ * @returns {object[]|null} null = ne razvija se (ostaje INSERT)
+ */
+function razvijBlok(e, blokovi, razlog, dubina = 0) {
+  const vrsta = e.p1 && blokovi ? blokZaRazvoj(e.blok) : null;
+  const b = vrsta && blokovi[String(e.blok).toUpperCase()];
+  const odbij = (zasto) => { if (razlog && vrsta) { razlog.ime = e.blok; razlog.zasto = zasto; } return null; };
+  if (!b || !b.entities.length) return odbij('blok nema sadrzaj');
+  const tudji = b.entities.find((x) => !RAZVIJA.has(x.type) && !(x.type === 'INSERT' && blokZaRazvoj(x.blok)));
+  if (tudji) return odbij(`blok sadrzi ${tudji.type}`);
+  if (dubina >= DUBINA_BLOKA) return odbij(`blok je ugnezden dublje od ${DUBINA_BLOKA}`);
+  // ugnezdeni blok se prvo razvije u koordinate ovog bloka, pa se preslikava kao obicni entiteti
+  const sadrzaj = [];
+  for (const x of b.entities) {
+    if (x.type !== 'INSERT') { sadrzaj.push(x); continue; }
+    const r = razvijBlok(x, blokovi, razlog, dubina + 1);
+    if (!r) return odbij(razlog && razlog.zasto ? razlog.zasto : `ugnezden blok ${x.blok} se ne razvija`);
+    sadrzaj.push(...r);
+  }
+  const sx = e.razmera || 1, sy = (e.razmeraY || 1) * (e.ogledalo ? -1 : 1), a = e.startAngle || 0;
+  const ca = Math.cos(a), sa = Math.sin(a), obrnut = sx * sy < 0;
+  if (Math.abs(Math.abs(sx) - Math.abs(sy)) > 1e-9 && sadrzaj.some((x) => x.type !== 'LINE' && x.type !== 'LWPOLYLINE')) {
+    const r = (v) => String(+Math.abs(v).toFixed(4)).replace('.', ',');
+    return odbij(`razmera X ${r(sx)} i Y ${r(sy)} pretvara krug u elipsu`);
+  }
+  const T = (p) => { const u = sx * (p.x - b.baza.x), v = sy * (p.y - b.baza.y); return { x: e.p1.x + ca * u - sa * v, y: e.p1.y + sa * u + ca * v }; };
+  const out = [];
+  for (const x of sadrzaj) {
+    const layer = !x.layer || x.layer === '0' ? e.layer : x.layer;
+    const linetype = !x.linetype || x.linetype === 'BYBLOCK' ? e.linetype : x.linetype;
+    const delovi = x.type === 'LWPOLYLINE' ? razloziPoliliniju(x) : [x];
+    for (const d of delovi) {
+      const n = { type: d.type, layer, linetype, izBloka: e.blok };
+      if (x.layer === '0' || !x.layer) n.saSloja0 = true;
+      if (d.type === 'LINE') { n.p1 = T(d.p1); n.p2 = T(d.p2); out.push(n); continue; }
+      n.center = T(d.center); n.r = d.r * Math.abs(sx);
+      if (d.type === 'ARC') {   // krajevi luka se preslikaju; obrnut smer (ogledalo) menja pocetak i kraj
+        const k = (t) => { const p = T({ x: d.center.x + d.r * Math.cos(t), y: d.center.y + d.r * Math.sin(t) }); return ugao(Math.atan2(p.y - n.center.y, p.x - n.center.x)); };
+        const p = k(d.startAngle), q = k(d.endAngle);
+        n.startAngle = obrnut ? q : p; n.endAngle = obrnut ? p : q;
+      }
+      out.push(n);
+    }
+  }
+  return out;
+}
+
+/**
+ * Saveti za korisnicki blok rupe (krug + ose kroz centar), F17; poeni se ne menjaju, greska je vec u oceni:
+ *  - osa iz bloka na sloju 0 preuzima sloj umetanja, isti kao krug -> ose su nacrtane kao kontura;
+ *  - umetanje pod uglom koji nije umnozak 90° okrece ose rupe ukoso od ivica.
+ */
+function saveteBloka(r, e) {
+  const krugovi = r.filter((x) => x.type === 'CIRCLE'), out = [];
+  const kroz = (l, c) => {
+    const dx = l.p2.x - l.p1.x, dy = l.p2.y - l.p1.y, L = Math.hypot(dx, dy);
+    return L > 1e-9 && Math.abs(dx * (c.center.y - l.p1.y) - dy * (c.center.x - l.p1.x)) / L < 1e-6;
+  };
+  const ose = r.filter((x) => x.type === 'LINE' && krugovi.some((c) => kroz(x, c)));
+  if (!ose.length) return out;
+  if (ose.some((l) => l.saSloja0 && krugovi.some((c) => kroz(l, c) && c.layer === l.layer)))
+    out.push(`ose rupe su u bloku na sloju 0 pa uzimaju sloj umetanja ${e.layer} kao i krug; u bloku (BEDIT) stavi ose na sloj OSE`);
+  const nagib = (l) => { const t = Math.atan2(l.p2.y - l.p1.y, l.p2.x - l.p1.x) * 180 / Math.PI; return ((t % 90) + 90) % 90; };
+  const kos = ose.map(nagib).find((t) => t > 1e-6 && t < 90 - 1e-6);
+  if (kos !== undefined) out.push(`umetnut pod uglom ${String(+((e.startAngle || 0) * 180 / Math.PI).toFixed(2)).replace('.', ',')}°, pa ose rupe idu ukoso (${String(+kos.toFixed(2)).replace('.', ',')}°); ose idu uz ivice: ugao umetanja 0 ili 90`);
+  return out;
+}
+
+/**
+ * Entiteti crteza sa razvijenim blokovima.
+ * @returns {{ ent: object[], n: number, anonimni: number, imenovani: object, nerazvijeni: object }}
+ *   imenovani: ime -> broj razvijenih umetanja; saveti: ime -> Set saveta (saveteBloka); nerazvijeni: ime -> { n, zasto } za blok koji bi se razvio, ali ne moze
+ */
+function razvijeno(doc) {
+  const ent = [], imenovani = {}, nerazvijeni = {}, saveti = {}, zaglavlja = {};
+  let n = 0, anonimni = 0;
+  for (const e of doc.entities) {
+    // blok sa atributima (ATTRIB u umetanju ili ATTDEF u definiciji) je zaglavlje: izvor indeksa (oznake), ne crtez
+    const def = e.type === 'INSERT' && doc.blokovi ? doc.blokovi[String(e.blok || '').toUpperCase()] : null;
+    if (e.type === 'INSERT' && ((e.atributi && e.atributi.length) || (def && def.entities.some((x) => x.type === 'ATTDEF')))) {
+      const z = (zaglavlja[e.blok] = zaglavlja[e.blok] || { n: 0, oznake: new Set() });
+      z.n++;
+      for (const a of e.atributi || []) if (a.oznaka) z.oznake.add(a.oznaka);
+      continue;
+    }
+    const razlog = {};
+    const r = e.type === 'INSERT' && !e.papir ? razvijBlok(e, doc.blokovi, razlog) : null;
+    if (r) {
+      ent.push(...r); n++;
+      if (blokZaRazvoj(e.blok) === 'anonimni') { anonimni++; continue; }
+      imenovani[e.blok] = (imenovani[e.blok] || 0) + 1;
+      for (const k of saveteBloka(r, e)) (saveti[e.blok] = saveti[e.blok] || new Set()).add(k);
+    } else {
+      ent.push(e);
+      if (razlog.ime) { const k = (nerazvijeni[e.blok] = nerazvijeni[e.blok] || { n: 0, zasto: razlog.zasto }); k.n++; }
+    }
+  }
+  return { ent, n, anonimni, imenovani, nerazvijeni, saveti, zaglavlja };
+}
+
+/**
+ * Spaja kolinearne LINE ose ciji je procep (ili preklop) najvise PROCEP_OSE: krst i produzeci CENTERMARK-a
+ * postaju jedna osa. Luk ose (podeoni krug) ostaje kakav jeste.
+ * @returns {{ ose: object[], procepi: number, izvor: Map }} izvor: nova osa -> prvi komad
+ */
+function spojiOse(ose) {
+  const linije = ose.filter((e) => e.type === 'LINE'), ostalo = ose.filter((e) => e.type !== 'LINE');
+  const grupe = [];
+  for (const e of linije) {
+    let dx = e.p2.x - e.p1.x, dy = e.p2.y - e.p1.y;
+    const L = Math.hypot(dx, dy); dx /= L; dy /= L;
+    if (dx < -1e-9 || (Math.abs(dx) <= 1e-9 && dy < 0)) { dx = -dx; dy = -dy; }
+    const d = -dy * e.p1.x + dx * e.p1.y;   // rastojanje prave od koordinatnog pocetka
+    let g = grupe.find((q) => Math.abs(q.dx * dy - q.dy * dx) < 1e-6 && Math.abs(q.d - d) < 0.01);
+    if (!g) grupe.push((g = { dx, dy, d, komadi: [] }));
+    const t1 = e.p1.x * dx + e.p1.y * dy, t2 = e.p2.x * dx + e.p2.y * dy;
+    g.komadi.push({ a: Math.min(t1, t2), b: Math.max(t1, t2), e });
+  }
+  const out = [...ostalo], izvor = new Map();
+  let procepi = 0;
+  for (const g of grupe) {
+    g.komadi.sort((p, q) => p.a - q.a);
+    let cur = null;
+    const zatvori = () => {
+      if (!cur) return;
+      if (cur.n === 1) { out.push(cur.e); return; }
+      const P = (t) => ({ x: g.dx * t - g.dy * g.d, y: g.dy * t + g.dx * g.d });
+      const n = { ...cur.e, p1: P(cur.a), p2: P(cur.b) };
+      out.push(n); izvor.set(n, cur.e);
+    };
+    for (const k of g.komadi) {
+      if (cur && k.a - cur.b <= PROCEP_OSE) { if (k.a - cur.b > 1e-6) procepi++; cur.b = Math.max(cur.b, k.b); cur.n++; continue; }
+      zatvori(); cur = { a: k.a, b: k.b, e: k.e, n: 1 };
+    }
+    zatvori();
+  }
+  return { ose: out, procepi, izvor };
+}
+
+/** Tip linije po sloju: ime, pa tip linije entiteta ili sloja. */
+function tipZa(e, layers) {
+  const ime = String(e.layer || '0').toUpperCase();
+  if (SLOJ_TIP[ime]) return { tip: SLOJ_TIP[ime], poImenu: true };
+  const lt = String((e.linetype && e.linetype !== 'BYBLOCK' && e.linetype) || (layers[e.layer] || {}).linetype || '').toUpperCase();
+  if (/HIDDEN|DASHED|ISPREK/.test(lt)) return { tip: 'NEVIDLJIVE', lt };
+  if (/CENTER|DASHDOT|CRTA.?TACKA/.test(lt)) return { tip: 'OSE', lt };
+  return { tip: 'VIDLJIVE', lt: lt || 'CONTINUOUS' };
+}
+
+/** Okvir entiteta { a, b, c, d } = min x, min y, max x, max y (luk tacno, po kvadrantima u rasponu). */
+function okvir(e) {
+  if (e.type === 'LINE') return { a: Math.min(e.p1.x, e.p2.x), b: Math.min(e.p1.y, e.p2.y), c: Math.max(e.p1.x, e.p2.x), d: Math.max(e.p1.y, e.p2.y) };
+  const { x, y } = e.center, r = e.r;
+  if (e.type === 'CIRCLE') return { a: x - r, b: y - r, c: x + r, d: y + r };
+  const s = ugao(e.startAngle), sw = ugao(e.endAngle - s) || DVA_PI;
+  const u = [s, s + sw];
+  for (let k = 0; k < 4; k++) { const q = (k * Math.PI) / 2; if (ugao(q - s) < sw) u.push(q); }
+  const xs = u.map((t) => x + r * Math.cos(t)), ys = u.map((t) => y + r * Math.sin(t));
+  return { a: Math.min(...xs), b: Math.min(...ys), c: Math.max(...xs), d: Math.max(...ys) };
+}
+const spoji = (p, q) => ({ a: Math.min(p.a, q.a), b: Math.min(p.b, q.b), c: Math.max(p.c, q.c), d: Math.max(p.d, q.d) });
+const dodiruju = (p, q, t) => p.a <= q.c + t && q.a <= p.c + t && p.b <= q.d + t && q.b <= p.d + t;
+const rastojanje = (o, x, y) => Math.hypot(Math.max(o.a - x, 0, x - o.c), Math.max(o.b - y, 0, y - o.d));
+const duzinaEnt = (e) => (e.type === 'LINE' ? Math.hypot(e.p2.x - e.p1.x, e.p2.y - e.p1.y)
+  : e.r * (e.type === 'CIRCLE' ? DVA_PI : ugao(e.endAngle - e.startAngle) || DVA_PI));
+
+const RUB = 0.01;       // mm: duz lezi na ivici okvira lista ako je od nje bliza od ovoga
+const okvirSvih = (ent) => ent.map(okvir).reduce(spoji);
+
+/**
+ * Duzi koje cine sve cetiri ivice pravougaonika ok (horizontalne na b i d, vertikalne na a i c,
+ * zajedno pokrivaju celu ivicu); null ako ijedna ivica nije cela.
+ */
+function iviceOkvira(ent, ok) {
+  const strane = [[true, ok.b, ok.a, ok.c], [true, ok.d, ok.a, ok.c], [false, ok.a, ok.b, ok.d], [false, ok.c, ok.b, ok.d]];
+  const uzete = new Set();
+  for (const [hor, k, od, doK] of strane) {
+    const iv = [];
+    for (const e of ent) {
+      if (e.type !== 'LINE') continue;
+      const [u1, v1, u2, v2] = hor ? [e.p1.x, e.p1.y, e.p2.x, e.p2.y] : [e.p1.y, e.p1.x, e.p2.y, e.p2.x];
+      if (Math.abs(v1 - k) <= RUB && Math.abs(v2 - k) <= RUB) iv.push([Math.min(u1, u2), Math.max(u1, u2), e]);
+    }
+    iv.sort((p, q) => p[0] - q[0]);
+    let dokle = od;
+    for (const [a, b] of iv) { if (a > dokle + RUB) break; dokle = Math.max(dokle, b); }
+    if (dokle < doK - RUB) return null;
+    for (const x of iv) uzete.add(x[2]);
+  }
+  return uzete;
+}
+
+/**
+ * Okvir lista i zaglavlje. Okvir je pravougaonik cije ivice su cele nacrtane po spoljnim granicama
+ * svega nacrtanog (RECTANG, zatvorena polilinija ili cetiri duzi); ljusti se spolja ka unutra (rub
+ * papira, pa okvir). Zaglavlje su grupe koje dodiruju neki okvir iznutra. Okvir se prihvata samo ako
+ * unutra ostanu bar dve odvojene grupe: pogled nacrtan kao pravougaonik sa necim unutra nije okvir.
+ * @returns {{ kontura: object[], okviri: object[], ivice: object[], zaglavlje: object[] }}
+ */
+function izdvojiOkvir(kontura) {
+  let ostatak = kontura;
+  const okviri = [], ivice = [];
+  while (ostatak.length && okviri.length < 3) {
+    const ok = okvirSvih(ostatak), uzete = iviceOkvira(ostatak, ok);
+    if (!uzete) break;
+    okviri.push(ok); ivice.push(...uzete);
+    ostatak = ostatak.filter((e) => !uzete.has(e));
+  }
+  const nista = { kontura, okviri: [], ivice: [], zaglavlje: [] };
+  if (!okviri.length || !ostatak.length) return nista;
+  const uzOkvir = (g) => okviri.some((f) => g.ok.a <= f.a + DODIR || g.ok.c >= f.c - DODIR || g.ok.b <= f.b + DODIR || g.ok.d >= f.d - DODIR);
+  const grupe = grupisi(ostatak);
+  const unutra = grupe.filter((g) => !uzOkvir(g));
+  if (unutra.length < 2) return nista;
+  return { kontura: unutra.flatMap((g) => g.ent), okviri, ivice, zaglavlje: grupe.filter(uzOkvir).flatMap((g) => g.ent) };
+}
+
+/** Grupe entiteta ciji se okviri dodiruju (spajanje dok ima promena). */
+function grupisi(ent) {
+  let gr = ent.map((e) => ({ ok: okvir(e), ent: [e] }));
+  for (let promena = true; promena;) {
+    promena = false;
+    for (let i = 0; i < gr.length; i++) {
+      for (let j = i + 1; j < gr.length; j++) {
+        if (!dodiruju(gr[i].ok, gr[j].ok, DODIR)) continue;
+        gr[i] = { ok: spoji(gr[i].ok, gr[j].ok), ent: gr[i].ent.concat(gr[j].ent) };
+        gr.splice(j, 1); j = i; promena = true;
+      }
+    }
+  }
+  for (const g of gr) g.L = g.ent.reduce((s, e) => s + duzinaEnt(e), 0);
+  return gr;
+}
+
+/** Sve dodele k grupa pogledima (bez ponavljanja), kao nizovi imena pogleda. */
+function dodele(k, slobodni = POGLEDI) {
+  if (!k) return [[]];
+  const out = [];
+  for (const p of slobodni) for (const ostatak of dodele(k - 1, slobodni.filter((q) => q !== p))) out.push([p, ...ostatak]);
+  return out;
+}
+
+/** Entiteti sa pogledom za izabranu dodelu grupa; ose idu pogledu u cijem su dosegu, inace najblizem. */
+function saPogledima(grupe, imena, ose) {
+  const out = [];
+  grupe.forEach((g, i) => { for (const e of g.ent) out.push({ ...e, pogled: imena[i] }); });
+  for (const e of ose) {
+    const o = okvir(e), x = (o.a + o.c) / 2, y = (o.b + o.d) / 2;
+    let naj = -1, dmin = Infinity;
+    grupe.forEach((g, i) => { const d = rastojanje(g.ok, x, y); if (d < dmin) { dmin = d; naj = i; } });
+    if (naj >= 0) out.push({ ...e, pogled: imena[naj] });
+  }
+  return out;
+}
+
+const TAG_INDEKS = /INDEKS|INDEX/i;
+const TAG_VEZBA = /VE[ZŽ]B|VJE[ZŽ]B|ZADATAK/i;
+const VREDNOST_INDEKSA = /^(?:indeks\s*[:=]?\s*)?([0-9][0-9A-Za-z/-]*)$/i;
+const prazanIndeks = (v) => !/[1-9]/.test(v);   // "", "0000/0000", "xxxx/xxxx": nije upisan
+const vezbaIz = (v) => { const m = String(v).trim().match(/^V?\s*(\d{1,2})$/i); return m ? 'V' + m[1].padStart(2, '0') : null; };
+
+/**
+ * Indeks i vezba. Redosled: opcije, pa atribut bloka zaglavlja (ATTRIB sa tagom INDEKS / VEZBA, i na listu),
+ * pa tekst u crtezu ("INDEKS 2024/0123", "V01": TEXT/MTEXT i vrednosti svih atributa), pa ime fajla (samo vezba).
+ * ATTDEF nije vrednost: u definiciji bloka je predlozak, a van bloka AutoCAD prikazuje tag, ne broj.
+ * @returns {{ indeks, vezba, greske: string[], upozorenja: string[] }} greske = zasto indeks/vezba nedostaju (savet)
+ */
+function oznake(doc, ime, opcije) {
+  const greske = [], upozorenja = [];
+  const insert = [...doc.entities, ...(doc.papir || [])].filter((e) => e.type === 'INSERT' && e.atributi);
+  const naListu = new Set(doc.papir || []);
+  const atributi = insert.flatMap((e) => e.atributi.map((a) => ({ blok: e.blok, list: naListu.has(e), oznaka: String(a.oznaka || ''), v: String(a.text || '').trim() })));
+  const tekstovi = [...doc.entities, ...(doc.papir || [])].filter((e) => e.type !== 'ATTDEF' && e.type !== 'INSERT' && typeof e.text === 'string').map((e) => e.text);
+  const tekst = [...tekstovi, ...atributi.map((a) => a.v)].map((s) => s.replace(/\\P/g, ' ')).join('\n');
+  const mi = tekst.match(/indeks\s*[:=]?\s*([0-9][0-9A-Za-z/-]*)/i);
+  const mv = tekst.match(/\b(V\d{2})\b/i) || String(ime || '').match(/(?:^|[^A-Za-z0-9])(V\d{2})(?![0-9])/i);
+  const izTeksta = mi ? mi[1] : null;
+
+  let indeks = null;
+  const ai = atributi.filter((a) => TAG_INDEKS.test(a.oznaka));
+  const upisan = ai.map((a) => ({ a, m: a.v.match(VREDNOST_INDEKSA) })).find((x) => x.m && !prazanIndeks(x.m[1]));
+  if (upisan) {
+    indeks = upisan.m[1];
+    if (upisan.a.list) upozorenja.push(`zaglavlje ${upisan.a.blok} je na listu (papirni prostor): indeks ${indeks} uzet iz atributa ${upisan.a.oznaka}`);
+    if (izTeksta && izTeksta !== indeks) upozorenja.push(`indeks u atributu ${upisan.a.oznaka} bloka ${upisan.a.blok} (${indeks}) i u tekstu crteza (${izTeksta}) se razlikuju: vazi atribut`);
+  } else {
+    indeks = izTeksta;
+    const a = ai[0];
+    if (a && !indeks) {
+      greske.push(a.v
+        ? `nema indeksa: atribut ${a.oznaka} u bloku ${a.blok} ima vrednost "${a.v}", a ne broj indeksa: dvoklik na zaglavlje (EATTEDIT) i upisi svoj indeks`
+        : `nema indeksa: atribut ${a.oznaka} u bloku ${a.blok} je prazan: dvoklik na zaglavlje (EATTEDIT) i upisi svoj indeks`);
+    } else if (a) upozorenja.push(`atribut ${a.oznaka} u bloku ${a.blok} nije upisan (${a.v ? '"' + a.v + '"' : 'prazan'}): indeks ${indeks} uzet iz teksta crteza`);
+  }
+  const defVan = doc.entities.filter((e) => e.type === 'ATTDEF' && TAG_INDEKS.test(String(e.oznaka || '')));
+  if (!indeks && !ai.length && defVan.length) {
+    greske.push(`nema indeksa: ${defVan[0].oznaka} je samo definicija atributa (ATTDEF) van bloka, AutoCAD tu prikazuje oznaku, ne broj: ` +
+      'od zaglavlja i definicija napravi blok (BLOCK), umetni ga (INSERT) i upisi indeks');
+  }
+
+  const av = atributi.find((a) => TAG_VEZBA.test(a.oznaka) && vezbaIz(a.v));
+  const vezba = av ? vezbaIz(av.v) : mv ? mv[1].toUpperCase() : null;
+  return {
+    indeks: (opcije.indeks || indeks || '').trim() || null,
+    vezba: (opcije.vezba || vezba || '').trim() || null,
+    greske: opcije.indeks ? [] : greske,
+    upozorenja: opcije.indeks ? [] : upozorenja,
+  };
+}
+
+/**
+ * DXF iz AutoCAD-a -> entiteti studija sa slojem i pogledom.
+ * @returns {{ ent: object[], grupa: number, preskoceno: object, upozorenja: string[], tumacenje: object }}
+ */
+function uEntitete(doc) {
+  const upozorenja = [...(doc.upozorenja || [])];
+  const preskoceno = {}, tumacenje = {}, skriveno = {};
+  const kontura = [], ose = [], izvor = new Map();   // izvor: entitet studija -> ime sloja u AutoCAD-u
+  const raz = razvijeno(doc);
+  if (raz.anonimni) upozorenja.push(`${raz.anonimni} anonimnih blokova (*U, npr. CENTERMARK/CENTERLINE) razvijeno u linije i ocenjeno`);
+  for (const [ime, k] of Object.entries(raz.imenovani)) upozorenja.push(`blok ${ime}: ${k} umetanja razvijeno u linije i ocenjeno`);
+  for (const [ime, k] of Object.entries(raz.nerazvijeni)) upozorenja.push(`blok ${ime}: ${k.n} umetanja se ne ocenjuje jer ${k.zasto}`);
+  for (const [ime, sv] of Object.entries(raz.saveti)) for (const t of sv) upozorenja.push(`blok, savet: ${ime} ${t}`);
+  for (const [ime, z] of Object.entries(raz.zaglavlja)) {
+    const o = [...z.oznake].join(', ');
+    upozorenja.push(`blok ${ime} je zaglavlje sa atributima${o ? ' (' + o + ')' : ''}: izvor indeksa i vezbe, ne ocenjuje se kao crtez`);
+  }
+  const ras = RAS.nadjiRasturene(raz.ent), naSlojuKota = {};
+  for (const e of raz.ent) {
+    if (e.papir || e.mreza) continue;   // citac je vec upozorio
+    if (e.type === 'DIMENSION') continue;   // kote ocenjuje predaja/kote.js
+    if (ras.izuzeti.has(e)) continue;   // deo rasturene kote
+    if (RAS.SLOJ_KOTA.test(e.layer || '')) {
+      if (OBRADJENO.has(e.type)) naSlojuKota[e.layer] = (naSlojuKota[e.layer] || 0) + 1;
+      continue;
+    }
+    if (!OBRADJENO.has(e.type)) { preskoceno[e.type] = (preskoceno[e.type] || 0) + 1; continue; }
+    const sl = doc.layers[e.layer] || {};
+    if (sl.iskljucen || sl.zamrznut) { skriveno[e.layer] = (skriveno[e.layer] || 0) + 1; continue; }
+    const delovi = e.type === 'LWPOLYLINE' ? razloziPoliliniju(e) : [e];
+    for (const d of delovi) {
+      if (d.type === 'LINE' ? !(d.p1 && d.p2) || Math.hypot(d.p2.x - d.p1.x, d.p2.y - d.p1.y) < 1e-9 : !(d.center && d.r > 0)) continue;
+      const t = tipZa(e, doc.layers);
+      if (!t.poImenu) tumacenje[e.layer] = t;
+      const n = d.type === 'LINE' ? { type: 'LINE', layer: t.tip, p1: d.p1, p2: d.p2 } : { type: d.type, layer: t.tip, center: d.center, r: d.r };
+      if (d.type === 'ARC') { n.startAngle = ugao(d.startAngle); n.endAngle = ugao(d.endAngle); }
+      (t.tip === 'OSE' ? ose : kontura).push(n);
+      izvor.set(n, e.layer);
+    }
+  }
+  const lst = izdvojiOkvir(kontura);
+  if (lst.okviri.length) {
+    const f = lst.okviri[lst.okviri.length - 1], mere = `${+(f.c - f.a).toFixed(1)} x ${+(f.d - f.b).toFixed(1)} mm`;
+    const zag = lst.zaglavlje.length;
+    upozorenja.push(`okvir lista ${mere}${lst.okviri.length > 1 ? ` (i ${lst.okviri.length - 1} spoljni)` : ''}`
+      + `${zag ? ' i zaglavlje' : ''} izuzeti iz ocene: ${lst.ivice.length + zag} linija se ne ocenjuje`);
+  }
+  // tumacenje sloja se pominje samo ako na tom sloju ostaje nesto sto se ocenjuje (sloj OKVIR ne)
+  const sp = spojiOse(ose);
+  for (const [n, e] of sp.izvor) izvor.set(n, izvor.get(e));
+  if (sp.procepi) upozorenja.push(`${sp.procepi} procepa u osi (do ${PROCEP_OSE} mm, npr. procep krsta CENTERMARK) spojeno: kolinearni komadi su jedna osa`);
+  const ocenjeni = new Set([...lst.kontura, ...sp.ose].map((n) => izvor.get(n)));
+  for (const ime of Object.keys(tumacenje)) if (!ocenjeni.has(ime)) delete tumacenje[ime];
+  for (const [ime, t] of Object.entries(tumacenje)) upozorenja.push(`sloj "${ime}" (tip linije ${t.lt}) ocenjen kao ${t.tip}; slojevi predaje su VIDLJIVE, NEVIDLJIVE i OSE`);
+  for (const [ime, n] of Object.entries(skriveno)) upozorenja.push(`sloj "${ime}" je iskljucen ili zamrznut: ${n} objekata se ne vidi i ne ocenjuje`);
+  if (ras.kote.length) {
+    const mere = ras.kote.map((k) => (k.mera === null ? k.vrsta : (k.vrsta === 'precnik' ? 'Ø' : '') + k.mera)).join(', ');
+    upozorenja.push(`${ras.kote.length} rasturenih kota (EXPLODE; mere ${mere}): ${ras.linija} linija i strelice nisu ni crtez ni kota i ne ocenjuju se kao crtez`);
+  }
+  for (const [ime, n] of Object.entries(naSlojuKota)) upozorenja.push(`sloj "${ime}": ${n} objekata koji nisu kota (DIMENSION) ne ocenjuje se kao crtez`);
+  const tipovi = Object.entries(preskoceno).map(([t, n]) => `${n} ${t}`).join(', ');
+  if (tipovi) upozorenja.push('ne ocenjuje se: ' + tipovi);
+  return { kontura: lst.kontura, ose: sp.ose, upozorenja, okviri: lst.okviri, rasturene: ras.kote };
+}
+
+/**
+ * Ocena .dxf predaje.
+ * @param {string} tekst sadrzaj DXF-a
+ * @param {{indeks?:string, vezba?:string, ime?:string}} [opcije]
+ * @returns {{ ispravan, greske[], upozorenja[], indeks, vezba, ocena, prijavljeno:null, dnevnik:null, izvor:'dxf', raspored, ent[], okviri[] }}
+ */
+function proveriDxf(tekst, opcije = {}) {
+  const greske = [], upozorenja = [];
+  const izv = { ispravan: false, greske, upozorenja, indeks: null, vezba: null, ocena: null, prijavljeno: null, dnevnik: null, izvor: 'dxf', raspored: null, ent: [] };
+  let doc;
+  try { doc = DXF.parseDxfDoc(tekst); } catch (e) { greske.push('DXF nije citljiv: ' + e.message); return izv; }
+  const oz = oznake(doc, opcije.ime, opcije);
+  izv.indeks = oz.indeks; izv.vezba = oz.vezba;
+  const r = uEntitete(doc);
+  upozorenja.push(...oz.upozorenja, ...r.upozorenja);
+  if (!oz.indeks) greske.push(...(oz.greske.length ? oz.greske : ['nema indeksa: upisi tekst "INDEKS 2024/0123" u crtez, atribut INDEKS u blok zaglavlja ili zadaj --indeks']));
+  if (!oz.vezba) greske.push('nema vezbe: upisi tekst "V01" u crtez, u ime fajla ili zadaj --vezba');
+  const oc = oz.indeks && oz.vezba ? C.ocekivanoZa(oz.vezba, oz.indeks) : null;
+  if (oz.vezba && oz.indeks && !oc) greske.push('nepoznata vezba ' + oz.vezba);
+
+  let grupe = grupisi(r.kontura).sort((p, q) => q.L - p.L);
+  if (!grupe.length) greske.push('nema konturnih linija (LINE, LWPOLYLINE, CIRCLE, ARC) na vidljivim slojevima');
+  else if (grupe.length < 3) greske.push(`nadjeno ${grupe.length} odvojenih pogleda, ocekivana 3 (nacrt, tlocrt, bokocrt)`);
+  else if (grupe.length > 3) {
+    // visak grupa (zalutale linije) ide najblizem od tri najveca pogleda i ocenjuje se kao visak u njemu
+    const glavne = grupe.slice(0, 3);
+    for (const g of grupe.slice(3)) {
+      const x = (g.ok.a + g.ok.c) / 2, y = (g.ok.b + g.ok.d) / 2;
+      const m = glavne.reduce((naj, h) => (rastojanje(h.ok, x, y) < rastojanje(naj.ok, x, y) ? h : naj));
+      m.ent.push(...g.ent); m.ok = spoji(m.ok, g.ok);
+    }
+    upozorenja.push(`${grupe.length - 3} odvojenih grupa linija van tri pogleda pridruzeno najblizem pogledu (ocenjuju se kao visak)`);
+    grupe = glavne;
+  }
+  // raspored po metodi E: najdesniji je bokocrt, od preostalih visi nacrt, nizi tlocrt
+  const cx = (g) => (g.ok.a + g.ok.c) / 2, cy = (g) => (g.ok.b + g.ok.d) / 2;
+  let poRasporedu = null;
+  if (grupe.length === 3) {
+    const bok = grupe.reduce((m, g) => (cx(g) > cx(m) ? g : m));
+    const [p, q] = grupe.filter((g) => g !== bok);
+    const nac = cy(p) >= cy(q) ? p : q, tlo = nac === p ? q : p;
+    poRasporedu = grupe.map((g) => (g === bok ? 'bokocrt' : g === nac ? 'nacrt' : 'tlocrt'));
+    if (!(bok.ok.a > nac.ok.c) || !(tlo.ok.d < nac.ok.b)) upozorenja.push('raspored nije metoda E (tlocrt ispod nacrta, bokocrt desno od nacrta)');
+  }
+  if (oc && grupe.length) {
+    const ocena = (imena) => G.oceni(oc.pogledi, C.predatoIzEntiteta(saPogledima(grupe, imena, r.ose)));
+    const sve = dodele(grupe.length).map((imena) => ({ imena, r: ocena(imena) }));
+    const naj = sve.reduce((m, x) => (x.r.poeni > m.r.poeni ? x : m));
+    const izbor = poRasporedu ? sve.find((x) => x.imena.join() === poRasporedu.join()) : naj;
+    if (poRasporedu && naj.r.poeni > izbor.r.poeni) {
+      upozorenja.push(`pogledi su zamenjeni: kao ${naj.imena.join('/')} crtez bi imao ${naj.r.poeni} poena; ocena ostaje po rasporedu metode E`);
+    }
+    izv.raspored = Object.fromEntries(grupe.map((g, i) => [izbor.imena[i], { x: +g.ok.a.toFixed(3), y: +g.ok.b.toFixed(3) }]));
+    izv.ent = saPogledima(grupe, izbor.imena, r.ose);
+    const q = izbor.r;
+    izv.ocena = { poeni: q.poeni, tacno: q.tacno, pokrivenost: q.pokrivenost, visak: q.visak,
+      linija: izv.ent.filter((e) => e.type === 'LINE').length,
+      pogledi: Object.fromEntries(Object.entries(q.pogledi).map(([k, v]) => [k, v.tacno])), razlika: G.razlikaNaCrtezu(q) };
+  } else izv.ent = [...r.kontura, ...r.ose];
+  // kote: odvojena ocena; crtez bez kota je nepotpun tek od nedelje kotiranja
+  izv.kote = oc ? K.oceniKote(doc.entities, [...r.kontura, ...r.ose], P.teloZa(oc.v, oc.parametri),
+    { obavezne: KUR.nedeljaVezbe(oc.v.id) >= NEDELJA_KOTA, rasturene: r.rasturene, raspored: izv.raspored }) : null;
+  if (izv.kote) upozorenja.push(`kote: ${izv.kote.poeni} poena (${izv.kote.kota} kota)` + (izv.kote.greske.length ? '; ' + izv.kote.greske.join('; ') : ''));
+  if (izv.kote && izv.kote.preporuke.length) upozorenja.push('kote, preporuka: ' + izv.kote.preporuke.join('; '));
+  if (izv.ocena) for (const s of savetOsa(izv.ocena.razlika, izv.ent)) upozorenja.push('ose, savet: ' + s);
+  izv.okviri = r.okviri.map((o) => ({ a: +o.a.toFixed(3), b: +o.b.toFixed(3), c: +o.c.toFixed(3), d: +o.d.toFixed(3) }));
+  upozorenja.push('DXF iz AutoCAD-a nema dnevnik rada ni otisak: ocena je samo iz crteza');
+  izv.ispravan = greske.length === 0;
+  return izv;
+}
+
+/**
+ * Savet uz predugu osu kruga (poeni se ne menjaju; visak ose vec obara ocenu).
+ * Osa kroz centar kruga sme da prelazi krug za OSA_PREPUST do OSA_PREPUST + 3 mm. Ako je preduga a prepust
+ * odgovara koncentricnom luku (V16: rupa u centru zaobljenja R), AutoCAD-ov CENTERMARK je kliknut na luk, ne na rupu:
+ * CENTERMARK pravi osu r + CENTEREXE od kruga ili luka koji izaberes (proba AutoCAD 2025, F16).
+ */
+function savetOsa(razlika, ent) {
+  const komadi = (razlika && razlika.komadi) || [];
+  const visak = komadi.filter((k) => k.tip === 'ose' && k.vrsta === 'visak');
+  const MIN = P.OSA_PREPUST, MAX = P.OSA_PREPUST + 3, E = 0.05, mm = (v) => String(+v.toFixed(2)).replace('.', ',');
+  const kratke = savetKratkaOsa(komadi, ent, MIN, MAX, E, mm);
+  if (!visak.length) return kratke;
+  const rupe = ent.filter((e) => e.type === 'CIRCLE' && e.layer !== 'OSE');
+  const lukovi = ent.filter((e) => (e.type === 'ARC' || e.type === 'CIRCLE') && e.layer !== 'OSE');
+  const ose = ent.filter((e) => e.type === 'LINE' && e.layer === 'OSE');
+  const naOsi = (k, c) => (Math.abs(k.x1 - c.x) < E && Math.abs(k.x2 - c.x) < E) || (Math.abs(k.y1 - c.y) < E && Math.abs(k.y2 - c.y) < E);
+  const grupe = new Map();
+  for (const rupa of rupe) {
+    const c = rupa.center;
+    if (!visak.some((k) => naOsi(k, c) && Math.hypot((k.x1 + k.x2) / 2 - c.x, (k.y1 + k.y2) / 2 - c.y) < rupa.r + 30)) continue;
+    // najveci domet ose od centra (komad ose kroz centar, ne susedna osa na istoj pravoj)
+    let L = 0;
+    for (const o of ose) {
+      const k = { x1: o.p1.x, y1: o.p1.y, x2: o.p2.x, y2: o.p2.y };
+      if (!naOsi(k, c)) continue;
+      const d1 = Math.hypot(o.p1.x - c.x, o.p1.y - c.y), d2 = Math.hypot(o.p2.x - c.x, o.p2.y - c.y);
+      const prolazi = (o.p1.x - c.x) * (o.p2.x - c.x) + (o.p1.y - c.y) * (o.p2.y - c.y) <= E;
+      if (prolazi) L = Math.max(L, d1, d2);
+    }
+    if (L - rupa.r <= MAX + E) continue;
+    const luk = lukovi.filter((e) => e !== rupa && e.r > rupa.r + E && Math.hypot(e.center.x - c.x, e.center.y - c.y) < E)
+      .find((e) => L - e.r > 0 && L - e.r <= MAX + E);
+    const tekst = luk
+      ? `osa rupe Ø${mm(2 * rupa.r)} prelazi rupu za ${mm(L - rupa.r)} mm (dozvoljeno ${MIN}-${MAX} mm) jer prati luk R${mm(luk.r)}: oznaka centra je postavljena na luk; CENTERMARK klikni na rupu Ø${mm(2 * rupa.r)}`
+      : `osa kruga Ø${mm(2 * rupa.r)} prelazi krug za ${mm(L - rupa.r)} mm (dozvoljeno ${MIN}-${MAX} mm)`;
+    grupe.set(tekst, (grupe.get(tekst) || 0) + 1);
+  }
+  return [...kratke, ...[...grupe].map(([t, n]) => (n > 1 ? `${n}x ` : '') + t)];
+}
+
+/** CENTEREXE bez sablona (acad.dwt), izmereno u AutoCAD 2025 (F15). */
+const CENTEREXE_ACAD = 0.12;
+
+/**
+ * Savet uz prekratku osu (F18; poeni se ne menjaju, nedostajuci kraj ose vec obara ocenu).
+ * Komad ose "nedostaje" koji se nastavlja na kraj postojece ose na sloju OSE znaci da osa postoji,
+ * ali prelazi konturu manje od OSA_PREPUST: prepust studenta = OSA_PREPUST - duzina komada.
+ * Ako je prepust svuda CENTEREXE 0,12 (acad.dwt), uzrok je sablon: imenuje se CENTEREXE 3,5. AutoCAD 2025 (F18,
+ * 63_F18_kratka_osa/f18.scr): postojeca oznaka zadrzava 0,12 i posle SETVAR 3,5, REGEN i promene r kruga; samo nova uzima 3,5.
+ */
+function savetKratkaOsa(komadi, ent, MIN, MAX, E, mm) {
+  const ose = ent.filter((e) => e.type === 'LINE' && e.layer === 'OSE');
+  const prepusti = [];
+  for (const k of komadi) {
+    if (k.tip !== 'ose' || k.vrsta !== 'nedostaje') continue;
+    const dk = Math.hypot(k.x2 - k.x1, k.y2 - k.y1);
+    if (dk < E || dk > MIN + E) continue;
+    const ux = (k.x2 - k.x1) / dk, uy = (k.y2 - k.y1) / dk;
+    const nastavlja = ose.some((o) => {
+      const dx = o.p2.x - o.p1.x, dy = o.p2.y - o.p1.y, L = Math.hypot(dx, dy);
+      if (L < E || Math.abs(dx * uy - dy * ux) / L > 0.01) return false;   // nije paralelna
+      const kraj = [o.p1, o.p2], dalji = (p, q) => Math.hypot(p.x - q.x, p.y - q.y);
+      return kraj.some((p, i) => {
+        const drugi = kraj[1 - i];
+        const [bliz, dal] = dalji({ x: k.x1, y: k.y1 }, p) < E ? [{ x: k.x1, y: k.y1 }, { x: k.x2, y: k.y2 }]
+          : dalji({ x: k.x2, y: k.y2 }, p) < E ? [{ x: k.x2, y: k.y2 }, { x: k.x1, y: k.y1 }] : [null, null];
+        return bliz && dalji(dal, drugi) > L + dk - E;   // komad ide van ose, ne preko nje
+      });
+    });
+    if (nastavlja) prepusti.push(MIN - dk);
+  }
+  if (!prepusti.length) return [];
+  const n = prepusti.length, j = n % 10, d = n % 100;
+  const kraj = `${n} ${j === 1 && d !== 11 ? 'kraju' : j >= 2 && j <= 4 && (d < 12 || d > 14) ? 'kraja' : 'krajeva'}`;
+  if (prepusti.every((p) => Math.abs(p - CENTEREXE_ACAD) < 0.02)) {
+    return [`osa prelazi konturu samo za ${mm(CENTEREXE_ACAD)} mm na ${kraj} (dozvoljeno ${MIN}-${MAX} mm): to je CENTEREXE ${mm(CENTEREXE_ACAD)} iz sablona acad.dwt; postavi CENTEREXE 3,5 (ili crtaj iz acadiso.dwt), pa postojece ose obrisi i ponovo postavi CENTERMARK/CENTERLINE: nova vrednost vazi samo za nove oznake`];
+  }
+  const najm = Math.min(...prepusti), najv = Math.max(...prepusti);
+  const raspon = najv - najm < 0.01 ? mm(najm) : `${mm(najm)}-${mm(najv)}`;
+  return [`osa prelazi konturu samo za ${raspon} mm na ${kraj} (dozvoljeno ${MIN}-${MAX} mm): produzi ose (LENGTHEN) ili postavi CENTEREXE 3,5`];
+}
+
+module.exports = { NEDELJA_KOTA, PROCEP_OSE, proveriDxf, savetOsa, savetKratkaOsa, CENTEREXE_ACAD, uEntitete, razvijBlok, blokZaRazvoj, razvijeno, saveteBloka, spojiOse, izdvojiOkvir, iviceOkvira, razloziPoliliniju, segment, grupisi, oznake, tipZa, DODIR };
+
+};
+  defs["predaja/qr.js"] = function (module, exports, require) {
+'use strict';
+/* cad-lab · QR kod (ISO/IEC 18004), cist JS, bez zavisnosti.
+ *
+ * Obim (namerno uzak): bajt-rezim (UTF-8), nivoi zastite L i M, verzije 1–10 (do 213 bajtova na M).
+ * To pokriva link do studija sa indeksom i vezbom (~60–120 znakova). Maska se bira po cetiri
+ * kaznena pravila standarda.
+ *
+ * Proveravano u tests/qr.test.js: Reed–Solomon prema poznatom primeru "HELLO WORLD" 1-M,
+ * format i verzija prema poznatim konstantama, i povratno citanje nezavisnim dekoderom.
+ * Granica: citanje pravom kamerom telefona nije automatski provereno na ovom telu.
+ *
+ * Radi u Node-u (tools/qr-listic.js) i u pregledacu (bundle).
+ */
+
+// [ecPoBloku, blokovaG1, podatakaG1, blokovaG2, podatakaG2] po verziji 1..10
+const TABELA = {
+  L: [null, [7, 1, 19, 0, 0], [10, 1, 34, 0, 0], [15, 1, 55, 0, 0], [20, 1, 80, 0, 0], [26, 1, 108, 0, 0],
+    [18, 2, 68, 0, 0], [20, 2, 78, 0, 0], [24, 2, 97, 0, 0], [30, 2, 116, 0, 0], [18, 2, 68, 2, 69]],
+  M: [null, [10, 1, 16, 0, 0], [16, 1, 28, 0, 0], [26, 1, 44, 0, 0], [18, 2, 32, 0, 0], [24, 2, 43, 0, 0],
+    [16, 4, 27, 0, 0], [18, 4, 31, 0, 0], [22, 2, 38, 2, 39], [22, 3, 36, 2, 37], [26, 4, 43, 1, 44]],
+};
+const EC_BITI = { L: 1, M: 0 };
+const PORAVNANJE = [null, [], [6, 18], [6, 22], [6, 26], [6, 30], [6, 34], [6, 22, 38], [6, 24, 42], [6, 26, 46], [6, 28, 50]];
+const MAX_VERZIJA = 10;
+
+// ------------------------------------------------------------ GF(256), polinom 0x11D
+const EXP = new Uint8Array(512), LOG = new Uint8Array(256);
+(function () { let x = 1; for (let i = 0; i < 255; i++) { EXP[i] = x; LOG[x] = i; x <<= 1; if (x & 0x100) x ^= 0x11d; } for (let i = 255; i < 512; i++) EXP[i] = EXP[i - 255]; })();
+const gfMul = (a, b) => (a === 0 || b === 0 ? 0 : EXP[LOG[a] + LOG[b]]);
+
+function generator(n) { // (x - a^0)(x - a^1)...(x - a^(n-1)), koeficijenti od najviseg stepena
+  let g = [1];
+  for (let i = 0; i < n; i++) {
+    const r = new Array(g.length + 1).fill(0);
+    for (let j = 0; j < g.length; j++) { r[j] ^= g[j]; r[j + 1] ^= gfMul(g[j], EXP[i]); }
+    g = r;
+  }
+  return g;
+}
+function rsOstatak(podaci, n) {
+  const g = generator(n), r = new Array(n).fill(0);
+  for (const b of podaci) {
+    const f = b ^ r.shift(); r.push(0);
+    if (f) for (let j = 0; j < n; j++) r[j] ^= gfMul(g[j + 1], f);
+  }
+  return r;
+}
+
+// ------------------------------------------------------------ kapacitet
+function sirovihBita(v) { // broj modula za podatke+EC posle svih funkcijskih sara
+  let r = (16 * v + 128) * v + 64;
+  if (v >= 2) { const na = Math.floor(v / 7) + 2; r -= (25 * na - 10) * na - 55; if (v >= 7) r -= 36; }
+  return r;
+}
+function podatakaKodnih(v, nivo) { const t = TABELA[nivo][v]; return t[1] * t[2] + t[3] * t[4]; }
+function kapacitetBajtova(v, nivo) { return Math.floor((podatakaKodnih(v, nivo) * 8 - 4 - (v < 10 ? 8 : 16)) / 8); }
+
+function utf8(s) {
+  if (typeof TextEncoder !== 'undefined') return Array.from(new TextEncoder().encode(s));
+  return Array.from(Buffer.from(s, 'utf8'));
+}
+
+// ------------------------------------------------------------ kodne reci
+function kodneReci(bajtovi, v, nivo) {
+  const biti = [];
+  const dodaj = (val, n) => { for (let i = n - 1; i >= 0; i--) biti.push((val >>> i) & 1); };
+  dodaj(4, 4); dodaj(bajtovi.length, v < 10 ? 8 : 16);
+  for (const b of bajtovi) dodaj(b, 8);
+  const kap = podatakaKodnih(v, nivo) * 8;
+  dodaj(0, Math.min(4, kap - biti.length));
+  while (biti.length % 8) biti.push(0);
+  const podaci = [];
+  for (let i = 0; i < biti.length; i += 8) { let b = 0; for (let j = 0; j < 8; j++) b = (b << 1) | biti[i + j]; podaci.push(b); }
+  for (let p = 0xec; podaci.length < kap / 8; p ^= 0xec ^ 0x11) podaci.push(p);
+  return podaci;
+}
+function prepleti(podaci, v, nivo) {
+  const [ec, b1, d1, b2, d2] = TABELA[nivo][v];
+  const blokovi = []; let k = 0;
+  for (let i = 0; i < b1 + b2; i++) { const n = i < b1 ? d1 : d2; const d = podaci.slice(k, k + n); k += n; blokovi.push({ d, e: rsOstatak(d, ec) }); }
+  const out = [], maxD = Math.max(d1, d2);
+  for (let i = 0; i < maxD; i++) for (const b of blokovi) if (i < b.d.length) out.push(b.d[i]);
+  for (let i = 0; i < ec; i++) for (const b of blokovi) out.push(b.e[i]);
+  return out;
+}
+
+// ------------------------------------------------------------ BCH format i verzija
+function formatBiti(nivo, maska) {
+  const d = (EC_BITI[nivo] << 3) | maska; let r = d;
+  for (let i = 0; i < 10; i++) r = (r << 1) ^ ((r >>> 9) * 0x537);
+  return ((d << 10) | r) ^ 0x5412;
+}
+function verzijaBiti(v) {
+  let r = v;
+  for (let i = 0; i < 12; i++) r = (r << 1) ^ ((r >>> 11) * 0x1f25);
+  return (v << 12) | r;
+}
+
+const MASKE = [
+  (x, y) => (x + y) % 2 === 0, (x, y) => y % 2 === 0, (x) => x % 3 === 0, (x, y) => (x + y) % 3 === 0,
+  (x, y) => (Math.floor(x / 3) + Math.floor(y / 2)) % 2 === 0, (x, y) => ((x * y) % 2) + ((x * y) % 3) === 0,
+  (x, y) => (((x * y) % 2) + ((x * y) % 3)) % 2 === 0, (x, y) => (((x + y) % 2) + ((x * y) % 3)) % 2 === 0,
+];
+
+// ------------------------------------------------------------ matrica
+function osnovnaMatrica(v) {
+  const n = 17 + 4 * v;
+  const m = Array.from({ length: n }, () => new Array(n).fill(false));
+  const fn = Array.from({ length: n }, () => new Array(n).fill(false));
+  const set = (x, y, c) => { if (x >= 0 && y >= 0 && x < n && y < n) { m[y][x] = c; fn[y][x] = true; } };
+  for (let i = 0; i < n; i++) { set(6, i, i % 2 === 0); set(i, 6, i % 2 === 0); } // tajming
+  const trazilo = (cx, cy) => { for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) { const d = Math.max(Math.abs(dx), Math.abs(dy)); set(cx + dx, cy + dy, d !== 2 && d !== 4); } };
+  trazilo(3, 3); trazilo(n - 4, 3); trazilo(3, n - 4);
+  const pa = PORAVNANJE[v];
+  for (const ay of pa) for (const ax of pa) {
+    if ((ax === 6 && ay === 6) || (ax === 6 && ay === pa[pa.length - 1]) || (ay === 6 && ax === pa[pa.length - 1])) continue;
+    for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) set(ax + dx, ay + dy, Math.max(Math.abs(dx), Math.abs(dy)) !== 1);
+  }
+  upisiFormat(m, fn, n, 0, 'M'); // rezervacija; prava vrednost posle izbora maske
+  if (v >= 7) { const b = verzijaBiti(v); for (let i = 0; i < 18; i++) { const c = ((b >>> i) & 1) === 1, a = n - 11 + (i % 3), bb = Math.floor(i / 3); set(a, bb, c); set(bb, a, c); } }
+  return { n, m, fn };
+}
+function upisiFormat(m, fn, n, maska, nivo) {
+  const b = formatBiti(nivo, maska), bit = (i) => ((b >>> i) & 1) === 1;
+  const set = (x, y, c) => { m[y][x] = c; fn[y][x] = true; };
+  for (let i = 0; i <= 5; i++) set(8, i, bit(i));
+  set(8, 7, bit(6)); set(8, 8, bit(7)); set(7, 8, bit(8));
+  for (let i = 9; i < 15; i++) set(14 - i, 8, bit(i));
+  for (let i = 0; i < 8; i++) set(n - 1 - i, 8, bit(i));
+  for (let i = 8; i < 15; i++) set(8, n - 15 + i, bit(i));
+  set(8, n - 8, true); // tamni modul
+}
+function upisiPodatke(m, fn, n, reci) {
+  let i = 0; const ukupno = reci.length * 8;
+  for (let desno = n - 1; desno >= 1; desno -= 2) {
+    if (desno === 6) desno = 5;
+    const nagore = ((desno + 1) & 2) === 0;
+    for (let k = 0; k < n; k++) for (let j = 0; j < 2; j++) {
+      const x = desno - j, y = nagore ? n - 1 - k : k;
+      if (fn[y][x]) continue;
+      m[y][x] = i < ukupno ? ((reci[i >>> 3] >>> (7 - (i & 7))) & 1) === 1 : false;
+      i++;
+    }
+  }
+}
+function primeniMasku(m, fn, n, maska) {
+  const f = MASKE[maska];
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (!fn[y][x] && f(x, y)) m[y][x] = !m[y][x];
+}
+function kazna(m, n) {
+  let p = 0;
+  const linija = (get) => {
+    let run = 1;
+    for (let i = 1; i <= n; i++) {
+      if (i < n && get(i) === get(i - 1)) run++;
+      else { if (run >= 5) p += 3 + (run - 5); run = 1; }
+    }
+    const s = Array.from({ length: n }, (_, i) => (get(i) ? '1' : '0')).join('');
+    const pad = '0000' + s + '0000';
+    for (const uzorak of ['00001011101', '10111010000']) { let k = pad.indexOf(uzorak); while (k !== -1) { p += 40; k = pad.indexOf(uzorak, k + 1); } }
+  };
+  for (let y = 0; y < n; y++) linija((x) => m[y][x]);
+  for (let x = 0; x < n; x++) linija((y) => m[y][x]);
+  for (let y = 0; y < n - 1; y++) for (let x = 0; x < n - 1; x++) { const c = m[y][x]; if (c === m[y][x + 1] && c === m[y + 1][x] && c === m[y + 1][x + 1]) p += 3; }
+  let tamnih = 0; for (const r of m) for (const c of r) if (c) tamnih++;
+  const uk = n * n;
+  p += (Math.ceil(Math.abs(tamnih * 20 - uk * 10) / uk) - 1) * 10;
+  return p;
+}
+
+/** napravi(tekst, {nivo:'M', verzija?, maska?}) -> {verzija, nivo, maska, n, moduli: boolean[y][x]} */
+function napravi(tekst, opts = {}) {
+  const nivo = opts.nivo || 'M';
+  if (!TABELA[nivo]) throw new Error(`qr: nivo ${nivo} nije podrzan (L, M)`);
+  const bajtovi = utf8(String(tekst));
+  let v = opts.verzija || 1;
+  while (v <= MAX_VERZIJA && kapacitetBajtova(v, nivo) < bajtovi.length) { if (opts.verzija) break; v++; }
+  if (v > MAX_VERZIJA || kapacitetBajtova(v, nivo) < bajtovi.length) throw new Error(`qr: ${bajtovi.length} B ne staje u verziju <= ${MAX_VERZIJA}-${nivo}`);
+  const reci = prepleti(kodneReci(bajtovi, v, nivo), v, nivo);
+  let naj = null;
+  for (let maska = 0; maska < 8; maska++) {
+    if (opts.maska !== undefined && opts.maska !== maska) continue;
+    const { n, m, fn } = osnovnaMatrica(v);
+    upisiPodatke(m, fn, n, reci); primeniMasku(m, fn, n, maska); upisiFormat(m, fn, n, maska, nivo);
+    const k = kazna(m, n);
+    if (!naj || k < naj.kazna) naj = { verzija: v, nivo, maska, n, moduli: m, kazna: k };
+  }
+  return naj;
+}
+
+/** uSvg(qr, {modul:4, tiha:4, boja}) -> SVG tekst; tiha zona od 4 modula po standardu */
+function uSvg(qr, opts = {}) {
+  const tiha = opts.tiha === undefined ? 4 : opts.tiha, uk = qr.n + 2 * tiha, mod = opts.modul || 4;
+  let d = '';
+  for (let y = 0; y < qr.n; y++) for (let x = 0; x < qr.n; x++) if (qr.moduli[y][x]) d += `M${x + tiha},${y + tiha}h1v1h-1z`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${uk} ${uk}" width="${uk * mod}" height="${uk * mod}" shape-rendering="crispEdges" role="img"${opts.naslov ? ` aria-label="${String(opts.naslov).replace(/"/g, '&quot;')}"` : ''}>` +
+    `<rect width="${uk}" height="${uk}" fill="#fff"/><path d="${d}" fill="${opts.boja || '#000'}"/></svg>`;
+}
+
+module.exports = { napravi, uSvg, kapacitetBajtova, sirovihBita, podatakaKodnih, rsOstatak, formatBiti, verzijaBiti, kodneReci, prepleti, TABELA, PORAVNANJE, MAX_VERZIJA };
+
+};
+  g.cadlab = { require: function (id) { return load(id); } };
+})(typeof window !== "undefined" ? window : globalThis);

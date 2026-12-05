@@ -1,0 +1,242 @@
+{
+ "schema": "cad-lab-vezba/v1",
+ "id": "V14",
+ "nivo": 5,
+ "naziv": "Postolje sa valjkom",
+ "cilj": "Valjak na postolju: krug u tlocrtu, pravougaonik valjka na postolju u nacrtu i bokocrtu; centar kruga se hvata OSNAP-om (MID, CEN); osa valjka na sloju OSE u sva tri pogleda.",
+ "komande": [
+  "LINE",
+  "CIRCLE",
+  "OSNAP",
+  "OFFSET",
+  "LAYER"
+ ],
+ "indeks": "primer",
+ "parametri": {
+  "a": 80,
+  "b": 50,
+  "h1": 15,
+  "d": 20,
+  "h2": 30
+ },
+ "telo": {
+  "dx": [
+   80
+  ],
+  "dy": [
+   50
+  ],
+  "dz": [
+   15
+  ],
+  "slojevi": [
+   [
+    "#"
+   ]
+  ],
+  "valjci": [
+   {
+    "tip": "valjak",
+    "x": 40,
+    "y": 25,
+    "r": 10,
+    "z0": 15,
+    "z1": 45
+   }
+  ]
+ },
+ "metoda": "E",
+ "raspored": {
+  "nacrt": {
+   "x": 0,
+   "y": 0
+  },
+  "tlocrt": {
+   "x": 0,
+   "y": -70
+  },
+  "bokocrt": {
+   "x": 100,
+   "y": 0
+  }
+ },
+ "resenje": {
+  "nacrt": {
+   "vidljive": [
+    {
+     "x1": 0,
+     "y1": 0,
+     "x2": 0,
+     "y2": 15
+    },
+    {
+     "x1": 80,
+     "y1": 0,
+     "x2": 80,
+     "y2": 15
+    },
+    {
+     "x1": 0,
+     "y1": 0,
+     "x2": 80,
+     "y2": 0
+    },
+    {
+     "x1": 0,
+     "y1": 15,
+     "x2": 80,
+     "y2": 15
+    },
+    {
+     "x1": 30,
+     "y1": 15,
+     "x2": 30,
+     "y2": 45
+    },
+    {
+     "x1": 50,
+     "y1": 15,
+     "x2": 50,
+     "y2": 45
+    },
+    {
+     "x1": 30,
+     "y1": 45,
+     "x2": 50,
+     "y2": 45
+    }
+   ],
+   "nevidljive": [],
+   "sirina": 80,
+   "visina": 45,
+   "lukovi": {
+    "vidljive": [],
+    "nevidljive": []
+   },
+   "ose": [
+    {
+     "x1": 40,
+     "y1": 13,
+     "x2": 40,
+     "y2": 47
+    }
+   ]
+  },
+  "tlocrt": {
+   "vidljive": [
+    {
+     "x1": 0,
+     "y1": 0,
+     "x2": 0,
+     "y2": 50
+    },
+    {
+     "x1": 80,
+     "y1": 0,
+     "x2": 80,
+     "y2": 50
+    },
+    {
+     "x1": 0,
+     "y1": 0,
+     "x2": 80,
+     "y2": 0
+    },
+    {
+     "x1": 0,
+     "y1": 50,
+     "x2": 80,
+     "y2": 50
+    }
+   ],
+   "nevidljive": [],
+   "sirina": 80,
+   "visina": 50,
+   "lukovi": {
+    "vidljive": [
+     {
+      "cx": 40,
+      "cy": 25,
+      "r": 10
+     }
+    ],
+    "nevidljive": []
+   },
+   "ose": [
+    {
+     "x1": 28,
+     "y1": 25,
+     "x2": 52,
+     "y2": 25
+    },
+    {
+     "x1": 40,
+     "y1": 13,
+     "x2": 40,
+     "y2": 37
+    }
+   ]
+  },
+  "bokocrt": {
+   "vidljive": [
+    {
+     "x1": 0,
+     "y1": 0,
+     "x2": 0,
+     "y2": 15
+    },
+    {
+     "x1": 50,
+     "y1": 0,
+     "x2": 50,
+     "y2": 15
+    },
+    {
+     "x1": 0,
+     "y1": 0,
+     "x2": 50,
+     "y2": 0
+    },
+    {
+     "x1": 0,
+     "y1": 15,
+     "x2": 50,
+     "y2": 15
+    },
+    {
+     "x1": 35,
+     "y1": 15,
+     "x2": 35,
+     "y2": 45
+    },
+    {
+     "x1": 15,
+     "y1": 15,
+     "x2": 15,
+     "y2": 45
+    },
+    {
+     "x1": 15,
+     "y1": 45,
+     "x2": 35,
+     "y2": 45
+    }
+   ],
+   "nevidljive": [],
+   "sirina": 50,
+   "visina": 45,
+   "lukovi": {
+    "vidljive": [],
+    "nevidljive": []
+   },
+   "ose": [
+    {
+     "x1": 25,
+     "y1": 13,
+     "x2": 25,
+     "y2": 47
+    }
+   ]
+  }
+ }
+}

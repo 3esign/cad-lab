@@ -1,0 +1,15 @@
+(setvar "CMDECHO" 0)
+(defun blktekst (ime / e d r) (setq e (tblobjname "BLOCK" ime) r "") (while (setq e (entnext e)) (setq d (entget e)) (if (member (cdr (assoc 0 d)) '("TEXT" "MTEXT")) (setq r (strcat r "[" (cdr (assoc 1 d)) "]")))) r)
+(defun kote (oznaka / ss i d x) (setq ss (ssget "_X" '((0 . "DIMENSION"))) i 0) (princ (strcat "\nREZ " oznaka " DIMDSEP=" (getvar "DIMDSEP") " DIMSTYLE=" (getvar "DIMSTYLE"))) (while (and ss (< i (sslength ss))) (setq d (entget (ssname ss i) '("ACAD")) x (assoc -3 d)) (princ (strcat "\nREZ " oznaka " " (cdr (assoc 2 d)) " mera=" (rtos (cdr (assoc 42 d)) 2 4) " blok=" (blktekst (cdr (assoc 2 d))) " xdata=" (if x "da" "ne"))) (setq i (1+ i))) (princ))
+(setvar "FILEDIA" 0)
+(defun pomeri (/ ss i e d p v) (setq ss (ssget "_X" '((0 . "DIMENSION"))) i 0) (while (and ss (< i (sslength ss))) (setq e (ssname ss i) d (entget e) v (logand (cdr (assoc 70 d)) 7) p (assoc (if (member v '(3 4)) 11 13) d)) (entmod (subst (cons (car p) (mapcar '+ (cdr p) '(0.001 0 0))) p d)) (entupd e) (setq i (1+ i))) (princ))
+(kote "uvoz")
+(pomeri)
+(kote "pomeri")
+(setvar "OSMODE" 0)
+(command "_.ZOOM" "_E")
+(command "_.DIMDIAMETER" (list 77.0 -82.0) (list 95.0 -65.0))
+(command "_.DIMRADIUS" (list 77.656854 -22.343146) (list 95.0 -10.0))
+(kote "nova")
+_.DXFOUT "<sesija>/izlaz/v16_posle_R12.dxf" _V R12 16
+_.QUIT _Y

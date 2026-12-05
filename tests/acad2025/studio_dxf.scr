@@ -1,0 +1,11 @@
+(setvar "CMDECHO" 0)
+(setvar "FILEDIA" 0)
+(defun kotelist (oznaka / ss i d) (setq ss (ssget "_X" '((0 . "DIMENSION")))) (princ (strcat "\nKOTA_BROJ " oznaka " " (itoa (if ss (sslength ss) 0)))) (setq i 0) (while (and ss (< i (sslength ss))) (setq d (entget (ssname ss i))) (princ (strcat "\nKOTA " oznaka " blok=" (cdr (assoc 2 d)) " mera=" (rtos (cdr (assoc 42 d)) 2 6) " tekst=[" (cdr (assoc 1 d)) "] sloj=" (cdr (assoc 8 d)) " vrsta=" (itoa (cdr (assoc 70 d))))) (setq i (1+ i))) (princ))
+(kotelist "uvoz")
+(princ (strcat "\nSLOJ_KOTE " (if (tblsearch "LAYER" "KOTE") "da" "ne")))
+_.DXFOUT "<sesija>/izlaz/v13_uvoz_2018.dxf" 16
+_.DXFOUT "<sesija>/izlaz/v13_uvoz_R12.dxf" _V R12 16
+(command "_.-DIMSTYLE" "_A" (ssget "_X" '((0 . "DIMENSION"))) "")
+(kotelist "posle_apply")
+_.DXFOUT "<sesija>/izlaz/v13_apply_2018.dxf" 16
+_.QUIT _Y

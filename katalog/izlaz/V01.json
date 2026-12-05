@@ -1,0 +1,145 @@
+{
+ "schema": "cad-lab-vezba/v1",
+ "id": "V01",
+ "nivo": 1,
+ "naziv": "Kvadar",
+ "cilj": "LINE sa relativnim koordinatama (@a,0), zatvoren pravougaonik, tri pogleda u metodi E.",
+ "komande": [
+  "LINE",
+  "RECTANG",
+  "OSNAP",
+  "ORTHO"
+ ],
+ "indeks": "primer",
+ "parametri": {
+  "a": 50,
+  "b": 35,
+  "c": 40
+ },
+ "telo": {
+  "dx": [
+   50
+  ],
+  "dy": [
+   35
+  ],
+  "dz": [
+   40
+  ],
+  "slojevi": [
+   [
+    "#"
+   ]
+  ]
+ },
+ "metoda": "E",
+ "raspored": {
+  "nacrt": {
+   "x": 0,
+   "y": 0
+  },
+  "tlocrt": {
+   "x": 0,
+   "y": -55
+  },
+  "bokocrt": {
+   "x": 70,
+   "y": 0
+  }
+ },
+ "resenje": {
+  "nacrt": {
+   "vidljive": [
+    {
+     "x1": 0,
+     "y1": 0,
+     "x2": 0,
+     "y2": 40
+    },
+    {
+     "x1": 50,
+     "y1": 0,
+     "x2": 50,
+     "y2": 40
+    },
+    {
+     "x1": 0,
+     "y1": 0,
+     "x2": 50,
+     "y2": 0
+    },
+    {
+     "x1": 0,
+     "y1": 40,
+     "x2": 50,
+     "y2": 40
+    }
+   ],
+   "nevidljive": [],
+   "sirina": 50,
+   "visina": 40
+  },
+  "tlocrt": {
+   "vidljive": [
+    {
+     "x1": 0,
+     "y1": 0,
+     "x2": 0,
+     "y2": 35
+    },
+    {
+     "x1": 50,
+     "y1": 0,
+     "x2": 50,
+     "y2": 35
+    },
+    {
+     "x1": 0,
+     "y1": 0,
+     "x2": 50,
+     "y2": 0
+    },
+    {
+     "x1": 0,
+     "y1": 35,
+     "x2": 50,
+     "y2": 35
+    }
+   ],
+   "nevidljive": [],
+   "sirina": 50,
+   "visina": 35
+  },
+  "bokocrt": {
+   "vidljive": [
+    {
+     "x1": 0,
+     "y1": 0,
+     "x2": 0,
+     "y2": 40
+    },
+    {
+     "x1": 35,
+     "y1": 0,
+     "x2": 35,
+     "y2": 40
+    },
+    {
+     "x1": 0,
+     "y1": 0,
+     "x2": 35,
+     "y2": 0
+    },
+    {
+     "x1": 0,
+     "y1": 40,
+     "x2": 35,
+     "y2": 40
+    }
+   ],
+   "nevidljive": [],
+   "sirina": 35,
+   "visina": 40
+  }
+ }
+}

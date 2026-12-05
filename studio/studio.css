@@ -1,0 +1,100 @@
+/* cad-lab studio — tamno platno kao u CAD-u, citljivo na telefonu i laptopu */
+:root {
+  --poz: #14181f; --panel: #1c222c; --ivica: #2c3442; --tekst: #e6e9ee; --tiho: #8f99a8;
+  --akcent: #4fb3ff; --dobro: #4cd38a; --lose: #ff6b6b; --zuto: #ffd166;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--poz); color: var(--tekst); overflow: hidden; }
+body { display: flex; flex-direction: column; height: 100dvh; }
+button, input, select { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--akcent); outline-offset: 2px; }
+.unos:focus-visible, .ime-uredjivac:focus-visible { outline-offset: -2px; }
+
+.traka { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; padding: 6px 10px; background: var(--panel); border-bottom: 1px solid var(--ivica); }
+.logo { color: var(--akcent); letter-spacing: .02em; }
+.polje { display: flex; gap: 6px; align-items: center; font-size: 14px; color: var(--tiho); }
+.polje input, .polje select { background: var(--poz); border: 1px solid var(--ivica); border-radius: 6px; padding: 4px 6px; color: var(--tekst); }
+.dugme { background: #263041; border: 1px solid var(--ivica); border-radius: 6px; padding: 5px 10px; cursor: pointer; min-height: 32px; }
+.dugme[aria-pressed="true"] { border-color: var(--akcent); }
+.dugme.naglasak { background: var(--akcent); color: #05121d; border-color: var(--akcent); font-weight: 600; }
+.dugme.malo { min-height: 26px; padding: 0 8px; }
+
+.radno { flex: 1; display: flex; min-height: 0; position: relative; }
+.platno-okvir { flex: 1; position: relative; min-width: 0; }
+#platno { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: none; display: block; }
+.koordinate { position: absolute; left: 8px; bottom: 6px; font: 12px ui-monospace, Consolas, monospace; color: var(--tiho); background: rgba(20,24,31,.82); padding: 2px 6px; border-radius: 4px; pointer-events: none; }
+.ocena { position: absolute; right: 8px; top: 8px; max-width: min(290px, 88%); max-height: calc(100% - 16px); overflow: auto; z-index: 3; background: rgba(28,34,44,.95); border: 1px solid var(--ivica); border-radius: 8px; padding: 7px 9px; font-size: 13px; }
+.ocena-glava { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 2px; }
+.ocena .poeni { font-size: 20px; font-weight: 700; }
+.ocena-zatvori { flex: none; }
+.ime-uredjivac { position: absolute; z-index: 3; background: var(--poz); color: var(--zuto); border: 1px solid var(--akcent); border-radius: 3px; padding: 0 3px; outline: none; }
+.ocena .ok { color: var(--dobro); } .ocena .ne { color: var(--lose); }
+
+.zadatak { width: 38%; max-width: 520px; background: #f7f7f2; color: #1a1a1a; border-left: 1px solid var(--ivica); display: flex; flex-direction: column; overflow: auto; }
+.zadatak[hidden] { display: none; }
+.zadatak-glava { display: flex; justify-content: space-between; align-items: center; padding: 6px 10px; font-weight: 600; background: #e9e9e2; position: sticky; top: 0; }
+.zadatak-glava .dugme { background: #fff; color: #111; border-color: #bbb; }
+.cilj { margin: 6px 10px; font-size: 13px; color: #444; }
+.zadatak-svg svg { width: 100%; height: auto; display: block; }
+
+.donje { background: var(--panel); border-top: 1px solid var(--ivica); padding: 4px 8px calc(4px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 4px; }
+.prekidaci, .alati { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.razmak { flex: 1; }
+.prek, .izbor, .alat { background: #222a36; border: 1px solid var(--ivica); border-radius: 6px; padding: 4px 9px; font-size: 13px; cursor: pointer; min-height: 32px; }
+.prek[aria-pressed="true"] { color: var(--akcent); border-color: var(--akcent); }
+.izbor[aria-pressed="true"] { background: var(--akcent); color: #05121d; border-color: var(--akcent); }
+.grupa { display: inline-flex; gap: 2px; }
+.alat.enter { background: #2d3b50; }
+.istorija { font: 12px ui-monospace, Consolas, monospace; color: var(--tiho); max-height: 3.6em; overflow: hidden; white-space: pre-line; }
+.komandna { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.upit { font: 13px ui-monospace, Consolas, monospace; color: var(--zuto); }
+.opcije { display: inline-flex; gap: 4px; flex-wrap: wrap; }
+.opcije button { background: none; border: 1px solid var(--zuto); color: var(--zuto); border-radius: 4px; padding: 1px 7px; font-size: 12px; cursor: pointer; min-height: 26px; }
+.unos { flex: 1; min-width: 160px; background: var(--poz); border: 1px solid var(--ivica); border-radius: 6px; padding: 6px 8px; font: 14px ui-monospace, Consolas, monospace; }
+
+.dlg { background: var(--panel); color: var(--tekst); border: 1px solid var(--ivica); border-radius: 10px; width: min(720px, 94vw); }
+.dlg::backdrop { background: rgba(0,0,0,.55); }
+.dlg pre { max-height: 50vh; overflow: auto; background: var(--poz); padding: 8px; font-size: 11px; white-space: pre-wrap; word-break: break-all; }
+.dlg-dugmad { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
+.sitno { font-size: 13px; color: var(--tiho); }
+
+/* Telefon: zadatak kao gornji panel preko platna, kompaktan donji panel sa horizontalnim skrolom */
+@media (max-width: 760px) {
+  .zadatak { position: absolute; left: 0; right: 0; top: 0; width: auto; max-width: none; max-height: 46%; border-left: 0; border-bottom: 2px solid var(--akcent); z-index: 4; }
+  .traka { padding: 4px 6px; gap: 4px 6px; }
+  .polje { font-size: 13px; }
+  .traka .dugme { min-height: 30px; padding: 3px 8px; font-size: 13px; }
+  .koordinate { top: 6px; left: 6px; bottom: auto; font-size: 11px; }
+  .ocena { left: 6px; right: 6px; top: 28px; max-width: none; max-height: 55%; font-size: 12.5px; padding: 6px 8px; }
+  .ocena .poeni { font-size: 18px; }
+  .prekidaci, .alati { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .prekidaci::-webkit-scrollbar, .alati::-webkit-scrollbar { display: none; }
+  .prekidaci .razmak { display: none; }
+  .prek, .izbor, .alat, .grupa { flex: none; }
+  .prek, .izbor, .alat { min-height: 36px; padding: 4px 8px; white-space: nowrap; }
+  .istorija { max-height: 2.2em; font-size: 11px; }
+  .unos { padding: 5px 7px; font-size: 13px; }
+}
+.telefon { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 6px 0; }
+.telefon svg { width: 168px; height: 168px; border-radius: 4px; flex: none; }
+.telefon p { flex: 1; min-width: 180px; word-break: break-all; }
+/* F34: nedelja 0 — PSVT:R upitnik */
+#psvtDlg { max-height: 82vh; overflow: auto; }
+.psvt-pitanje { border: 1px solid var(--ivica); border-radius: 8px; margin: 8px 0; padding: 6px 10px 8px; }
+.psvt-pitanje legend { padding: 0 6px; color: var(--tekst); }
+.psvt-opcija { display: block; margin: 3px 0; cursor: pointer; }
+.psvt-opcija input { accent-color: var(--akcent); }
+#psvtRezultat b.ne { color: var(--lose); }
+/* Autodesk 2025 uputstva dijalog */
+.uputstva-lista { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 10px; margin: 10px 0 14px; }
+.uputstvo-kartica { border: 1px solid var(--ivica); border-radius: 8px; padding: 10px 12px; background: var(--poz); display: flex; flex-direction: column; gap: 6px; }
+.uputstvo-kartica p { margin: 0; }
+.uputstvo-linkovi { display: flex; gap: 6px; flex-wrap: wrap; margin-top: auto; padding-top: 4px; }
+.uputstvo-linkovi a { text-decoration: none; display: inline-flex; align-items: center; color: var(--tekst); }
+
+/* Zum stranice je dozvoljen (pristupacnost). Na dodirnim uredjajima polja za unos imaju 16px da iOS ne uvecava stranicu sam pri fokusu. */
+@media (pointer: coarse) {
+  .unos, .polje input, .polje select, .ime-uredjivac { font-size: 16px !important; }
+}
+.skladiste-upozorenje { position: absolute; left: 8px; right: 8px; top: 8px; z-index: 4; background: #3a1d1d; border: 1px solid var(--lose); color: #ffd9d9; border-radius: 8px; padding: 8px 10px; font-size: 14px; line-height: 1.35; }

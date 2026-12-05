@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="sr-Latn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="cad-lab studio: vežbe tehničkog crtanja „tri projekcije → precrtaj“ sa AutoCAD komandama, u pregledaču na telefonu i laptopu.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2314181f'/%3E%3Cpath d='M7 25V11h10v6h8v8z' fill='none' stroke='%234fb3ff' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E">
+<meta name="theme-color" content="#14181f">
+<title>cad-lab studio · tri projekcije</title>
+<link rel="stylesheet" href="studio.css">
+</head>
+<body>
+<noscript><p style="padding:16px">cad-lab studio radi samo sa uključenim JavaScript-om. Uključi ga u podešavanjima pregledača, pa osveži stranicu.</p></noscript>
+<header class="traka">
+  <strong class="logo">cad-lab</strong>
+  <label class="polje">Indeks <input id="indeks" value="primer" autocomplete="off" spellcheck="false" size="10"></label>
+  <label class="polje">Vežba <select id="vezba"></select></label>
+  <button id="btnZadatak" class="dugme" aria-pressed="true">Zadatak</button>
+  <button id="btnProveri" class="dugme naglasak">Proveri</button>
+  <button id="btnPsvt" class="dugme" title="Nedelja 0: ulazni upitnik prostorne vizuelizacije (po uzoru na PSVT:R) — skor ide u tvoj .cadpack">Nedelja 0</button>
+  <button id="btnUputstva" class="dugme" title="Besplatna studentska licenca za AutoCAD 2025 i Revit 2025 (FGM Beograd)">Autodesk 2025</button>
+  <button id="btnDnevnik" class="dugme">Predaja</button>
+</header>
+
+<main class="radno">
+  <div class="platno-okvir">
+    <canvas id="platno" aria-label="Platno za crtanje"></canvas>
+    <div id="koordinate" class="koordinate">0, 0</div>
+    <div id="ocena" class="ocena" hidden></div>
+  </div>
+  <aside id="zadatak" class="zadatak">
+    <div class="zadatak-glava"><span id="zadatakNaslov"></span><button id="zatvoriZadatak" class="dugme malo" aria-label="Sakrij zadatak">×</button></div>
+    <p id="zadatakCilj" class="cilj"></p>
+    <div id="zadatakSvg" class="zadatak-svg"></div>
+  </aside>
+</main>
+
+<footer class="donje">
+  <div class="prekidaci">
+    <button class="prek" data-prek="osnap" aria-pressed="true">OSNAP</button>
+    <button class="prek" data-prek="ortho" aria-pressed="true">ORTHO</button>
+    <button class="prek" data-prek="grid" aria-pressed="false">GRID</button>
+    <span class="razmak"></span>
+    <span class="grupa" role="group" aria-label="Pogled">
+      <button class="izbor" data-pogled="nacrt" aria-pressed="true">Nacrt</button>
+      <button class="izbor" data-pogled="tlocrt">Tlocrt</button>
+      <button class="izbor" data-pogled="bokocrt">Bokocrt</button>
+    </span>
+    <span class="grupa" role="group" aria-label="Sloj">
+      <button class="izbor" data-sloj="VIDLJIVE" aria-pressed="true">Vidljive</button>
+      <button class="izbor" data-sloj="NEVIDLJIVE">Nevidljive</button>
+      <button class="izbor" data-sloj="OSE" title="Ose valjaka i rupa: crta-tačka, prelaze konturu 2–5 mm">Ose</button>
+    </span>
+  </div>
+  <div id="istorija" class="istorija" aria-live="polite"></div>
+  <div class="komandna">
+    <span id="upit" class="upit">Komanda:</span>
+    <span id="opcije" class="opcije"></span>
+    <input id="unos" class="unos" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" placeholder="L, XL, REC, C, A, O, TR, E, M, CO, MI, AR, U, Z · 10,20 · @30,0 · @25<90">
+  </div>
+  <div class="alati">
+    <button class="alat" data-k="LINE">Linija</button>
+    <button class="alat" data-k="XLINE" title="XLINE: pomoćna prava bez kraja (ne ocenjuje se; TRIM je pretvara u ivicu)">Pomoćna</button>
+    <button class="alat" data-k="RECTANG">Pravoug.</button>
+    <button class="alat" data-k="CIRCLE" title="CIRCLE (C): centar i poluprečnik; opcije Prečnik, 3T, 2T">Krug</button>
+    <button class="alat" data-k="ARC" title="ARC (A): tri tačke ili Centar, početak, kraj">Luk</button>
+    <button class="alat" data-k="CENTERMARK" title="CENTERMARK (CM): izaberi krug ili luk; krst osa na sloju Ose, 3,5 mm preko kruga; Enter završava">Centar</button>
+    <button class="alat" data-k="CENTERLINE" title="CENTERLINE (CL): izaberi dve paralelne ivice; osa na sredini na sloju Ose, 3,5 mm preko krajeva">Osa</button>
+    <button class="alat" data-k="OFFSET">Offset</button>
+    <button class="alat" data-k="TRIM">Trim</button>
+    <button class="alat" data-k="FILLET" title="FILLET (F): zaobli ugao dve linije; Poluprečnik 0 spaja ih u oštar ugao">Zaobli</button>
+    <button class="alat" data-k="CHAMFER" title="CHAMFER (CHA): zakosi ugao dve linije; opcija Dužine">Zakosi</button>
+    <button class="alat" data-k="DIMLINEAR" title="DIMLINEAR (DLI): kota između dve tačke (OSNAP na teme ili ivicu), pa položaj kotne linije; opcije Hor, Ver, Tekst">Kota</button>
+    <button class="alat" data-k="DIMDIAMETER" title="DIMDIAMETER (DDI): izaberi krug ili luk, pa položaj kote; Ø i mera, opcija Tekst">Kota Ø</button>
+    <button class="alat" data-k="DIMRADIUS" title="DIMRADIUS (DRA): izaberi krug ili luk, pa položaj kote; R i mera, opcija Tekst">Kota R</button>
+    <button class="alat" data-k="ERASE">Briši</button>
+    <button class="alat" data-k="MOVE">Pomeri</button>
+    <button class="alat" data-k="COPY">Kopiraj</button>
+    <button class="alat" data-k="MIRROR">Ogledalo</button>
+    <button class="alat" data-k="ARRAY">Niz</button>
+    <button class="alat" data-k="UNDO">↶</button>
+    <button class="alat" data-k="ZOOM">Zum E</button>
+    <button class="alat enter" data-k="ENTER">↵</button>
+    <button class="alat" data-k="ESC">Esc</button>
+  </div>
+</footer>
+
+<dialog id="dnevnikDlg" class="dlg">
+  <h2>Dnevnik i predaja</h2>
+  <p class="sitno">Svaki potez se čuva lokalno u ovom pregledaču (indeks + vežba). <b>Predaj .cadpack</b> pravi jedan fajl sa crtežom (i u DXF-u za AutoCAD) i dnevnikom; taj fajl šalješ profesoru.</p>
+  <p id="predajaInfo" class="sitno" aria-live="polite"></p>
+  <div id="telefonPolje" class="telefon" hidden><div id="telefonQr"></div><p id="telefonTekst" class="sitno"></p></div>
+  <pre id="dnevnikTekst"></pre>
+  <div class="dlg-dugmad">
+    <button id="predajPaket" class="dugme naglasak">Predaj .cadpack</button>
+    <button id="naTelefon" class="dugme">Na telefon</button>
+    <button id="izvozDnevnika" class="dugme">Izvezi .jsonl</button>
+    <button id="obrisiCrtez" class="dugme">Novi crtež</button>
+    <button id="zatvoriDnevnik" class="dugme">Zatvori</button>
+  </div>
+</dialog>
+
+<dialog id="psvtDlg" class="dlg">
+  <h2>Nedelja 0 — upitnik prostorne vizuelizacije (po uzoru na PSVT:R)</h2>
+  <p class="sitno">Ulazni screening prve nedelje za sve studente. Skor <b>strogo ispod 70%</b> poziva u 4-nedeljnu radionicu prostorne vizuelizacije (učešće nosi <b>5% ocene kursa</b>, uz ponovni test posle svake faze). Izvor: Fontaine i sar., ASEE 2019, DOI 10.18260/1-2--31736. Stavke su domaće, po uzoru na PSVT:R (izvorni test je zaštićen i ovde se ne koristi). Rezultat se čuva uz tvoj indeks i ulazi u predaju (.cadpack) kao dokaz profesoru.</p>
+  <div id="psvtPitanja"></div>
+  <p id="psvtRezultat" class="sitno" aria-live="polite"></p>
+  <div class="dlg-dugmad">
+    <button id="psvtOceni" class="dugme naglasak">Oceni upitnik</button>
+    <button id="zatvoriPsvt" class="dugme">Zatvori</button>
+  </div>
+</dialog>
+
+<dialog id="uputstvaDlg" class="dlg">
+  <h2>Besplatna studentska licenca — AutoCAD 2025 i Revit 2025</h2>
+  <p class="sitno">Uputstvo za studente Fakulteta za graditeljski menadžment (FGM, Beograd). Verzije za nastavu su zaključane na <b>AutoCAD 2025</b> i <b>Revit 2025</b> (Revit ne otvara fajlove iz novije verzije). Obrati pažnju na tačan naziv ustanove u SheerID formularu.</p>
+  <div class="uputstva-lista">
+    <div class="uputstvo-kartica">
+      <strong>Univerzitet „Union – Nikola Tesla“ (FGM, Beograd)</strong>
+      <p class="sitno">U SheerID bazi izaberi <b>Univerzitet „Union – Nikola Tesla“</b> (ne „Univerzitet Union“).</p>
+      <div class="uputstvo-linkovi">
+        <a class="dugme naglasak" href="uputstva/Uputstvo_Autodesk_2025_Union_Nikola_Tesla_FGM.html" target="_blank" rel="noopener">Otvori HTML</a>
+        <a class="dugme" href="uputstva/Uputstvo_Autodesk_2025_Union_Nikola_Tesla_FGM.pdf" target="_blank" rel="noopener">Preuzmi PDF</a>
+      </div>
+    </div>
+  </div>
+  <div class="dlg-dugmad">
+    <button id="zatvoriUputstva" class="dugme">Zatvori</button>
+  </div>
+</dialog>
+
+<script src="cadlab.bundle.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

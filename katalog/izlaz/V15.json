@@ -1,0 +1,207 @@
+{
+ "schema": "cad-lab-vezba/v1",
+ "id": "V15",
+ "nivo": 5,
+ "naziv": "Caura",
+ "cilj": "Valjak sa prolaznom rupom: tlocrt su dva koncentricna kruga bez ijedne linije, rupa je nevidljiva u nacrtu i bokocrtu; valjak i rupa dele jednu osu (sloj OSE).",
+ "komande": [
+  "CIRCLE",
+  "LINE",
+  "LAYER",
+  "OSNAP"
+ ],
+ "indeks": "primer",
+ "parametri": {
+  "D": 50,
+  "d": 10,
+  "h": 30
+ },
+ "telo": {
+  "dx": [],
+  "dy": [],
+  "dz": [],
+  "slojevi": [],
+  "valjci": [
+   {
+    "tip": "valjak",
+    "x": 25,
+    "y": 25,
+    "r": 25,
+    "z0": 0,
+    "z1": 30
+   },
+   {
+    "tip": "rupa",
+    "x": 25,
+    "y": 25,
+    "r": 5,
+    "z0": 0,
+    "z1": 30
+   }
+  ]
+ },
+ "metoda": "E",
+ "raspored": {
+  "nacrt": {
+   "x": 0,
+   "y": 0
+  },
+  "tlocrt": {
+   "x": 0,
+   "y": -70
+  },
+  "bokocrt": {
+   "x": 70,
+   "y": 0
+  }
+ },
+ "resenje": {
+  "nacrt": {
+   "vidljive": [
+    {
+     "x1": 0,
+     "y1": 0,
+     "x2": 0,
+     "y2": 30
+    },
+    {
+     "x1": 50,
+     "y1": 0,
+     "x2": 50,
+     "y2": 30
+    },
+    {
+     "x1": 0,
+     "y1": 0,
+     "x2": 50,
+     "y2": 0
+    },
+    {
+     "x1": 0,
+     "y1": 30,
+     "x2": 50,
+     "y2": 30
+    }
+   ],
+   "nevidljive": [
+    {
+     "x1": 20,
+     "y1": 0,
+     "x2": 20,
+     "y2": 30
+    },
+    {
+     "x1": 30,
+     "y1": 0,
+     "x2": 30,
+     "y2": 30
+    }
+   ],
+   "sirina": 50,
+   "visina": 30,
+   "lukovi": {
+    "vidljive": [],
+    "nevidljive": []
+   },
+   "ose": [
+    {
+     "x1": 25,
+     "y1": -2,
+     "x2": 25,
+     "y2": 32
+    }
+   ]
+  },
+  "tlocrt": {
+   "vidljive": [],
+   "nevidljive": [],
+   "sirina": 50,
+   "visina": 50,
+   "lukovi": {
+    "vidljive": [
+     {
+      "cx": 25,
+      "cy": 25,
+      "r": 25
+     },
+     {
+      "cx": 25,
+      "cy": 25,
+      "r": 5
+     }
+    ],
+    "nevidljive": []
+   },
+   "ose": [
+    {
+     "x1": -2,
+     "y1": 25,
+     "x2": 52,
+     "y2": 25
+    },
+    {
+     "x1": 25,
+     "y1": -2,
+     "x2": 25,
+     "y2": 52
+    }
+   ]
+  },
+  "bokocrt": {
+   "vidljive": [
+    {
+     "x1": 50,
+     "y1": 0,
+     "x2": 50,
+     "y2": 30
+    },
+    {
+     "x1": 0,
+     "y1": 0,
+     "x2": 0,
+     "y2": 30
+    },
+    {
+     "x1": 0,
+     "y1": 0,
+     "x2": 50,
+     "y2": 0
+    },
+    {
+     "x1": 0,
+     "y1": 30,
+     "x2": 50,
+     "y2": 30
+    }
+   ],
+   "nevidljive": [
+    {
+     "x1": 30,
+     "y1": 0,
+     "x2": 30,
+     "y2": 30
+    },
+    {
+     "x1": 20,
+     "y1": 0,
+     "x2": 20,
+     "y2": 30
+    }
+   ],
+   "sirina": 50,
+   "visina": 30,
+   "lukovi": {
+    "vidljive": [],
+    "nevidljive": []
+   },
+   "ose": [
+    {
+     "x1": 25,
+     "y1": -2,
+     "x2": 25,
+     "y2": 32
+    }
+   ]
+  }
+ }
+}

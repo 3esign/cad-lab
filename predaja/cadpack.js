@@ -1,0 +1,398 @@
+'use strict';
+/* cad-lab · .cadpack — predaja crteza kao jedan JSON fajl.
+ *
+ * Sadrzaj: crtez.json (entiteti), crtez.dxf (R12, otvara se u AutoCAD-u), dnevnik.jsonl (svaki potez).
+ * Manifest nosi indeks, vezbu, parametre, ocenu studija i za svaki deo broj bajtova + SHA-256 (UTF-8).
+ * manifest_sha256 je hes kanonskog JSON-a manifesta (kljucevi sortirani).
+ *
+ * Granica (tacno izgovorena): hes dokazuje da paket nije menjan POSLE sastavljanja i da delovi odgovaraju
+ * manifestu. Ne dokazuje autorstvo: paket se sastavlja u pregledacu studenta. Zato proveri() uvek
+ * PONOVO racuna ocenu iz crteza i parametara indeksa, i ne veruje upisanoj oceni.
+ *
+ * Isti modul radi u Node-u (tools/cadpack-proveri.js, testovi) i u pregledacu (bundle). Bez zavisnosti.
+ */
+const P = require('../katalog/projekcije');
+const G = require('../katalog/grader');
+const { VEZBE } = require('../katalog/vezbe');
+const DXF = require('../core/dxf');
+const KT = require('./kote');
+const KOTA = require('../core/kota');
+const KUR = require('../katalog/kurikulum');
+const PSVT = require('../katalog/psvt.js');
+
+const FORMAT = 'cadpack/1';
+
+// ------------------------------------------------------------ SHA-256 (FIPS 180-4), cist JS
+const K = new Uint32Array([
+  0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+  0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+  0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+  0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+  0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+  0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+  0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+  0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+]);
+
+function utf8(str) {
+  if (typeof TextEncoder !== 'undefined') return new TextEncoder().encode(str);
+  return Uint8Array.from(Buffer.from(str, 'utf8'));
+}
+
+function sha256(input) {
+  const msg = typeof input === 'string' ? utf8(input) : input;
+  const n = msg.length, blokova = ((n + 9 + 63) >> 6);
+  const buf = new Uint8Array(blokova * 64);
+  buf.set(msg); buf[n] = 0x80;
+  const bitHi = Math.floor(n / 0x20000000), bitLo = (n << 3) >>> 0;
+  const dv = new DataView(buf.buffer);
+  dv.setUint32(buf.length - 8, bitHi); dv.setUint32(buf.length - 4, bitLo);
+  const H = new Uint32Array([0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19]);
+  const w = new Uint32Array(64);
+  const rotr = (x, r) => (x >>> r) | (x << (32 - r));
+  for (let off = 0; off < buf.length; off += 64) {
+    for (let i = 0; i < 16; i++) w[i] = dv.getUint32(off + i * 4);
+    for (let i = 16; i < 64; i++) {
+      const s0 = rotr(w[i - 15], 7) ^ rotr(w[i - 15], 18) ^ (w[i - 15] >>> 3);
+      const s1 = rotr(w[i - 2], 17) ^ rotr(w[i - 2], 19) ^ (w[i - 2] >>> 10);
+      w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
+    }
+    let [a, b, c, d, e, f, g, h] = H;
+    for (let i = 0; i < 64; i++) {
+      const S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
+      const ch = (e & f) ^ (~e & g);
+      const t1 = (h + S1 + ch + K[i] + w[i]) >>> 0;
+      const S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
+      const maj = (a & b) ^ (a & c) ^ (b & c);
+      const t2 = (S0 + maj) >>> 0;
+      h = g; g = f; f = e; e = (d + t1) >>> 0; d = c; c = b; b = a; a = (t1 + t2) >>> 0;
+    }
+    H[0] += a; H[1] += b; H[2] += c; H[3] += d; H[4] += e; H[5] += f; H[6] += g; H[7] += h;
+  }
+  return Array.from(H, (x) => x.toString(16).padStart(8, '0')).join('');
+}
+
+// ------------------------------------------------------------ pomocno
+function kanonski(v) {
+  if (Array.isArray(v)) return '[' + v.map(kanonski).join(',') + ']';
+  if (v && typeof v === 'object') return '{' + Object.keys(v).sort().map((k) => JSON.stringify(k) + ':' + kanonski(v[k])).join(',') + '}';
+  return JSON.stringify(v === undefined ? null : v);
+}
+
+/** entiteti studija -> { nacrt|tlocrt|bokocrt: { vidljive:[seg], nevidljive:[seg], ose:[seg], lukovi:{ vidljive:[luk], nevidljive:[luk], ose?:[luk] } } }
+ *  LINE -> duz; CIRCLE -> pun krug { cx, cy, r }; ARC -> { cx, cy, r, a, b } (radijani, CCW). XLINE/RAY se ne ocenjuju.
+ *  Sloj NEVIDLJIVE -> nevidljive, OSE -> ose (krug ili luk na sloju OSE dobija lukovi.ose i ocenjuje se kao visak), ostalo -> vidljive. */
+const TIP_SLOJA = { NEVIDLJIVE: 'nevidljive', OSE: 'ose' };
+function predatoIzEntiteta(ent) {
+  const out = {};
+  for (const p of ['nacrt', 'tlocrt', 'bokocrt']) out[p] = { vidljive: [], nevidljive: [], ose: [], lukovi: { vidljive: [], nevidljive: [] } };
+  for (const e of ent || []) {
+    if (!e || !out[e.pogled]) continue;
+    const tip = TIP_SLOJA[e.layer] || 'vidljive';
+    if (e.type === 'LINE' && e.p1 && e.p2) out[e.pogled][tip].push({ x1: e.p1.x, y1: e.p1.y, x2: e.p2.x, y2: e.p2.y });
+    else if ((e.type === 'CIRCLE' || e.type === 'ARC') && e.center && typeof e.r === 'number') {
+      const l = { cx: e.center.x, cy: e.center.y, r: e.r };
+      if (e.type === 'ARC') { l.a = e.startAngle; l.b = e.endAngle; }
+      (out[e.pogled].lukovi[tip] || (out[e.pogled].lukovi[tip] = [])).push(l);
+    }
+  }
+  return out;
+}
+
+function ocekivanoZa(vezbaId, indeks) {
+  const v = VEZBE.find((x) => x.id === vezbaId);
+  if (!v) return null;
+  const parametri = P.parametriZa(v, indeks);
+  const telo = P.teloZa(v, parametri), T = P.triProjekcije(telo);
+  return { v, parametri, telo, pogledi: T.pogledi, raspored: T.raspored };
+}
+
+/** Kota iz studija (core/kota.js: DIMLINEAR, DIMDIAMETER, DIMRADIUS): isti oblik kao DIMENSION iz AutoCAD DXF-a. */
+const jeKota = KOTA.ispravna;
+/** Od ove nedelje crtez bez kota je nepotpun (isto pravilo kao za .dxf iz AutoCAD-a, predaja/acad.js). */
+const NEDELJA_KOTA = KUR.nedeljaKomande('DIMLINEAR') || Infinity;
+
+/**
+ * Ocena kota crteza iz studija: kote se vezuju za konturu (LINE, CIRCLE, ARC na svim slojevima, kao OSNAP),
+ * potrebne kote i lanac mera po rasporedu metode E. null kad crtez nema kota.
+ * Kote u studiju nisu obavezne (za razliku od .dxf iz AutoCAD-a od nedelje kotiranja). Ø se ispunjava kotom
+ * precnika (DIMDIAMETER) ili linearnom kotom sa tekstom %%c<>; R kotom poluprecnika (DIMRADIUS, od 04.12.2026).
+ * @returns {null|{poeni:number, kota:number, greske:string[], preporuke:string[], potrebne:object[]}}
+ */
+function oceniKoteStudija(ent, vezbaId, indeks) {
+  const oc = ocekivanoZa(vezbaId, indeks);
+  if (!oc) return null;
+  const sve = ent || [];
+  return KT.oceniKote(sve.filter(jeKota), sve.filter(uCrtezu), oc.telo,
+    { obavezne: false, raspored: oc.raspored });
+}
+const ukratko = (k) => ({ poeni: k.poeni, kota: k.kota });
+
+const SLOJEVI = {
+  '0': { name: '0', color: 7, linetype: 'CONTINUOUS', lineweight: 25 },
+  VIDLJIVE: { name: 'VIDLJIVE', color: 7, linetype: 'CONTINUOUS', lineweight: 50 },
+  NEVIDLJIVE: { name: 'NEVIDLJIVE', color: 8, linetype: 'CONTINUOUS', lineweight: 25 },
+  OSE: { name: 'OSE', color: 1, linetype: 'CENTER', lineweight: 18 },   // crvena, crta-tacka (DXF dobija LTYPE tabelu sa CENTER)
+  KOTE: { name: 'KOTE', color: 3, linetype: 'CONTINUOUS', lineweight: 18 },   // zelena, kao u tests/acad2025/kote.scr
+};
+
+/** Slojevi DXF-a: 0, VIDLJIVE i NEVIDLJIVE uvek; OSE i KOTE samo kad crtez ima nesto na njima
+ *  (predaja bez ose i bez kota ostaje bajt-ista). Sloj kote koji nije KOTE dobija podrazumevani stil (R12 to dozvoljava). */
+function slojeviZa(ent) {
+  const s = { '0': SLOJEVI['0'], VIDLJIVE: SLOJEVI.VIDLJIVE, NEVIDLJIVE: SLOJEVI.NEVIDLJIVE };
+  if (ent.some((e) => e.layer === 'OSE')) s.OSE = SLOJEVI.OSE;
+  if (ent.some((e) => e.layer === 'KOTE')) s.KOTE = SLOJEVI.KOTE;
+  return s;
+}
+
+/** Sta ulazi u crtez predaje (crtez.json i DXF). Ocenjuju se LINE, CIRCLE i ARC; pomocne prave (XLINE, RAY) ne ulaze. */
+const CRTEZ = { LINE: 'linija', CIRCLE: 'krugova', ARC: 'lukova' };
+const uCrtezu = (e) => !!(e && CRTEZ[e.type] && (e.type === 'LINE' ? e.p1 && e.p2 : e.center && typeof e.r === 'number'));
+/** Objekat za DXF: samo geometrija i sloj (kota: tacke definicije, vrsta, ugao i tekst). */
+function uDxf(e) {
+  if (e.type === 'DIMENSION') {
+    const k = e.kota;
+    if (KOTA.jeRadijalna(k)) {
+      return { type: 'DIMENSION', layer: e.layer, p1: e.p1, ...(e.p2 ? { p2: e.p2 } : {}), text: e.text || '',
+        kota: { vrsta: k.vrsta, d15: k.d15 } };
+    }
+    return { type: 'DIMENSION', layer: e.layer, p1: e.p1, text: e.text || '',
+      kota: { vrsta: k.vrsta, ugao: k.ugao || 0, d13: k.d13, d14: k.d14 } };
+  }
+  if (e.type === 'LINE') return { type: 'LINE', layer: e.layer, p1: e.p1, p2: e.p2 };
+  const k = { type: e.type, layer: e.layer, center: e.center, r: e.r };
+  return e.type === 'ARC' ? { ...k, startAngle: e.startAngle, endAngle: e.endAngle } : k;
+}
+const poTipu = (niz) => niz.reduce((m, e) => { if (CRTEZ[e.type]) m[e.type] = (m[e.type] || 0) + 1; return m; }, {});
+
+function bezbednoIme(s) { return String(s).trim().replace(/[^\w-]+/g, '_') || 'bez-indeksa'; }
+
+/**
+ * Zaglavlje crtez.dxf paketa (F20): blok ZAGLAVLJE sa ATTDEF poljima i INSERT+ATTRIB, isto kao AutoCAD 2025 R12.
+ * U AutoCAD-u dvoklik na zaglavlje (EATTEDIT) upisuje ime; profesor cita indeks iz atributa INDEKS (acad.js oznake).
+ * F23: `ime` (upisano klikom na polje IME u studiju) ide kao vrednost polja IME — i u crtez.json i u ATTRIB IME.
+ */
+function zaglavljePaketa(indeks, vezbaId, ime) {
+  return {
+    polja: [
+      { oznaka: 'IME', natpis: 'IME I PREZIME', upit: 'Ime i prezime', vrednost: ime ? String(ime) : '' },
+      { oznaka: 'INDEKS', natpis: 'INDEKS', upit: 'Broj indeksa (npr. 2024/0123)', vrednost: String(indeks) },
+      { oznaka: 'VEZBA', natpis: 'VEZBA', upit: 'Oznaka vezbe', vrednost: String(vezbaId) },
+    ],
+  };
+}
+
+// ------------------------------------------------------------ sastavi
+/**
+ * F34: opcionalno polje nedelja0 — rezultat ulaznog PSVT:R upitnika nedelje 0
+ * (katalog/upitnik.js rezultatNedelja0, GUI u studiju). Ide u manifest kao dokaz
+ * (ne kao ocena vezbe): { skor, procenat, tacno, odgovoreno, ukupno, poziv, datum, izvor }.
+ * Baca Error ako skor nije u [0,1] ili poziv nije u skladu sa pragom (psvt.js).
+ */
+function nedelja0Manifest(n0) {
+  if (!n0 || typeof n0 !== 'object') throw new Error('cadpack: nedelja0 mora biti objekat');
+  const skor = Number(n0.skor);
+  if (!Number.isFinite(skor) || skor < 0 || skor > 1) throw new Error(`cadpack: nedelja0.skor mora biti u [0,1], dobijeno: ${n0.skor}`);
+  const poziv = n0.poziv;
+  if (poziv !== PSVT.pozivURadionicu(skor)) throw new Error(`cadpack: nedelja0.poziv (${poziv}) nije u skladu sa skorom ${skor} (prag ${PSVT.PRAG_RADIONICE})`);
+  return {
+    skor, procenat: typeof n0.procenat === 'number' ? n0.procenat : Math.round(skor * 1000) / 10,
+    tacno: Number(n0.tacno) || 0, odgovoreno: Number(n0.odgovoreno) || 0, ukupno: Number(n0.ukupno) || 0,
+    poziv, datum: typeof n0.datum === 'string' ? n0.datum : null, izvor: PSVT.IZVOR,
+  };
+}
+
+/**
+ * @param {{indeks:string, vezba:string, ime?:string, ent:object[], dnevnik:string, kreirano?:string, sesija?:string, alat?:string, nedelja0?:object}} ulaz
+ * @returns {{ime:string, tekst:string, paket:object}}
+ */
+function sastavi(ulaz) {
+  const indeks = String(ulaz.indeks || '').trim();
+  const oc = ocekivanoZa(ulaz.vezba, indeks);
+  if (!indeks) throw new Error('cadpack: nema indeksa');
+  if (!oc) throw new Error('cadpack: nepoznata vezba ' + ulaz.vezba);
+  const ent = (ulaz.ent || []).filter(uCrtezu), kote = (ulaz.ent || []).filter(jeKota);
+  const r = G.oceni(oc.pogledi, predatoIzEntiteta(ent));
+  const ok = oceniKoteStudija([...ent, ...kote], oc.v.id, indeks);
+  const n = poTipu(ent);
+  const delovi = {
+    // F21: crtez.json nosi i zaglavlje (polja IME/INDEKS/VEZBA), isto kao blok ZAGLAVLJE u crtez.dxf;
+    // zaglavlje je izvor indeksa/vezbe, ne crtez — ne ulazi u entiteti i ne ocenjuje se
+    'crtez.json': JSON.stringify({ format: 'cadlab-crtez/1', jedinice: 'mm', zaglavlje: zaglavljePaketa(indeks, oc.v.id, ulaz.ime), entiteti: kote.length ? [...ent, ...kote] : ent }),
+    // F20: zaglavlje kao blok sa atributima (IME/INDEKS/VEZBA), isto kao AutoCAD 2025: u AutoCAD-u dvoklik
+    // na zaglavlje (EATTEDIT) upisuje ime, a profesor cita indeks iz atributa INDEKS (predaja/acad.js oznake)
+    'crtez.dxf': DXF.entitiesToDxf({
+      entities: [...ent, ...kote].map(uDxf),
+      layers: slojeviZa([...ent, ...kote]),
+      zaglavlje: zaglavljePaketa(indeks, oc.v.id, ulaz.ime),
+    }),
+    'dnevnik.jsonl': String(ulaz.dnevnik || ''),
+  };
+  const MIME = { 'crtez.json': 'application/json', 'crtez.dxf': 'image/vnd.dxf', 'dnevnik.jsonl': 'application/x-ndjson' };
+  const manifest = {
+    format: FORMAT,
+    alat: ulaz.alat || 'cad-lab studio 0.1',
+    indeks, kljuc_indeksa: P.kljucIndeksa(indeks),
+    vezba: oc.v.id, nivo: oc.v.nivo, parametri: oc.parametri,
+    kreirano: ulaz.kreirano || new Date().toISOString(),
+    sesija: ulaz.sesija || null,
+    // krugova i lukova se upisuje samo kad ih ima, pa paket sa samim linijama ostaje isti kao pre 03.12.2026
+    ocena_studija: { poeni: r.poeni, tacno: r.tacno, pokrivenost: r.pokrivenost, visak: r.visak, linija: n.LINE || 0,
+      ...(n.CIRCLE ? { krugova: n.CIRCLE } : {}), ...(n.ARC ? { lukova: n.ARC } : {}), ...(ok ? { kote: ukratko(ok) } : {}) },
+    // F34: nedelja 0 (PSVT:R upitnik u studiju) — samo kad student ima sacuvan rezultat
+    ...(ulaz.nedelja0 ? { nedelja0: nedelja0Manifest(ulaz.nedelja0) } : {}),
+    delovi: Object.keys(delovi).map((ime) => ({ ime, mime: MIME[ime], bajtova: utf8(delovi[ime]).length, sha256: sha256(delovi[ime]) })),
+  };
+  const paket = { format: FORMAT, manifest, manifest_sha256: sha256(kanonski(manifest)), delovi };
+  return { ime: `cadlab-${bezbednoIme(indeks)}-${oc.v.id}.cadpack`, tekst: JSON.stringify(paket, null, 1), paket };
+}
+
+// ------------------------------------------------------------ proveri
+/** Kote iz crtez.json i iz crtez.dxf, istim redom: tacke definicije (13/14 ili 15), tacka 10, vrsta, ugao i tekst
+ *  (tekst poreden posle Ø/°/± -> %%c/%%d/%%p, jer R12 DXF je ASCII). Vraca listu razlika. */
+function razlikaKota(json, dxf) {
+  if (json.length !== dxf.length) return [`DXF ima ${dxf.length} kota, crtez.json ${json.length}`];
+  const blizu = (a, b) => !!(a && b && Math.abs(a.x - b.x) < 1e-5 && Math.abs(a.y - b.y) < 1e-5);
+  const kod = (t) => String(t || '').replace(/Ø/g, '%%c').replace(/°/g, '%%d').replace(/±/g, '%%p').toLowerCase();
+  const r = [];
+  json.forEach((j, i) => {
+    const d = dxf[i], kj = j.kota, kd = d.kota;
+    const ug = kj.vrsta === 0 ? Math.abs((kj.ugao || 0) - (kd.ugao || 0)) < 1e-9 : true;
+    const tacke = KOTA.jeRadijalna(kj) ? blizu(kj.d15, kd.d15) : blizu(kj.d13, kd.d13) && blizu(kj.d14, kd.d14);
+    if (!blizu(j.p1, d.p1) || !tacke || kj.vrsta !== kd.vrsta || !ug || kod(j.text) !== kod(d.text)) {
+      r.push(`kota ${i + 1} u DXF-u se razlikuje od crtez.json`);
+    }
+  });
+  return r;
+}
+
+function statistikaDnevnika(tekst, kljucIdx, vezba, greske, upoz) {
+  const st = { redova: 0, linija: 0, unosa: 0, undo: 0, provera: 0, najbolji: null, pocetak: null, kraj: null, trajanje_min: 0, sesija: 0 };
+  const sesije = new Set();
+  let preth = null, losRed = 0, tudj = 0, unazad = 0;
+  for (const red of String(tekst).split('\n')) {
+    if (!red.trim()) continue;
+    let d; try { d = JSON.parse(red); } catch (_) { losRed++; continue; }
+    st.redova++;
+    if (P.kljucIndeksa(d.indeks || '') !== kljucIdx || d.vezba !== vezba) tudj++;
+    if (d.sid) sesije.add(d.sid);
+    if (d.ev === 'linija' || d.ev === 'pravougaonik') st.linija++;
+    if (d.ev === 'unos') st.unosa++;
+    if (d.ev === 'undo') st.undo++;
+    if (d.ev === 'proveri') { st.provera++; if (st.najbolji == null || d.poeni > st.najbolji) st.najbolji = d.poeni; }
+    const t = Date.parse(d.t);
+    if (!Number.isNaN(t)) {
+      if (preth != null && t < preth) unazad++;
+      preth = t; if (st.pocetak == null) st.pocetak = d.t; st.kraj = d.t;
+    }
+  }
+  st.sesija = sesije.size;
+  if (st.pocetak) st.trajanje_min = +((Date.parse(st.kraj) - Date.parse(st.pocetak)) / 60000).toFixed(1);
+  if (losRed) greske.push(`dnevnik: ${losRed} red(ova) nije JSON`);
+  if (tudj) upoz.push(`dnevnik: ${tudj} red(ova) za drugi indeks/vezbu`);
+  if (unazad) upoz.push(`dnevnik: vreme ide unazad ${unazad} put(a)`);
+  if (!st.redova) upoz.push('dnevnik je prazan');
+  return st;
+}
+
+/**
+ * Proverava .cadpack tekst: format, SHA-256 svakog dela i manifesta, DXF<->JSON, parametre indeksa,
+ * i PONOVO ocenjuje crtez. Ne baca izuzetak; vraca { ispravan, greske[], upozorenja[], ... }.
+ */
+function proveri(tekst) {
+  const greske = [], upozorenja = [];
+  const izv = { ispravan: false, greske, upozorenja, indeks: null, vezba: null, ocena: null, prijavljeno: null, dnevnik: null, nedelja0: null };
+  let pk;
+  try { pk = typeof tekst === 'string' ? JSON.parse(tekst) : tekst; } catch (e) { greske.push('nije JSON: ' + e.message); return izv; }
+  if (!pk || pk.format !== FORMAT || !pk.manifest || !pk.delovi) { greske.push('nije ' + FORMAT); return izv; }
+  const m = pk.manifest;
+  izv.indeks = m.indeks; izv.vezba = m.vezba; izv.prijavljeno = m.ocena_studija || null; izv.kreirano = m.kreirano;
+  if (sha256(kanonski(m)) !== pk.manifest_sha256) greske.push('manifest_sha256 se ne slaze (manifest menjan)');
+  // F34: manifest.nedelja0 (rezultat ulaznog PSVT:R upitnika, nedelja 0) — dokaz, ne ocena vezbe;
+  // proverava se samo saglasnost skora i poziva sa pragom iz katalog/psvt.js
+  if (m.nedelja0 !== undefined) {
+    const n0 = m.nedelja0;
+    if (!n0 || typeof n0.skor !== 'number' || !(n0.skor >= 0 && n0.skor <= 1)) greske.push('nedelja0: skor mora biti broj u [0,1]');
+    else if (n0.poziv !== PSVT.pozivURadionicu(n0.skor)) greske.push(`nedelja0: poziv (${n0.poziv}) nije u skladu sa skorom ${n0.skor} (prag ${PSVT.PRAG_RADIONICE})`);
+    izv.nedelja0 = n0 || null;
+  }
+  const imena = new Set((m.delovi || []).map((d) => d.ime));
+  for (const ime of Object.keys(pk.delovi)) if (!imena.has(ime)) greske.push(`deo ${ime} nije u manifestu`);
+  for (const d of m.delovi || []) {
+    const s = pk.delovi[d.ime];
+    if (typeof s !== 'string') { greske.push(`nedostaje deo ${d.ime}`); continue; }
+    if (sha256(s) !== d.sha256) greske.push(`SHA-256 se ne slaze: ${d.ime}`);
+    if (utf8(s).length !== d.bajtova) greske.push(`broj bajtova se ne slaze: ${d.ime}`);
+  }
+  // crtez
+  let sve = [], kote = [], zagJson = null;
+  try {
+    const c = JSON.parse(pk.delovi['crtez.json'] || 'null');
+    const svi = c && Array.isArray(c.entiteti) ? c.entiteti : [];
+    sve = svi.filter(uCrtezu); kote = svi.filter(jeKota);
+    zagJson = c && c.zaglavlje && Array.isArray(c.zaglavlje.polja) ? c.zaglavlje : null;
+  } catch (_) { greske.push('crtez.json nije citljiv'); }
+  const ent = sve.filter((e) => e.type === 'LINE');
+  let koteDxf = null, zagDxf = null;
+  try {
+    const doc = DXF.parseDxfDoc(pk.delovi['crtez.dxf'] || '');
+    const dx = doc.entities;
+    koteDxf = dx.filter(jeKota);
+    const nDxf = poTipu(dx), nJson = poTipu(sve);
+    for (const [tip, ime] of Object.entries(CRTEZ)) {
+      if ((nDxf[tip] || 0) !== (nJson[tip] || 0)) greske.push(`DXF ima ${nDxf[tip] || 0} ${ime}, crtez.json ${nJson[tip] || 0}`);
+    }
+    // F21: zaglavlje = blok ZAGLAVLJE sa ATTRIB poljima u crtez.dxf (INSERT se ne broji kao crtez, vec iznad)
+    const ins = dx.find((e) => e.type === 'INSERT' && e.blok === 'ZAGLAVLJE' && e.atributi && e.atributi.length);
+    if (ins) zagDxf = Object.fromEntries(ins.atributi.map((a) => [String(a.oznaka), String(a.text || '')]));
+  } catch (e) { greske.push('crtez.dxf nije citljiv: ' + e.message); }
+  // zaglavlje je izvor indeksa/vezbe, ne crtez: proverava se samo saglasnost (F21) — atributi u DXF-u
+  // moraju odgovarati manifestu, a crtez.json (kad ga nosi, od F21) atributima u DXF-u
+  if (zagDxf) {
+    if (m.indeks && zagDxf.INDEKS !== undefined && zagDxf.INDEKS !== String(m.indeks)) greske.push(`zaglavlje: atribut INDEKS u crtez.dxf je "${zagDxf.INDEKS}", a manifest kaze "${m.indeks}"`);
+    if (m.vezba && zagDxf.VEZBA !== undefined && zagDxf.VEZBA !== String(m.vezba)) greske.push(`zaglavlje: atribut VEZBA u crtez.dxf je "${zagDxf.VEZBA}", a manifest kaze "${m.vezba}"`);
+  }
+  if (zagJson) {
+    if (!zagDxf) greske.push('crtez.json ima zaglavlje, a crtez.dxf nema blok ZAGLAVLJE sa atributima');
+    else for (const p of zagJson.polja) {
+      if (p && p.oznaka && zagDxf[p.oznaka] !== undefined && zagDxf[p.oznaka] !== String(p.vrednost || '')) {
+        greske.push(`zaglavlje: atribut ${p.oznaka} u crtez.dxf je "${zagDxf[p.oznaka]}", u crtez.json "${p.vrednost || ''}"`);
+      }
+    }
+  }
+  izv.zaglavlje = zagDxf ? { blok: 'ZAGLAVLJE', polja: zagDxf } : null;
+  // parametri i ponovna ocena (ne veruje se upisanoj oceni)
+  const oc = ocekivanoZa(m.vezba, m.indeks || '');
+  if (!oc) greske.push('nepoznata vezba ' + m.vezba);
+  else {
+    if (kanonski(oc.parametri) !== kanonski(m.parametri)) greske.push('parametri ne odgovaraju indeksu (crtano za drugi indeks?)');
+    const r = G.oceni(oc.pogledi, predatoIzEntiteta(sve));   // linije, krugovi i lukovi, kao u studiju
+    izv.ocena = { poeni: r.poeni, tacno: r.tacno, pokrivenost: r.pokrivenost, visak: r.visak, linija: ent.length,
+      pogledi: Object.fromEntries(Object.entries(r.pogledi).map(([k, q]) => [k, q.tacno])), razlika: G.razlikaNaCrtezu(r) };
+    // ose (F20): isti saveti kao u DXF predaji — npr. kratka osa kad student skrati osu (LENGTHEN/TRIM) u studiju
+    const A = require('./acad');
+    for (const s of A.savetOsa(izv.ocena.razlika, sve)) upozorenja.push('ose, savet: ' + s);
+    if (izv.prijavljeno && izv.prijavljeno.poeni !== r.poeni) greske.push(`upisana ocena ${izv.prijavljeno.poeni} != ponovo izracunata ${r.poeni}`);
+    // kote: ponovo ocenjene iz crtez.json (ne veruje se upisanim poenima kota)
+    const ok = oceniKoteStudija([...sve, ...kote], m.vezba, m.indeks || '');
+    izv.kote = ok;
+    const upisano = izv.prijavljeno && izv.prijavljeno.kote;
+    if (upisano && (!ok || upisano.poeni !== ok.poeni || upisano.kota !== ok.kota)) greske.push(`upisane kote ${upisano.poeni} poena (${upisano.kota} kota) != ponovo izracunato ${ok ? ok.poeni + ' poena (' + ok.kota + ' kota)' : 'bez ocene kota'}`);
+    if (!upisano && ok && kote.length) greske.push('crtez ima kote, a manifest nema ocenu kota');
+    if (ok) upozorenja.push(`kote: ${ok.poeni} poena (${ok.kota} kota)` + (ok.greske.length ? '; ' + ok.greske.join('; ') : ''));
+    if (ok && ok.preporuke.length) upozorenja.push('kote, preporuka: ' + ok.preporuke.join('; '));
+    // kote u DXF-u (od 04.12.2026): iste tacke, vrsta, ugao i tekst kao u crtez.json, i ista ocena kota iz DXF-a;
+    // predaja pre toga ima kote samo u crtez.json, pa je DXF bez kota samo upozorenje
+    if (koteDxf && koteDxf.length) {
+      for (const g of razlikaKota(kote, koteDxf)) greske.push(g);
+      const od = oceniKoteStudija([...sve, ...koteDxf], m.vezba, m.indeks || '');
+      if (ok && od && (od.poeni !== ok.poeni || od.kota !== ok.kota)) greske.push(`kote iz crtez.dxf ${od.poeni} poena (${od.kota} kota) != iz crtez.json ${ok.poeni} poena (${ok.kota} kota)`);
+    } else if (kote.length) upozorenja.push(`crtez.dxf ne nosi kote (predaja pre 04.12.2026): ${kote.length} kota je samo u crtez.json`);
+    izv.koteDxf = koteDxf ? koteDxf.length : null;
+  }
+  izv.dnevnik = statistikaDnevnika(pk.delovi['dnevnik.jsonl'] || '', P.kljucIndeksa(m.indeks || ''), m.vezba, greske, upozorenja);
+  izv.ispravan = greske.length === 0;
+  return izv;
+}
+
+module.exports = { FORMAT, sha256, kanonski, sastavi, proveri, nedelja0Manifest, predatoIzEntiteta, ocekivanoZa, oceniKoteStudija, jeKota, NEDELJA_KOTA, utf8, zaglavljePaketa };

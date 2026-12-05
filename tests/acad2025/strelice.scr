@@ -1,0 +1,48 @@
+(setvar "CMDECHO" 0)
+(setvar "FILEDIA" 0)
+(setvar "OSMODE" 0)
+(command "_.-LAYER" "_M" "VIDLJIVE" "_C" "7" "" "")
+(command "_.-LAYER" "_M" "KOTE" "_C" "3" "" "")
+(defun telo () (foreach l '(((50 100)(50 125)) ((90 100)(90 125)) ((50 100)(90 100)) ((50 125)(90 125)) ((50 60)(50 80)) ((90 60)(90 80)) ((50 60)(90 60)) ((50 80)(90 80)) ((110 100)(110 125)) ((130 100)(130 125)) ((110 100)(130 100)) ((110 125)(130 125)))
+  (entmake (list '(0 . "LINE") '(8 . "VIDLJIVE") (cons 10 (append (car l) '(0.0))) (cons 11 (append (cadr l) '(0.0))))))
+  (entmake '((0 . "TEXT") (8 . "0") (10 50 20 0.0) (40 . 3.5) (1 . "Proba Student  INDEKS 2024/0123  V01"))))
+(defun kote (/ d1 d2 d3)
+  (command "_.DIMLINEAR" '(50 100) '(90 100) '(70 92)) (setq d1 (entlast))
+  (command "_.DIMLINEAR" '(110 100) '(130 100) '(120 92)) (setq d2 (entlast))
+  (command "_.DIMLINEAR" '(50 100) '(50 125) '(42 105)) (setq d3 (entlast))
+  (command "_.EXPLODE" d1) (command "_.EXPLODE" d2) (command "_.EXPLODE" d3))
+(command "_.ERASE" "_ALL" "")
+(telo)
+(setvar "CLAYER" "VIDLJIVE")
+(setvar "DIMBLK" "_OBLIQUE")
+(kote)
+_.DXFOUT "./v01_strelica_oblique_2018.dxf" 16
+_.DXFOUT "./v01_strelica_oblique_R12.dxf" _V R12 16
+(command "_.ERASE" "_ALL" "")
+(telo)
+(setvar "CLAYER" "VIDLJIVE")
+(setvar "DIMBLK" "_ARCHTICK")
+(kote)
+_.DXFOUT "./v01_strelica_archtick_2018.dxf" 16
+_.DXFOUT "./v01_strelica_archtick_R12.dxf" _V R12 16
+(command "_.ERASE" "_ALL" "")
+(telo)
+(setvar "CLAYER" "VIDLJIVE")
+(setvar "DIMBLK" "_DOT")
+(kote)
+_.DXFOUT "./v01_strelica_dot_2018.dxf" 16
+_.DXFOUT "./v01_strelica_dot_R12.dxf" _V R12 16
+(command "_.ERASE" "_ALL" "")
+(telo)
+(setvar "CLAYER" "VIDLJIVE")
+(setvar "DIMBLK" "_OPEN")
+(kote)
+_.DXFOUT "./v01_strelica_open_2018.dxf" 16
+_.DXFOUT "./v01_strelica_open_R12.dxf" _V R12 16
+(command "_.ERASE" "_ALL" "")
+(telo)
+(setvar "CLAYER" "VIDLJIVE")
+(setvar "DIMBLK" "_CLOSEDBLANK")
+(kote)
+_.DXFOUT "./v01_strelica_closedblank_2018.dxf" 16
+_.DXFOUT "./v01_strelica_closedblank_R12.dxf" _V R12 16

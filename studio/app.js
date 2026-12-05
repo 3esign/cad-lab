@@ -1,0 +1,614 @@
+/* cad-lab studio — platno, komandna linija, OSNAP/ORTHO, dodir sa lupom, dnevnik poteza, auto-provera.
+ * Sve racunanje (vezbe, projekcije, grader, snap, trim, offset) i same komande (studio/komande.js)
+ * dolaze iz istih modula koje testira Node; ovde je samo stranica: crtanje, dodir, dugmad, skladiste. */
+(function () {
+  'use strict';
+  const R = window.cadlab.require;
+  const { VEZBE } = R('katalog/vezbe.js');
+  const P = R('katalog/projekcije.js');
+  const G = R('katalog/grader.js');
+  const SVG = R('katalog/svg.js');
+  const SN = R('core/snaps.js');
+  const DOC = R('core/doc.js');
+  const U = R('studio/unos.js');
+  const K = R('studio/komande.js');
+  const PK = R('predaja/cadpack.js');
+  const QR = R('predaja/qr.js');
+  const KOTA = R('core/kota.js');
+  const DXF = R('core/dxf.js');
+  const PSVT = R('katalog/psvt.js');
+  const UP = R('katalog/upitnik.js');
+
+  const $ = (id) => document.getElementById(id);
+  const platno = $('platno'), ctx = platno.getContext('2d');
+  const SESIJA = Math.random().toString(36).slice(2, 10);
+
+  // ------------------------------------------------------------ stanje
+  const S = {
+    indeks: localStorage.getItem('cadlab.indeks') || 'primer',
+    ime: localStorage.getItem('cadlab.ime') || '',
+    vezba: localStorage.getItem('cadlab.vezba') || 'V01',
+    ent: [], undo: [], nextId: 1,
+    pogled: 'nacrt', sloj: 'VIDLJIVE',
+    osnap: true, ortho: true, grid: false,
+    view: { s: 4, vx: 40, vy: 0 },          // px po mm, centar pogleda u mm
+    kursor: { x: 0, y: 0 }, ekran: { x: 0, y: 0 }, snap: null, imaKursor: false,
+    kom: null, poslednjaKom: null, lupa: null,
+    ocekivano: null, telo: null, v: null,
+  };
+  const W = () => platno.clientWidth, H = () => platno.clientHeight;
+
+  // ------------------------------------------------------------ dnevnik poteza
+  // isti kljuc indeksa kao za parametre zadatka: "2024 / 0123" i "2024/0123" su isti student
+  const kljuc = (k) => `cadlab.${k}.${P.kljucIndeksa(S.indeks)}.${S.vezba}`;
+  /** Crtez i dnevnik sacuvani pod starim kljucem (pre 03.12.2026: razmaci nisu uklanjani) prelaze na nov. */
+  function preseliStariKljuc() {
+    for (const k of ['crtez', 'dnevnik']) {
+      const star = `cadlab.${k}.${S.indeks.trim().toLowerCase()}.${S.vezba}`;
+      if (star === kljuc(k) || localStorage.getItem(kljuc(k)) != null) continue;
+      const v = localStorage.getItem(star);
+      if (v != null && upisi(kljuc(k), v)) localStorage.removeItem(star);
+    }
+  }
+  /** Upis u skladiste pregledaca koji ne rusi komandu: pun prostor ili privatni rezim daju poruku, ne izuzetak. */
+  let skladisteUpozoreno = false;
+  function upisi(k, v) {
+    try { localStorage.setItem(k, v); return true; }
+    catch (_) {
+      if (!skladisteUpozoreno) {
+        skladisteUpozoreno = true;
+        // trajno vidljivo na platnu (red poruka bi ga potisnuo posle tri komande)
+        const u = document.createElement('div'); u.className = 'skladiste-upozorenje'; u.setAttribute('role', 'alert');
+        u.textContent = 'Skladište pregledača je puno ili isključeno: crtež se više ne čuva. Odmah predaj .cadpack (Predaja), pa oslobodi prostor ili otvori studio u običnom prozoru.';
+        (document.querySelector('.platno-okvir') || document.body).appendChild(u);
+      }
+      return false;
+    }
+  }
+  /** Granica dnevnika po vezbi: preko nje se izbacuju najstariji redovi, a prvi red to izricito kaze (profesor vidi da je skraceno). */
+  const DNEVNIK_MAX = 1500000;
+  function skratiDnevnik(tekst) {
+    if (tekst.length <= DNEVNIK_MAX) return tekst;
+    const redovi = tekst.split('\n').filter(Boolean);
+    let izbaceno = 0, prethodno = 0;
+    if (redovi.length) { try { const p = JSON.parse(redovi[0]); if (p.ev === 'dnevnik-skracen') { prethodno = p.izbaceno || 0; redovi.shift(); } } catch (_) { /* prvi red nije oznaka */ } }
+    let duzina = redovi.reduce((s, r) => s + r.length + 1, 0);
+    while (redovi.length > 1 && duzina > DNEVNIK_MAX * 0.8) { duzina -= redovi.shift().length + 1; izbaceno++; }
+    const oznaka = JSON.stringify({ t: new Date().toISOString(), sid: SESIJA, indeks: S.indeks, vezba: S.vezba, ev: 'dnevnik-skracen', izbaceno: prethodno + izbaceno });
+    return oznaka + '\n' + redovi.join('\n') + '\n';
+  }
+  function zapisi(ev, podaci) {
+    const red = JSON.stringify({ t: new Date().toISOString(), sid: SESIJA, indeks: S.indeks, vezba: S.vezba, ev, ...podaci });
+    const k = kljuc('dnevnik');
+    upisi(k, skratiDnevnik((localStorage.getItem(k) || '') + red + '\n'));
+  }
+  function sacuvajCrtez() {
+    upisi(kljuc('crtez'), JSON.stringify({ ent: S.ent, nextId: S.nextId, ime: S.ime }));
+  }
+  function ucitajCrtez() {
+    try { const d = JSON.parse(localStorage.getItem(kljuc('crtez')) || 'null'); S.ent = d ? d.ent : []; S.nextId = d ? d.nextId : 1; S.ime = (d && d.ime) || localStorage.getItem('cadlab.ime') || ''; }
+    catch (_) { S.ent = []; S.nextId = 1; S.ime = localStorage.getItem('cadlab.ime') || ''; }
+    S.undo = [];
+  }
+
+  // ------------------------------------------------------------ vezba
+  function ucitajVezbu() {
+    const v = VEZBE.find((x) => x.id === S.vezba) || VEZBE[0];
+    S.v = v; S.vezba = v.id;
+    const par = P.parametriZa(v, S.indeks);
+    S.telo = P.teloZa(v, par);
+    const T = P.triProjekcije(S.telo);
+    S.ocekivano = T.pogledi; S.raspored = T.raspored;
+    $('zadatakNaslov').textContent = `${v.id} · ${v.naziv} · nivo ${v.nivo}`;
+    $('zadatakCilj').textContent = `${v.cilj} Komande: ${v.komande.join(', ')}.`;
+    $('zadatakSvg').innerHTML = SVG.listZadatka(v, S.telo, { indeks: S.indeks });
+    upisi('cadlab.indeks', S.indeks); upisi('cadlab.vezba', S.vezba);
+    preseliStariKljuc(); ucitajCrtez(); prekiniKom(); $('ocena').hidden = true;
+    zumVezba();
+    zapisi('vezba', { parametri: par });
+    poruka(`Vežba ${v.id} (${v.naziv}) za indeks ${S.indeks}. Crtaj poglede u metodi E: tlocrt ispod nacrta, bokocrt desno.`);
+  }
+
+  // ------------------------------------------------------------ transformacije
+  const uEkran = (p, V = S.view, ox = W() / 2, oy = H() / 2) => ({ x: ox + (p.x - V.vx) * V.s, y: oy - (p.y - V.vy) * V.s });
+  const uSvet = (q) => ({ x: S.view.vx + (q.x - W() / 2) / S.view.s, y: S.view.vy - (q.y - H() / 2) / S.view.s });
+
+  function zumOkvir(minx, miny, maxx, maxy) {
+    const w = Math.max(maxx - minx, 10), h = Math.max(maxy - miny, 10);
+    S.view.s = Math.min(W() / (w * 1.25), H() / (h * 1.25));
+    S.view.vx = (minx + maxx) / 2; S.view.vy = (miny + maxy) / 2;
+    crtaj();
+  }
+  function zumVezba() {
+    const r = S.raspored, o = S.ocekivano;
+    zumOkvir(Math.min(r.nacrt.x, r.tlocrt.x) - 5, r.tlocrt.y - 5, r.bokocrt.x + o.bokocrt.sirina + 5, Math.max(o.nacrt.visina, o.bokocrt.visina) + 5);
+  }
+  /** Zaglavlje na platnu (F21): isto kao blok ZAGLAVLJE u crtez.dxf paketa — polja IME/INDEKS/VEZBA,
+   *  okvir ispod najnize tacke crteza (core/dxf.js zaglavljeGeometrija, jedan izvor za platno i DXF). */
+  function zaglavljeStudija() {
+    return DXF.zaglavljeGeometrija(PK.zaglavljePaketa(S.indeks.trim() || 'primer', S.vezba, S.ime), S.ent);
+  }
+  /** F23: pravougaonik polja zaglavlja na ekranu (px) — za klik i za inline upis preko platna. */
+  function poljeNaEkranu(oznaka) {
+    const c = DXF.poljeZaglavlja(zaglavljeStudija(), oznaka);
+    if (!c) return null;
+    const g = uEkran({ x: c.x, y: c.y + c.visina }), d = uEkran({ x: c.x + c.sirina, y: c.y });
+    return { oznaka: c.oznaka, x: g.x, y: d.y, sirina: d.x - g.x, visina: g.y - d.y };
+  }
+  /** F23: da li ekran koordinata (px) pogadja upisivo polje IME zaglavlja (samo IME se upisuje klikom). */
+  function poljeZaglavljaNa(q) {
+    const c = DXF.poljeZaglavlja(zaglavljeStudija(), 'IME');
+    if (!c) return null;
+    const p = uSvet(q);
+    return p.x >= c.x && p.x <= c.x + c.sirina && p.y >= c.y && p.y <= c.y + c.visina ? c : null;
+  }
+  let imeUredjivac = null;
+  function zatvoriUredjivac() { if (imeUredjivac) { imeUredjivac.remove(); imeUredjivac = null; } }
+  /** F23: klik na polje IME zaglavlja otvara inline upis preko platna (kao EATTEDIT dvoklik u AutoCAD-u). */
+  function otvoriUredjivac() {
+    if (imeUredjivac) return;
+    const r = poljeNaEkranu('IME');
+    if (!r) return;
+    const inp = document.createElement('input');
+    inp.id = 'imeUredjivac'; inp.className = 'ime-uredjivac';
+    inp.value = S.ime || ''; inp.placeholder = 'Ime i prezime';
+    inp.autocomplete = 'off'; inp.spellcheck = false;
+    inp.style.left = r.x + 'px'; inp.style.top = r.y + 'px';
+    inp.style.width = Math.max(r.sirina - 2, 48) + 'px'; inp.style.height = Math.max(r.visina - 1, 16) + 'px';
+    inp.style.fontSize = Math.max(r.visina * 0.65, 11) + 'px';
+    inp.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter') { ev.preventDefault(); const v = inp.value; zatvoriUredjivac(); upisiIme(v); }
+      else if (ev.key === 'Escape') { ev.preventDefault(); zatvoriUredjivac(); }
+      ev.stopPropagation();
+    });
+    inp.addEventListener('blur', () => { if (imeUredjivac === inp) { const v = inp.value; zatvoriUredjivac(); upisiIme(v); } });
+    document.querySelector('.platno-okvir').appendChild(inp);
+    imeUredjivac = inp;
+    inp.focus(); inp.select();
+  }
+  /** F23: upis imena u stanje crteza — čuva se u sačuvani crtež i ulazi u .cadpack (crtez.json polje IME + ATTRIB IME u crtez.dxf). */
+  function upisiIme(tekst) {
+    const t = String(tekst || '').trim().slice(0, 60);
+    if (t === S.ime) { crtaj(); return; }
+    S.ime = t;
+    upisi('cadlab.ime', t);
+    sacuvajCrtez();
+    zapisi('ime', { ime: t });
+    poruka(t ? `Ime upisano u zaglavlje: ${t}.` : 'Ime obrisano iz zaglavlja.');
+    crtaj();
+  }
+  function zumSve() {
+    const tacke = S.ent.flatMap((e) => DOC.tackeObuhvata(e) || DOC.endpoints(e));   // krug i luk: kvadranti; RAY: pocetak, XLINE: nista
+    if (!tacke.length) return zumVezba();
+    const zg = zaglavljeStudija();   // F21: zum "sve" obuhvata i zaglavlje ispod crteza
+    tacke.push({ x: zg.baza.x, y: zg.baza.y }, { x: zg.baza.x + zg.sirina, y: zg.baza.y + zg.visina });
+    let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity;
+    for (const p of tacke) { a = Math.min(a, p.x); b = Math.min(b, p.y); c = Math.max(c, p.x); d = Math.max(d, p.y); }
+    zumOkvir(a, b, c, d);
+  }
+
+  // ------------------------------------------------------------ crtanje
+  function velicina() {
+    const dpr = window.devicePixelRatio || 1;
+    platno.width = Math.round(W() * dpr); platno.height = Math.round(H() * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  /** Deo sveta (mm) koji se vidi na platnu: odseca beskonacne prave i mrezu. */
+  const okvirPogleda = (V, ox, oy, w, h) => ({ minx: V.vx - ox / V.s, maxx: V.vx + (w - ox) / V.s, miny: V.vy - (h - oy) / V.s, maxy: V.vy + oy / V.s });
+  /** Kota kao u ISO-25: tanke pomocne i kotna linija, pune strelice, tekst iznad linije (visina 2,5 mm na papiru). */
+  function crtajKotu(e, V, E, debljina) {
+    const c = KOTA.crtez(e);
+    if (!c) return;
+    ctx.strokeStyle = ctx.fillStyle = '#7fd1c7'; ctx.lineWidth = debljina; ctx.setLineDash([]);
+    ctx.beginPath();
+    for (const [p, q] of c.duzi) { const a = E(p), b = E(q); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); }
+    ctx.stroke();
+    for (const t of c.strelice) {
+      const [a, b, d] = t.map(E);
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.lineTo(d.x, d.y); ctx.closePath(); ctx.fill();
+    }
+    const px = c.tekst.visina * V.s;
+    if (px < 4 || !c.tekst.s) return;   // presitno za citanje
+    const q = E(c.tekst.p);
+    ctx.save(); ctx.translate(q.x, q.y); ctx.rotate(-c.tekst.ugao);
+    ctx.font = `${px.toFixed(1)}px system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+    ctx.fillText(c.tekst.s, 0, 0);
+    ctx.restore();
+  }
+  function scena(V, ox, oy, w, h, debljina) {
+    const E = (p) => uEkran(p, V, ox, oy);
+    const okv = okvirPogleda(V, ox, oy, w, h);
+    const duzi = (parovi) => { ctx.beginPath(); for (const [p, q] of parovi) { const a = E(p), b = E(q); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); } ctx.stroke(); };
+    // mreza (tacke na 10 mm kad je dovoljno gusto)
+    if (S.grid && V.s * 10 >= 8) {
+      ctx.fillStyle = '#2f3846';
+      for (let x = Math.floor(okv.minx / 10) * 10; x <= okv.maxx; x += 10) for (let y = Math.floor(okv.miny / 10) * 10; y <= okv.maxy; y += 10) { const q = E({ x, y }); ctx.fillRect(q.x - 1, q.y - 1, 2, 2); }
+    }
+    // osa koordinatnog pocetka
+    const o = E({ x: 0, y: 0 });
+    ctx.strokeStyle = '#3b4658'; ctx.lineWidth = 1; ctx.setLineDash([]);
+    ctx.beginPath(); ctx.moveTo(o.x, o.y); ctx.lineTo(o.x + 30, o.y); ctx.moveTo(o.x, o.y); ctx.lineTo(o.x, o.y - 30); ctx.stroke();
+    // entiteti; pomocne prave (XLINE, RAY) tanke i prigusene, ne ocenjuju se; kote (DIMENSION) tanke, sa strelicama i tekstom
+    for (const e of S.ent) {
+      if (e.type === 'DIMENSION') { crtajKotu(e, V, E, debljina); continue; }
+      const nev = e.layer === 'NEVIDLJIVE', osa = e.layer === 'OSE', pomocna = DOC.beskonacan(e);
+      ctx.strokeStyle = pomocna ? '#6f7d94' : osa ? '#ff6b6b' : nev ? '#ffd166' : (e.pogled === 'nacrt' ? '#e6e9ee' : e.pogled === 'tlocrt' ? '#9fe3c4' : '#b9c8ff');
+      ctx.lineWidth = (pomocna ? 1 : osa ? 1 : nev ? 1.2 : 1.8) * debljina;
+      // nevidljive: crtkano; ose: crta-tacka (duga crta, razmak, tacka, razmak)
+      ctx.setLineDash(pomocna ? [] : osa ? [14 * debljina, 3 * debljina, 2 * debljina, 3 * debljina] : nev ? [6 * debljina, 4 * debljina] : []);
+      duzi(DOC.segmentiUOkviru(e, okv));
+    }
+    ctx.setLineDash([]);
+    // zaglavlje (F21): okvir sa poljima IME/INDEKS/VEZBA ispod crteza, ista geometrija kao blok ZAGLAVLJE u crtez.dxf
+    const zg = zaglavljeStudija();
+    const bx = zg.baza.x, by = zg.baza.y, zw = zg.sirina, zh = zg.visina;
+    ctx.strokeStyle = '#8b93a3'; ctx.lineWidth = debljina; ctx.setLineDash([]);
+    duzi([[{ x: bx, y: by }, { x: bx + zw, y: by }], [{ x: bx + zw, y: by }, { x: bx + zw, y: by + zh }],
+      [{ x: bx + zw, y: by + zh }, { x: bx, y: by + zh }], [{ x: bx, y: by + zh }, { x: bx, y: by }]]);
+    for (let i = 1; i < zg.polja.length; i++) duzi([[{ x: bx, y: by + zh - i * zg.red }, { x: bx + zw, y: by + zh - i * zg.red }]]);
+    const pxZ = zg.visinaTeksta * V.s;
+    if (pxZ >= 3.5) {   // presitno za citanje
+      ctx.fillStyle = '#8b93a3';
+      ctx.font = `${pxZ.toFixed(1)}px system-ui, sans-serif`; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
+      for (const p of zg.polja) {
+        const q0 = E({ x: bx, y: by + p.y });
+        ctx.fillText(p.natpis, q0.x + 1.5 * V.s, q0.y);
+        ctx.fillText(p.vrednost, q0.x + zg.kolona * V.s, q0.y);
+      }
+    }
+    // gumena linija komande
+    const k = S.kom, cur = tackaKursora();
+    if (k && S.imaKursor) {
+      ctx.strokeStyle = '#4fb3ff'; ctx.lineWidth = 1; ctx.setLineDash([4, 3]);
+      duzi(M.pregled(cur, okv));
+      ctx.setLineDash([]);
+      // prozor izbora kao u AutoCAD-u: plavi pun (sleva nadesno, ceo objekat) ili zeleni isprekidan (presecanje)
+      const pr = M.prozor(cur);
+      if (pr) {
+        const a = E(pr.a), b = E(pr.b), x = Math.min(a.x, b.x), y = Math.min(a.y, b.y), sw = Math.abs(b.x - a.x), sh = Math.abs(b.y - a.y);
+        ctx.fillStyle = pr.presecanje ? 'rgba(80, 200, 120, .14)' : 'rgba(79, 179, 255, .14)';
+        ctx.fillRect(x, y, sw, sh);
+        ctx.strokeStyle = pr.presecanje ? '#50c878' : '#4fb3ff'; ctx.lineWidth = 1; ctx.setLineDash(pr.presecanje ? [5, 4] : []);
+        ctx.strokeRect(x, y, sw, sh);
+        ctx.setLineDash([]);
+      }
+    }
+    // istaknut izbor
+    if (k && k.izbor && k.izbor.length) {
+      ctx.strokeStyle = '#4fb3ff'; ctx.lineWidth = 3 * debljina; ctx.globalAlpha = .45;
+      duzi(S.ent.filter((e) => k.izbor.includes(e.id)).flatMap((e) => DOC.segmentiUOkviru(e, okv)));
+      ctx.globalAlpha = 1;
+    }
+    // snap marker
+    if (S.snap && S.imaKursor) {
+      const q = E(S.snap.point), r = 6;
+      ctx.strokeStyle = '#ff9f1c'; ctx.lineWidth = 2;
+      ctx.beginPath();
+      if (S.snap.kind === 'END') ctx.rect(q.x - r, q.y - r, 2 * r, 2 * r);
+      else if (S.snap.kind === 'MID') { ctx.moveTo(q.x, q.y - r); ctx.lineTo(q.x + r, q.y + r); ctx.lineTo(q.x - r, q.y + r); ctx.closePath(); }
+      else if (S.snap.kind === 'INT') { ctx.moveTo(q.x - r, q.y - r); ctx.lineTo(q.x + r, q.y + r); ctx.moveTo(q.x + r, q.y - r); ctx.lineTo(q.x - r, q.y + r); }
+      else if (S.snap.kind === 'QUAD') { ctx.moveTo(q.x, q.y - r); ctx.lineTo(q.x + r, q.y); ctx.lineTo(q.x, q.y + r); ctx.lineTo(q.x - r, q.y); ctx.closePath(); }
+      else { ctx.arc(q.x, q.y, r - 1, 0, Math.PI * 2); }   // CEN
+      ctx.stroke();
+    }
+    // nisan
+    if (S.imaKursor) {
+      const q = E(cur);
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(q.x - 14, q.y); ctx.lineTo(q.x + 14, q.y); ctx.moveTo(q.x, q.y - 14); ctx.lineTo(q.x, q.y + 14); ctx.stroke();
+      ctx.strokeRect(q.x - 4, q.y - 4, 8, 8);
+    }
+  }
+  let zakazano = false;
+  function crtaj() {
+    if (zakazano) return; zakazano = true;
+    requestAnimationFrame(() => { zakazano = false; okvirCrtanja(); });
+  }
+  /** Jedan okvir platna (sinhrono; samoproba ga zove direktno, jer headless pregledac ne daje okvire). */
+  function okvirCrtanja() {
+    ctx.fillStyle = '#14181f'; ctx.fillRect(0, 0, W(), H());
+    scena(S.view, W() / 2, H() / 2, W(), H(), 1);
+    if (S.lupa) {   // lupa: uvecan isecak iznad prsta (AutoCAD mobile obrazac)
+      const R0 = 62, cx = S.lupa.x, cy = Math.max(R0 + 4, S.lupa.y - 110);
+      const c = tackaKursora();
+      ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, R0, 0, Math.PI * 2); ctx.clip();
+      ctx.fillStyle = '#0e1116'; ctx.fillRect(cx - R0, cy - R0, 2 * R0, 2 * R0);
+      scena({ s: S.view.s * 3, vx: c.x, vy: c.y }, cx, cy, W(), H(), 1.4);
+      ctx.restore();
+      ctx.strokeStyle = '#4fb3ff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(cx, cy, R0, 0, Math.PI * 2); ctx.stroke();
+    }
+    const c = tackaKursora();
+    $('koordinate').textContent = `${c.x.toFixed(2)}, ${c.y.toFixed(2)} mm${S.snap ? ' · ' + S.snap.kind : ''}${S.ortho ? ' · ORTHO' : ''}`;
+  }
+
+  // ------------------------------------------------------------ kursor, OSNAP, ORTHO
+  function azurirajKursor(ekran) {
+    S.ekran = ekran; S.imaKursor = true;
+    const sirovo = uSvet(ekran);
+    S.snap = null;
+    if (S.osnap && S.ent.length) {
+      const sn = SN.findSnap(S.ent, { p: sirovo, tol: 12 / S.view.s, enabled: ['END', 'MID', 'CEN', 'QUAD', 'INT'] });
+      if (sn) S.snap = sn;
+    }
+    S.kursor = sirovo;
+    crtaj();
+  }
+  /** Tacka koju bi klik sada predao: snap ima prednost, pa ORTHO od poslednje tacke. */
+  function tackaKursora() {
+    if (S.snap) return S.snap.point;
+    const od = M.orthoOd();
+    let p = S.kursor;
+    if (S.ortho && od) p = U.orthoTacka(od, p);
+    if (S.grid) p = { x: Math.round(p.x), y: Math.round(p.y) };
+    return p;
+  }
+
+  // ------------------------------------------------------------ komande (tabela i motor: studio/komande.js)
+  const M = K.motor(S, {
+    zapisi, poruka, sacuvaj: sacuvajCrtez,
+    zum: (v) => (v === 'V' ? zumVezba() : zumSve()),
+    tolerancija: () => 14 / S.view.s,
+  });
+  function osvezi() { osveziUpit(); crtaj(); }
+  const pokreni = (ime) => { M.pokreni(ime); osvezi(); };
+  const tacka = (p, izvor) => { M.tacka(p, izvor); osvezi(); };
+  const predaj = (tekst) => { M.predaj(tekst); osvezi(); };
+  const prekiniKom = (tiho) => { M.prekini(tiho); osvezi(); };
+  const ponisti = () => { M.ponisti(); osvezi(); };
+
+  function osveziUpit() {
+    const [tekst, opc] = M.upit();
+    $('upit').textContent = (S.kom ? S.kom.ime + ' · ' : '') + tekst + ':';
+    const box = $('opcije'); box.innerHTML = '';
+    for (const [natpis, vr] of opc) { const b = document.createElement('button'); b.textContent = natpis; b.onclick = () => predaj(vr); box.appendChild(b); }
+  }
+  let ist = [];
+  function poruka(t) { ist.push(t); ist = ist.slice(-3); $('istorija').textContent = ist.join('\n'); }
+
+  // ------------------------------------------------------------ mis i dodir (pointer events)
+  const prsti = new Map();
+  let pinch = null, drzanje = null, pomereno = false, pan = null;
+  const tackaEkrana = (ev) => { const r = platno.getBoundingClientRect(); return { x: ev.clientX - r.left, y: ev.clientY - r.top }; };
+
+  platno.addEventListener('pointerdown', (ev) => {
+    try { platno.setPointerCapture(ev.pointerId); } catch (_) { /* sinteticki događaji u proveri nemaju aktivan pokazivac */ }
+    const q = tackaEkrana(ev);
+    prsti.set(ev.pointerId, q);
+    if (ev.pointerType === 'touch') {
+      if (prsti.size === 2) {      // dva prsta: pan + pinch, prekida postavljanje tacke
+        clearTimeout(drzanje); S.lupa = null;
+        const [a, b] = [...prsti.values()];
+        pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), m: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, s: S.view.s, vx: S.view.vx, vy: S.view.vy };
+        crtaj(); return;
+      }
+      pomereno = false; azurirajKursor(q);
+      drzanje = setTimeout(() => { S.lupa = { ...q }; crtaj(); }, 180);
+      return;
+    }
+    if (ev.button === 1 || ev.button === 2 || (ev.button === 0 && ev.shiftKey)) { pan = { q, vx: S.view.vx, vy: S.view.vy }; ev.preventDefault(); return; }
+    azurirajKursor(q);
+  });
+  platno.addEventListener('pointermove', (ev) => {
+    const q = tackaEkrana(ev);
+    if (prsti.has(ev.pointerId)) prsti.set(ev.pointerId, q);
+    if (pinch && prsti.size >= 2) {
+      const [a, b] = [...prsti.values()];
+      const d = Math.hypot(a.x - b.x, a.y - b.y), m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      const s = Math.min(200, Math.max(0.05, pinch.s * d / Math.max(pinch.d, 1)));
+      // tacka sveta pod pocetnim centrom ostaje pod trenutnim centrom
+      const w0 = { x: pinch.vx + (pinch.m.x - W() / 2) / pinch.s, y: pinch.vy - (pinch.m.y - H() / 2) / pinch.s };
+      S.view.s = s; S.view.vx = w0.x - (m.x - W() / 2) / s; S.view.vy = w0.y + (m.y - H() / 2) / s;
+      crtaj(); return;
+    }
+    if (pan) { S.view.vx = pan.vx - (q.x - pan.q.x) / S.view.s; S.view.vy = pan.vy + (q.y - pan.q.y) / S.view.s; crtaj(); return; }
+    if (ev.pointerType === 'touch') { pomereno = true; if (S.lupa) S.lupa = { ...q }; }
+    azurirajKursor(q);
+  });
+  function kraj(ev) {
+    const bio = prsti.get(ev.pointerId); prsti.delete(ev.pointerId);
+    if (ev.pointerType === 'touch') {
+      clearTimeout(drzanje);
+      if (pinch) { if (prsti.size < 2) pinch = null; if (!prsti.size) { S.lupa = null; S.imaKursor = false; crtaj(); } return; }
+      if (ev.type === 'pointerup' && bio) {
+        if (S.kom) tacka(tackaKursora(), S.lupa ? 'dodir-lupa' : 'dodir');
+        else if (poljeZaglavljaNa(tackaEkrana(ev))) otvoriUredjivac();   // F23: dodir na polje IME zaglavlja
+      }
+      S.lupa = null; crtaj(); return;
+    }
+    if (pan) { pan = null; return; }
+    if (ev.type === 'pointerup' && ev.button === 0) {
+      if (S.kom) tacka(tackaKursora(), 'mis');
+      else if (poljeZaglavljaNa(tackaEkrana(ev))) otvoriUredjivac();   // F23: klik na polje IME zaglavlja
+    }
+  }
+  platno.addEventListener('pointerup', kraj);
+  platno.addEventListener('pointercancel', kraj);
+  platno.addEventListener('pointerleave', (ev) => { if (ev.pointerType === 'mouse') { S.imaKursor = false; crtaj(); } });
+  platno.addEventListener('contextmenu', (ev) => ev.preventDefault());
+  platno.addEventListener('wheel', (ev) => {
+    ev.preventDefault();
+    const q = tackaEkrana(ev), w0 = uSvet(q);
+    const s = Math.min(200, Math.max(0.05, S.view.s * Math.exp(-ev.deltaY * 0.0015)));
+    S.view.s = s; S.view.vx = w0.x - (q.x - W() / 2) / s; S.view.vy = w0.y + (q.y - H() / 2) / s;
+    azurirajKursor(q);
+  }, { passive: false });
+
+  // ------------------------------------------------------------ tastatura i komandna linija
+  const unos = $('unos');
+  unos.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Enter' || ev.key === ' ') {   // kao u AutoCAD-u: razmak = Enter
+      ev.preventDefault(); const t = unos.value; unos.value = ''; predaj(t);
+    } else if (ev.key === 'Escape') { unos.value = ''; prekiniKom(); }
+  });
+  document.addEventListener('keydown', (ev) => {
+    if (ev.target === unos || ev.target.tagName === 'INPUT' || ev.target.tagName === 'SELECT' || $('dnevnikDlg').open) return;
+    if (ev.key === 'F8') { ev.preventDefault(); prekidac('ortho'); return; }
+    if (ev.key === 'F3') { ev.preventDefault(); prekidac('osnap'); return; }
+    if (ev.key === 'Escape') { prekiniKom(); return; }
+    if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'z') { ev.preventDefault(); ponisti(); return; }
+    if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); predaj(''); return; }
+    if (ev.key.length === 1 && !ev.ctrlKey && !ev.metaKey) { unos.focus(); }   // kucanje ide pravo u komandnu liniju
+  });
+
+  // ------------------------------------------------------------ dugmad
+  function prekidac(ime, vr) {
+    S[ime] = vr == null ? !S[ime] : vr;
+    document.querySelector(`[data-prek="${ime}"]`).setAttribute('aria-pressed', String(S[ime]));
+    zapisi('prekidac', { ime, vr: S[ime] }); crtaj();
+  }
+  document.querySelectorAll('.prek').forEach((b) => b.addEventListener('click', () => prekidac(b.dataset.prek)));
+  function izaberi(grupa, vr) {
+    S[grupa] = vr;
+    document.querySelectorAll(`[data-${grupa}]`).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset[grupa] === vr)));
+    zapisi(grupa, { vr });
+  }
+  document.querySelectorAll('[data-pogled]').forEach((b) => b.addEventListener('click', () => izaberi('pogled', b.dataset.pogled)));
+  document.querySelectorAll('[data-sloj]').forEach((b) => b.addEventListener('click', () => izaberi('sloj', b.dataset.sloj)));
+  document.querySelectorAll('.alat').forEach((b) => b.addEventListener('click', () => {
+    const k = b.dataset.k;
+    if (k === 'ENTER') return predaj('');
+    if (k === 'ESC') return prekiniKom();
+    if (k === 'ZOOM') { zumSve(); return; }
+    pokreni(k);
+  }));
+
+  const selV = $('vezba');
+  for (const v of VEZBE) { const o = document.createElement('option'); o.value = v.id; o.textContent = `${v.id} · ${v.naziv}`; selV.appendChild(o); }
+  selV.addEventListener('change', () => { S.vezba = selV.value; ucitajVezbu(); });
+  const inIndeks = $('indeks');
+  inIndeks.addEventListener('change', () => { const t = inIndeks.value.trim(); if (!t) return; S.indeks = t; ucitajVezbu(); });
+
+  const panel = $('zadatak');
+  function prikaziZadatak(da) { panel.hidden = !da; $('btnZadatak').setAttribute('aria-pressed', String(da)); requestAnimationFrame(() => { velicina(); crtaj(); }); }
+  $('btnZadatak').onclick = () => prikaziZadatak(panel.hidden);
+  $('zatvoriZadatak').onclick = () => prikaziZadatak(false);
+
+  // ------------------------------------------------------------ auto-provera
+  function predato() { return PK.predatoIzEntiteta(S.ent); }
+  $('btnProveri').onclick = () => {
+    const r = G.oceni(S.ocekivano, predato());
+    const red = (ime, nat) => {
+      const q = r.pogledi[ime];
+      const nd = G.TIPOVI.reduce((n, t) => n + q[t].nedostaje.length, 0), sv = G.TIPOVI.reduce((n, t) => n + q[t].suvisno.length, 0);
+      return `<div class="${q.tacno ? 'ok' : 'ne'}">${q.tacno ? '✓' : '✗'} ${nat}${q.tacno ? '' : ` — nedostaje ${nd}, višak ${sv}`}</div>`;
+    };
+    const kt = PK.oceniKoteStudija(S.ent, S.vezba, S.indeks);
+    const kote = kt ? `<div class="${kt.poeni === 100 ? 'ok' : 'ne'}">${kt.poeni === 100 ? '✓' : '✗'} Kote: ${kt.poeni} / 100 (${kt.kota})</div>`
+      + kt.greske.concat(kt.preporuke.map((p) => 'preporuka: ' + p)).map((g) => `<div class="sitno">${g.replace(/[<>&]/g, (z) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' })[z])}</div>`).join('') : '';
+    const el = $('ocena');
+    el.innerHTML = `<div class="ocena-glava"><div class="poeni ${r.tacno ? 'ok' : ''}">${r.poeni} / 100</div><button type="button" class="dugme malo ocena-zatvori" aria-label="Zatvori ocenu">×</button></div>${red('nacrt', 'Nacrt')}${red('tlocrt', 'Tlocrt')}${red('bokocrt', 'Bokocrt')}${kote}<div class="sitno">Pogled se poredi bez obzira gde je nacrtan; nevidljive ivice idu na sloj Nevidljive, ose na sloj Ose (prelaze konturu 2–5 mm). Kote (DLI) se hvataju OSNAP-om za ivice i ocenjuju posebno.</div>`;
+    el.hidden = false;
+    zapisi('proveri', { poeni: r.poeni, tacno: r.tacno, pokrivenost: r.pokrivenost, visak: r.visak, entiteta: S.ent.length, ...(kt ? { kote: kt.poeni, kota: kt.kota } : {}) });
+  };
+  $('ocena').onclick = () => { $('ocena').hidden = true; };
+
+  // ------------------------------------------------------------ dnevnik dijalog
+  const dlg = $('dnevnikDlg');
+  $('btnDnevnik').onclick = () => { $('dnevnikTekst').textContent = localStorage.getItem(kljuc('dnevnik')) || '(prazno)'; dlg.showModal(); };
+  $('zatvoriDnevnik').onclick = () => dlg.close();
+  $('izvozDnevnika').onclick = () => {
+    const blob = new Blob([localStorage.getItem(kljuc('dnevnik')) || ''], { type: 'application/x-ndjson' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+    a.download = `cadlab-${S.indeks.replace(/[^\w-]+/g, '_')}-${S.vezba}.jsonl`; a.click(); URL.revokeObjectURL(a.href);
+  };
+  // ------------------------------------------------------------ nedelja 0: PSVT:R upitnik (F34)
+  // Stanje studenta zavisi samo od indeksa (ne od vežbe): kljuc "cadlab.psvt.<kljuc-indeksa>".
+  const kljucPsvt = () => 'cadlab.psvt.' + P.kljucIndeksa(S.indeks);
+  function psvtStanje() { return UP.parsajRezultat(localStorage.getItem(kljucPsvt()) || ''); }
+  /** F34: rezultat upitnika za .cadpack manifest (null kad student jos nije radio upitnik). */
+  function nedelja0ZaPaket() {
+    const r = psvtStanje();
+    if (!r) return null;
+    return { skor: r.ocena.skor, procenat: r.ocena.procenat, tacno: r.ocena.tacno, odgovoreno: r.ocena.odgovoreno, ukupno: r.ocena.ukupno, poziv: r.poziv, datum: r.datum };
+  }
+  function psvtOceni(odgovori) {
+    const r = UP.rezultatNedelja0(odgovori, new Date().toISOString());
+    upisi(kljucPsvt(), UP.serijalizujRezultat(r));
+    zapisi('psvt', { skor: r.ocena.skor, procenat: r.ocena.procenat, tacno: r.ocena.tacno, ukupno: r.ocena.ukupno, poziv: r.poziv });
+    return r;
+  }
+  function psvtOpisRezultata(r) {
+    return `<b>${r.ocena.procenat}%</b> (${r.ocena.tacno}/${r.ocena.ukupno} tačno, odgovoreno ${r.ocena.odgovoreno}) — ` +
+      (r.poziv ? '<b class="ne">poziv u radionicu prostorne vizuelizacije</b> (skor strogo ispod 70%); radionica nosi 5% ocene kursa, uz ponovni test posle svake faze'
+               : 'bez poziva u radionicu (prag 70%)') +
+      `<br><span class="sitno">Izvor: ${r.izvor}. Efekat programa: ${PSVT.CITAT_EFEKTA}.</span>`;
+  }
+  function psvtRenderuj() {
+    const st = psvtStanje();
+    const host = $('psvtPitanja'); host.innerHTML = '';
+    UP.PITANJA.forEach((q, i) => {
+      const fsEl = document.createElement('fieldset'); fsEl.className = 'psvt-pitanje';
+      const lg = document.createElement('legend'); lg.textContent = `${i + 1}. ${q.tekst}`; fsEl.appendChild(lg);
+      q.opcije.forEach((op, j) => {
+        const lb = document.createElement('label'); lb.className = 'psvt-opcija';
+        const inp = document.createElement('input');
+        inp.type = 'radio'; inp.name = 'psvt-' + q.id; inp.value = String(j);
+        if (st && st.odgovori[i] === j) inp.checked = true;
+        lb.appendChild(inp); lb.appendChild(document.createTextNode(' ' + op));
+        fsEl.appendChild(lb);
+      });
+      host.appendChild(fsEl);
+    });
+    $('psvtRezultat').innerHTML = st ? 'Poslednji rezultat (' + (st.datum || 'bez datuma') + '):<br>' + psvtOpisRezultata(st) : 'Još nisi radio upitnik nedelje 0.';
+  }
+  $('btnPsvt').onclick = () => { psvtRenderuj(); $('psvtDlg').showModal(); };
+  $('zatvoriPsvt').onclick = () => $('psvtDlg').close();
+  $('btnUputstva').onclick = () => $('uputstvaDlg').showModal();
+  $('zatvoriUputstva').onclick = () => $('uputstvaDlg').close();
+  $('psvtOceni').onclick = () => {
+    const odgovori = UP.PITANJA.map((q) => {
+      const el = document.querySelector(`input[name="psvt-${q.id}"]:checked`);
+      return el ? Number(el.value) : null;
+    });
+    $('psvtRezultat').innerHTML = psvtOpisRezultata(psvtOceni(odgovori));
+  };
+
+  // ------------------------------------------------------------ predaja .cadpack
+  // crtez.json + crtez.dxf + dnevnik.jsonl + manifest (SHA-256 svakog dela); profesor proverava sa tools/cadpack-proveri.js
+  function paket() {
+    const r = G.oceni(S.ocekivano, predato());
+    zapisi('predaja', { poeni: r.poeni, tacno: r.tacno, entiteta: S.ent.length });
+    return PK.sastavi({ indeks: S.indeks, vezba: S.vezba, ime: S.ime, ent: S.ent, dnevnik: localStorage.getItem(kljuc('dnevnik')) || '', sesija: SESIJA, nedelja0: nedelja0ZaPaket() });
+  }
+  $('predajPaket').onclick = () => {
+    if (!S.indeks.trim() || S.indeks.trim().toLowerCase() === 'primer') { poruka('Pre predaje upiši svoj broj indeksa gore levo.'); dlg.close(); inIndeks.focus(); return; }
+    const p = paket();
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([p.tekst], { type: 'application/json' }));
+    a.download = p.ime; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    const o = p.paket.manifest.ocena_studija;
+    $('predajaInfo').textContent = `Sačuvano: ${p.ime} · ${o.linija} linija · ${o.poeni}/100. Pošalji ovaj fajl profesoru.`;
+  };
+  // ------------------------------------------------------------ na telefon: QR ovog linka (indeks + vezba)
+  function linkStudija() {
+    const enc = (x) => encodeURIComponent(x).replace(/%2F/gi, '/');
+    return location.origin + location.pathname + '?indeks=' + enc(S.indeks.trim()) + '&vezba=' + enc(S.vezba);
+  }
+  $('naTelefon').onclick = () => {
+    const polje = $('telefonPolje');
+    if (!polje.hidden) { polje.hidden = true; return; }
+    const url = linkStudija();
+    $('telefonQr').innerHTML = QR.uSvg(QR.napravi(url), { modul: 4, naslov: 'QR za otvaranje studija na telefonu' });
+    $('telefonTekst').textContent = (location.protocol === 'file:'
+      ? 'Ovaj studio je otvoren kao lokalni fajl, pa ga telefon ne može otvoriti ovim kodom. Kod radi kad je studio na mreži (GitHub Pages ili adresa učionice). '
+      : 'Skeniraj kamerom telefona: otvara se ista vežba za isti indeks. ') +
+      'Crtež se čuva posebno na svakom uređaju. ' + url;
+    polje.hidden = false;
+    zapisi('na-telefon', { url });
+  };
+  $('obrisiCrtez').onclick = () => { M.snimak(); S.ent = []; M.posle('novi-crtez', {}); crtaj(); dlg.close(); };
+
+  // ------------------------------------------------------------ start
+  window.addEventListener('resize', () => { velicina(); crtaj(); });
+  if (matchMedia('(max-width: 760px)').matches) panel.hidden = true, $('btnZadatak').setAttribute('aria-pressed', 'false');
+  // link/QR moze da nosi indeks i vezbu: index.html?indeks=2024/0123&vezba=V05
+  const q = new URLSearchParams(location.search);
+  if (q.get('indeks')) S.indeks = q.get('indeks').trim();
+  if (q.get('vezba') && VEZBE.some((v) => v.id === q.get('vezba').toUpperCase())) S.vezba = q.get('vezba').toUpperCase();
+  inIndeks.value = S.indeks; selV.value = S.vezba;
+  velicina(); ucitajVezbu(); osveziUpit();
+  // ulaz za automatske provere (headless): window.cadlabStudio
+  window.cadlabStudio = { S, predaj, tacka, pokreni, predato, paket, kljuc, okvirCrtanja, zaglavlje: () => zaglavljeStudija(), pregled: (p) => M.pregled(p, okvirPogleda(S.view, W() / 2, H() / 2, W(), H())), prozor: (p) => M.prozor(p), oceni: () => G.oceni(S.ocekivano, predato()), oceniKote: () => PK.oceniKoteStudija(S.ent, S.vezba, S.indeks), upisiIme, otvoriUredjivac, poljeNaEkranu, poljeZaglavljaNa, psvtKljuc: kljucPsvt, psvtStanje, psvtOceni, nedelja0ZaPaket };
+  // samoproba sama otkuca resenje vezbe: ucitava se samo lokalno (fajl ili localhost), nikad sa javne adrese
+  const LOKALNO = location.protocol === 'file:' || ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
+  if (LOKALNO && /[?&]proba=1/.test(location.search)) { const sc = document.createElement('script'); sc.src = 'proba.js'; document.body.appendChild(sc); }
+})();

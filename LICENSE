@@ -1,0 +1,31 @@
+cad-lab
+Copyright (c) 2026 Semir Poturak. Sva prava zadržana. / All rights reserved.
+
+Ovaj repozitorijum je javno vidljiv radi nastave i uvida u metod, ali nije
+objavljen pod otvorenom licencom.
+
+Dozvoljeno je bez posebnog odobrenja:
+  - koristiti objavljeni studio (studio/) u pregledaču za učenje i vežbanje;
+  - čitati izvorni kod i dokumentaciju;
+  - studentima: koristiti priložena uputstva i vežbe u okviru svoje nastave.
+
+Za sve ostalo — kopiranje, izmenu, dalju distribuciju, korišćenje u drugoj
+nastavi ili u komercijalne svrhe — potrebno je pisano odobrenje autora.
+
+Softver se daje „kakav jeste“, bez ikakve garancije. Autor ne odgovara za
+štetu nastalu njegovim korišćenjem.
+
+AutoCAD i Revit su zaštićeni znaci kompanije Autodesk, Inc. Ovaj projekat nije
+povezan sa kompanijom Autodesk niti ga ona podržava.
+
+---
+
+This repository is publicly visible for teaching and for insight into the
+method, but it is not released under an open-source licence. You may use the
+published studio in a browser for learning, read the source and documentation,
+and (as a student) use the included guides and exercises within your own
+course. Any other use — copying, modification, redistribution, use in other
+teaching or commercial use — requires the author's written permission. The
+software is provided "as is", without warranty of any kind. AutoCAD and Revit
+are trademarks of Autodesk, Inc.; this project is not affiliated with or
+endorsed by Autodesk.

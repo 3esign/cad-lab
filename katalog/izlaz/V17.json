@@ -1,0 +1,188 @@
+{
+ "schema": "cad-lab-vezba/v1",
+ "id": "V17",
+ "nivo": 3,
+ "naziv": "Ploca sa zakosenim uglovima",
+ "cilj": "CHAMFER 45 stepeni na dva prednja ugla pravougaonika u tlocrtu; kosa ravan daje pravu ivicu, pa nacrt dobija dve uspravne linije, a bokocrt jednu.",
+ "komande": [
+  "RECTANG",
+  "CHAMFER",
+  "LINE",
+  "OSNAP"
+ ],
+ "indeks": "primer",
+ "parametri": {
+  "a": 50,
+  "b": 40,
+  "h": 20,
+  "c": 5
+ },
+ "telo": {
+  "dx": [
+   50
+  ],
+  "dy": [
+   40
+  ],
+  "dz": [
+   20
+  ],
+  "slojevi": [
+   [
+    "#"
+   ]
+  ],
+  "uglovi": [
+   {
+    "ugao": "PL",
+    "tip": "zakosi",
+    "r": 5
+   },
+   {
+    "ugao": "PD",
+    "tip": "zakosi",
+    "r": 5
+   }
+  ]
+ },
+ "metoda": "E",
+ "raspored": {
+  "nacrt": {
+   "x": 0,
+   "y": 0
+  },
+  "tlocrt": {
+   "x": 0,
+   "y": -60
+  },
+  "bokocrt": {
+   "x": 70,
+   "y": 0
+  }
+ },
+ "resenje": {
+  "nacrt": {
+   "vidljive": [
+    {
+     "x1": 0,
+     "y1": 0,
+     "x2": 0,
+     "y2": 20
+    },
+    {
+     "x1": 50,
+     "y1": 0,
+     "x2": 50,
+     "y2": 20
+    },
+    {
+     "x1": 0,
+     "y1": 0,
+     "x2": 50,
+     "y2": 0
+    },
+    {
+     "x1": 0,
+     "y1": 20,
+     "x2": 50,
+     "y2": 20
+    },
+    {
+     "x1": 5,
+     "y1": 0,
+     "x2": 5,
+     "y2": 20
+    },
+    {
+     "x1": 45,
+     "y1": 0,
+     "x2": 45,
+     "y2": 20
+    }
+   ],
+   "nevidljive": [],
+   "sirina": 50,
+   "visina": 20
+  },
+  "tlocrt": {
+   "vidljive": [
+    {
+     "x1": 0,
+     "y1": 5,
+     "x2": 0,
+     "y2": 40
+    },
+    {
+     "x1": 50,
+     "y1": 5,
+     "x2": 50,
+     "y2": 40
+    },
+    {
+     "x1": 5,
+     "y1": 0,
+     "x2": 45,
+     "y2": 0
+    },
+    {
+     "x1": 0,
+     "y1": 40,
+     "x2": 50,
+     "y2": 40
+    },
+    {
+     "x1": 0,
+     "y1": 5,
+     "x2": 5,
+     "y2": 0
+    },
+    {
+     "x1": 45,
+     "y1": 0,
+     "x2": 50,
+     "y2": 5
+    }
+   ],
+   "nevidljive": [],
+   "sirina": 50,
+   "visina": 40
+  },
+  "bokocrt": {
+   "vidljive": [
+    {
+     "x1": 0,
+     "y1": 0,
+     "x2": 0,
+     "y2": 20
+    },
+    {
+     "x1": 40,
+     "y1": 0,
+     "x2": 40,
+     "y2": 20
+    },
+    {
+     "x1": 0,
+     "y1": 0,
+     "x2": 40,
+     "y2": 0
+    },
+    {
+     "x1": 0,
+     "y1": 20,
+     "x2": 40,
+     "y2": 20
+    },
+    {
+     "x1": 35,
+     "y1": 0,
+     "x2": 35,
+     "y2": 20
+    }
+   ],
+   "nevidljive": [],
+   "sirina": 40,
+   "visina": 20
+  }
+ }
+}

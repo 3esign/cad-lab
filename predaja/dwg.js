@@ -1,0 +1,205 @@
+'use strict';
+/* cad-lab / predaja / dwg.js — F24: DWG uvoz pored DXF u predaji.
+ *
+ * .dwg je binarni format i ODA konvertor nije instaliran, pa se .dwg ne cita direktno nego se
+ * konvertuje u DXF pravim AutoCAD-om (accoreconsole — isti motor kao pun prozor; na ovom telu GUI
+ * acad.exe nema ekrana, kao u F22): _.OPEN dwg + _.DXFOUT dxf (2018). Rezultujuci DXF ide kroz isti
+ * proveriDxf kao DXF predaja (predaja/acad.js), pa je ocena DWG predaje ista kao ocena DXF predaje.
+ *
+ * Ako accoreconsole nije dostupan na telu, prijavljuje se jasna greska (nema tihog preskakanja):
+ * DWG uvoz zahteva instaliran AutoCAD na masini koja proverava.
+ *
+ * Konverzija je skupa (start AutoCAD-a), pa se privremeni DXF pise u radni folder (podrazumevano
+ * <cwd>/artifacts/dwg); pozivalac moze zadati svoj --dwg-radni (npr. sesijski folder).
+ */
+const fs = require('fs'), path = require('path'), os = require('os'), cp = require('child_process');
+const A = require('./acad');
+
+const w = (p) => String(p).replace(/\\/g, '/');
+
+/** Putanja do accoreconsole.exe: env CADLAB_ACCORECONSOLE, pa pod "C:/Program Files/Autodesk" svaka
+ *  "AutoCAD <verzija>" sa accoreconsole.exe (novije verzije prve). Testovi koriste parametar koren da ne
+ *  zavise od ovog tela. Vraca null kad ga nema. */
+function nadjiAccoreconsole(koren) {
+  if (process.env.CADLAB_ACCORECONSOLE && fs.existsSync(process.env.CADLAB_ACCORECONSOLE)) return w(process.env.CADLAB_ACCORECONSOLE);
+  const baza = koren ? path.join(koren, 'Autodesk') : 'C:/Program Files/Autodesk';
+  let stavke = [];
+  try { stavke = fs.readdirSync(baza).sort().reverse(); } catch (_) { return null; }
+  for (const s of stavke) {
+    const p = path.join(baza, s, 'accoreconsole.exe');
+    if (fs.existsSync(p)) return w(p);
+  }
+  return null;
+}
+
+/** .scr skripta za konverziju: otvori DWG, DXFOUT 2018 (isto kao F22: "16" = preciznost), QUIT.
+ *  Cista funkcija (testabilna bez AutoCAD-a). */
+function skriptaZaKonverziju(dwgPutanja, dxfIzlaz) {
+  return [
+    '(setvar "CMDECHO" 0) (setvar "FILEDIA" 0) (setvar "ATTDIA" 0) (setvar "OSMODE" 0)',
+    '(defun rez (s) (princ (strcat "\\nREZ " s)) (princ))',
+    '(defun dwg2dxf (dwg dxf / ) (command "_.OPEN" dwg) (rez (strcat "otvoren " dwg)) (command "_.DXFOUT" dxf "16") (rez (strcat "dxfout " dxf)))',
+    `(dwg2dxf "${w(dwgPutanja)}" "${w(dxfIzlaz)}")`,
+    '_.QUIT _Y',
+    '',
+  ].join('\n');
+}
+
+/**
+ * Konvertuje .dwg u DXF preko accoreconsole-a.
+ * @param {string} dwgPutanja apsolutna putanja do .dwg
+ * @param {string} radniFolder folder za privremeni .scr i .dxf
+ * @param {{accoreconsole?:string, timeout?:number, pokreni?:(cmd:string,args:string[],env:object)=>string}} opcije
+ *   pokreni se moze zameniti u testovima (ne zove pravi AutoCAD).
+ * @returns {{dxf:string, dxfPutanja:string, scrPutanja:string, log:string}}
+ */
+function dwgDoDxf(dwgPutanja, radniFolder, opcije = {}) {
+  const accore = opcije.accoreconsole !== undefined ? opcije.accoreconsole : nadjiAccoreconsole();
+  if (!accore || !fs.existsSync(accore)) {
+    throw new Error('accoreconsole nije nadjen (C:/Program Files/Autodesk/AutoCAD */accoreconsole.exe ili env CADLAB_ACCORECONSOLE) — .dwg se konvertuje pravim AutoCAD-om');
+  }
+  // F25: uvek apsolutne putanje — accoreconsole relativnu putanju .scr prijavljuje kao "Can't find file"
+  radniFolder = path.resolve(radniFolder);
+  dwgPutanja = path.resolve(dwgPutanja);
+  fs.mkdirSync(radniFolder, { recursive: true });
+  const ime = path.basename(dwgPutanja).replace(/\.dwg$/i, '');
+  const dxfIzlaz = path.join(radniFolder, ime + '.dwg.dxf');
+  const scrPutanja = path.join(radniFolder, ime + '.dwg.scr');
+  fs.writeFileSync(scrPutanja, skriptaZaKonverziju(dwgPutanja, dxfIzlaz));
+  // spawnSync (ne execFileSync): accoreconsole ponekad izadje sa nenula kodom i posle uspeha —
+  // uspeh se sudi po tome da li je DXF napravljen, ne po izlaznom kodu
+  const pokreni = opcije.pokreni || ((cmd, args, env) => {
+    const r = cp.spawnSync(cmd, args, { env: { ...process.env, ...env }, timeout: opcije.timeout || 200000, maxBuffer: 64 * 1024 * 1024, encoding: 'utf8' });
+    if (r.error) throw r.error;
+    return String(r.stdout || '') + String(r.stderr || '');
+  });
+  // /isolate zahteva i userDataFolder (drugi argument) — bez njega accoreconsole stampa usage i izlazi 127
+  // ime izolacije jedinstveno po pozivu (pid): zakljucan profil prethodnog ubijenog poziva ne blokira sledeci
+  const log = pokreni(accore, ['/s', w(scrPutanja), '/l', 'en-US', '/isolate', 'svemir-dwg-' + process.pid, w(path.join(radniFolder, 'acad-user'))], { MSYS2_ARG_CONV_EXCL: '*' });
+  if (!fs.existsSync(dxfIzlaz)) throw new Error('AutoCAD nije napravio DXF ' + dxfIzlaz + '\n--- log ---\n' + String(log).slice(-2000));
+  return { dxf: fs.readFileSync(dxfIzlaz, 'utf8'), dxfPutanja: dxfIzlaz, scrPutanja, log: String(log) };
+}
+
+/**
+ * Ocenjuje .dwg predaju: konvertuje u DXF (dwgDoDxf) pa proveriDxf (predaja/acad.js).
+ * Vraca isti oblik rezultata kao A.proveriDxf, uz izvor='dwg' i upozorenje o konverziji.
+ * Nikad ne baca — kad konverzija ne uspe, vraca neispravan rezultat sa greskom.
+ */
+function proveriDwg(dwgPutanja, opcije = {}) {
+  const radniFolder = opcije.radniFolder || path.join(process.cwd(), 'artifacts', 'dwg');
+  const prazan = { ispravan: false, greske: [], upozorenja: [], indeks: opcije.indeks || null, vezba: opcije.vezba || null,
+    ocena: null, prijavljeno: null, dnevnik: null, izvor: 'dwg', raspored: null, ent: [] };
+  try {
+    const { dxf } = dwgDoDxf(dwgPutanja, radniFolder, opcije);
+    const r = A.proveriDxf(dxf, { ime: path.basename(dwgPutanja), indeks: opcije.indeks, vezba: opcije.vezba });
+    r.izvor = 'dwg';
+    r.dwg = { putanja: dwgPutanja, konvertovano: true };
+    r.upozorenja.push('DWG konvertovan u DXF preko AutoCAD accoreconsole (' + (opcije.accoreconsole || nadjiAccoreconsole() || '?') + '); ocena je iz konvertovanog DXF-a, bez dnevnika rada');
+    return r;
+  } catch (e) {
+    prazan.greske.push('DWG uvoz nije uspeo: ' + e.message);
+    return prazan;
+  }
+}
+
+/** F28: .scr skripta koja cita sistemske promenljive iz .dwg (npr. FINGERPRINTGUID, LOGFILEON,
+ *  TDCREATE iz .dwt sablona sale) i pise ih kao "IME=vrednost" redove u tekstualni fajl. */
+function skriptaZaVar(dwgPutanja, varImena, txtIzlaz) {
+  const L = [
+    '(setvar "CMDECHO" 0) (setvar "FILEDIA" 0) (setvar "ATTDIA" 0) (setvar "OSMODE" 0)',
+    `(command "_.OPEN" "${w(dwgPutanja)}")`,
+    `(setq f (open "${w(txtIzlaz)}" "w"))`,
+  ];
+  for (const v of varImena) L.push(`(write-line (strcat "${v}=" (vl-princ-to-string (getvar "${v}"))) f)`);
+  L.push('(close f)', '_.QUIT _Y', '');
+  return L.join('\n');
+}
+
+/**
+ * F28: cita sistemske promenljive iz .dwg preko accoreconsole-a (OPEN + getvar + write-line u txt).
+ * @param {string} dwgPutanja apsolutna putanja do .dwg
+ * @param {string[]} varImena npr. ['FINGERPRINTGUID','LOGFILEON','TDCREATE']
+ * @param {{accoreconsole?:string, timeout?:number, radniFolder?:string, pokreni?:Function}} opcije
+ * @returns {{var:{[ime:string]:string}, txtPutanja:string, scrPutanja:string, log:string}}
+ *   baca kad AutoCAD nije napravio txt fajl (kao dwgDoDxf — bez tihog preskakanja)
+ */
+function citajVarDwg(dwgPutanja, varImena, opcije = {}) {
+  const accore = opcije.accoreconsole !== undefined ? opcije.accoreconsole : nadjiAccoreconsole();
+  if (!accore || !fs.existsSync(accore)) {
+    throw new Error('accoreconsole nije nadjen (C:/Program Files/Autodesk/AutoCAD */accoreconsole.exe ili env CADLAB_ACCORECONSOLE) — sistemske varijable .dwg se citaju pravim AutoCAD-om');
+  }
+  const radniFolder = path.resolve(opcije.radniFolder || path.join(process.cwd(), 'artifacts', 'dwg'));
+  dwgPutanja = path.resolve(dwgPutanja);
+  fs.mkdirSync(radniFolder, { recursive: true });
+  const ime = path.basename(dwgPutanja).replace(/\.dwg$/i, '');
+  const txtIzlaz = path.join(radniFolder, ime + '.var.txt');
+  const scrPutanja = path.join(radniFolder, ime + '.var.scr');
+  fs.writeFileSync(scrPutanja, skriptaZaVar(dwgPutanja, varImena, txtIzlaz));
+  const pokreni = opcije.pokreni || ((cmd, args, env) => {
+    const r = cp.spawnSync(cmd, args, { env: { ...process.env, ...env }, timeout: opcije.timeout || 200000, maxBuffer: 64 * 1024 * 1024, encoding: 'utf8' });
+    if (r.error) throw r.error;
+    return String(r.stdout || '') + String(r.stderr || '');
+  });
+  const log = pokreni(accore, ['/s', w(scrPutanja), '/l', 'en-US', '/isolate', 'svemir-dwg-' + process.pid, w(path.join(radniFolder, 'acad-user'))], { MSYS2_ARG_CONV_EXCL: '*' });
+  if (!fs.existsSync(txtIzlaz)) throw new Error('AutoCAD nije napravio ' + txtIzlaz + '\n--- log ---\n' + String(log).slice(-2000));
+  const var_ = {};
+  for (const red of fs.readFileSync(txtIzlaz, 'utf8').split(/\r?\n/)) {
+    const i = red.indexOf('=');
+    if (i > 0) var_[red.slice(0, i)] = red.slice(i + 1);
+  }
+  return { var: var_, txtPutanja: txtIzlaz, scrPutanja, log: String(log) };
+}
+
+/**
+ * F28: provera porekla studentskog .dwg — cita FINGERPRINTGUID / LOGFILEON / TDCREATE iz .dwt sablona
+ * sale koji je usao u .dwg. Nikad ne baca: kad citanje ne uspe, vraca greske i null vrednosti.
+ * @returns {{fingerprint:string|null, logfileon:string|null, tdcreate:string|null, greske:string[], izvor:'dwg'}}
+ */
+function proveriPorekloDwg(dwgPutanja, opcije = {}) {
+  const prazan = { fingerprint: null, logfileon: null, tdcreate: null, greske: [], izvor: 'dwg' };
+  try {
+    const { var: v } = citajVarDwg(dwgPutanja, ['FINGERPRINTGUID', 'LOGFILEON', 'TDCREATE'], opcije);
+    prazan.fingerprint = v.FINGERPRINTGUID || null;
+    prazan.logfileon = v.LOGFILEON || null;
+    prazan.tdcreate = v.TDCREATE || null;
+    return prazan;
+  } catch (e) {
+    prazan.greske.push('citajVarDwg nije uspeo: ' + e.message);
+    return prazan;
+  }
+}
+
+/**
+ * F29: TDCREATE (AutoCAD zulijanski dan, npr. 2.46138e+06) -> ISO datum (UTC) za izvestaj.
+ * JD 2440587.5 = 1970-01-01T00:00:00Z. 'nil' / neispravno -> null.
+ */
+function tdcreateDatum(td) {
+  const n = parseFloat(td);
+  if (!Number.isFinite(n)) return null;
+  const d = new Date((n - 2440587.5) * 86400000);
+  return isNaN(d.getTime()) ? null : d.toISOString().slice(0, 10);
+}
+
+/**
+ * F29: kratak opis porekla za tabelu/HTML izvestaj:
+ * "TD 2026-12-04 · FP {GUID} · LO 1", ili "nije provereno" kad citanje nije uspelo.
+ */
+function opisPorekla(p) {
+  if (!p || (p.greske && p.greske.length)) return 'nije provereno';
+  const td = tdcreateDatum(p.tdcreate);
+  return 'TD ' + (td || p.tdcreate || 'nil') + ' · FP ' + (p.fingerprint || 'nil') + ' · LO ' + (p.logfileon || 'nil');
+}
+
+/**
+ * F29: spaja proveriPorekloDwg u rezultat provere .dwg (izvestaj cadpack-proveri).
+ * Poreklo je dokaz, ne ocena: kad citanje ne uspe, dodaje se samo upozorenje —
+ * ispravnost i ocena paketa ostaju netaknute.
+ */
+function dodajPoreklo(rezultat, dwgPutanja, opcije = {}) {
+  const p = proveriPorekloDwg(dwgPutanja, opcije);
+  const r = Object.assign({}, rezultat, { poreklo: p });
+  if (p.greske.length) r.upozorenja = [...(rezultat.upozorenja || []), 'poreklo .dwg nije provereno: ' + p.greske[0]];
+  return r;
+}
+
+module.exports = { nadjiAccoreconsole, skriptaZaKonverziju, dwgDoDxf, proveriDwg, skriptaZaVar, citajVarDwg, proveriPorekloDwg, tdcreateDatum, opisPorekla, dodajPoreklo };
