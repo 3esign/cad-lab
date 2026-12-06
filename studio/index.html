@@ -20,6 +20,7 @@
   <button id="btnPsvt" class="dugme" title="Nedelja 0: ulazni upitnik prostorne vizuelizacije (po uzoru na PSVT:R) — skor ide u tvoj .cadpack">Nedelja 0</button>
   <button id="btnUputstva" class="dugme" title="Besplatna studentska licenca za AutoCAD 2025 i Revit 2025 (FGM Beograd)">Autodesk 2025</button>
   <button id="btnDnevnik" class="dugme">Predaja</button>
+  <a id="btnPrijava" class="dugme" href="ulaz.html" title="Prijava QR kodom tima: predaja stiže profesoru">Prijava</a>
 </header>
 
 <main class="radno">
@@ -87,12 +88,14 @@
 
 <dialog id="dnevnikDlg" class="dlg">
   <h2>Dnevnik i predaja</h2>
-  <p class="sitno">Svaki potez se čuva lokalno u ovom pregledaču (indeks + vežba). <b>Predaj .cadpack</b> pravi jedan fajl sa crtežom (i u DXF-u za AutoCAD) i dnevnikom; taj fajl šalješ profesoru.</p>
+  <p class="sitno">Svaki potez se čuva lokalno u ovom pregledaču (indeks + vežba). <b>Pošalji profesoru</b> šalje crtež (i u DXF-u za AutoCAD) sa dnevnikom direktno profesoru; za to se jednom prijaviš QR kodom tima. <b>Preuzmi .cadpack</b> čuva isti paket kao fajl, kao rezerva za mejl.</p>
+  <p id="slanjeInfo" class="sitno" aria-live="polite"></p>
   <p id="predajaInfo" class="sitno" aria-live="polite"></p>
   <div id="telefonPolje" class="telefon" hidden><div id="telefonQr"></div><p id="telefonTekst" class="sitno"></p></div>
   <pre id="dnevnikTekst"></pre>
   <div class="dlg-dugmad">
-    <button id="predajPaket" class="dugme naglasak">Predaj .cadpack</button>
+    <button id="posaljiProfesoru" class="dugme naglasak">Pošalji profesoru</button>
+    <button id="predajPaket" class="dugme">Preuzmi .cadpack</button>
     <button id="naTelefon" class="dugme">Na telefon</button>
     <button id="izvozDnevnika" class="dugme">Izvezi .jsonl</button>
     <button id="obrisiCrtez" class="dugme">Novi crtež</button>

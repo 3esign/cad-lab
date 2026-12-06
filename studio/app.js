@@ -18,6 +18,7 @@
   const DXF = R('core/dxf.js');
   const PSVT = R('katalog/psvt.js');
   const UP = R('katalog/upitnik.js');
+  const SL = R('predaja/slanje.js');
 
   const $ = (id) => document.getElementById(id);
   const platno = $('platno'), ctx = platno.getContext('2d');
@@ -474,9 +475,9 @@
 
   const selV = $('vezba');
   for (const v of VEZBE) { const o = document.createElement('option'); o.value = v.id; o.textContent = `${v.id} · ${v.naziv}`; selV.appendChild(o); }
-  selV.addEventListener('change', () => { S.vezba = selV.value; ucitajVezbu(); });
+  selV.addEventListener('change', () => { S.vezba = selV.value; ucitajVezbu(); osveziPrijavu(); });
   const inIndeks = $('indeks');
-  inIndeks.addEventListener('change', () => { const t = inIndeks.value.trim(); if (!t) return; S.indeks = t; ucitajVezbu(); });
+  inIndeks.addEventListener('change', () => { const t = inIndeks.value.trim(); if (!t) return; S.indeks = t; ucitajVezbu(); osveziPrijavu(); });
 
   const panel = $('zadatak');
   function prikaziZadatak(da) { panel.hidden = !da; $('btnZadatak').setAttribute('aria-pressed', String(da)); requestAnimationFrame(() => { velicina(); crtaj(); }); }
@@ -576,8 +577,88 @@
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([p.tekst], { type: 'application/json' }));
     a.download = p.ime; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     const o = p.paket.manifest.ocena_studija;
-    $('predajaInfo').textContent = `Sačuvano: ${p.ime} · ${o.linija} linija · ${o.poeni}/100. Pošalji ovaj fajl profesoru.`;
+    $('predajaInfo').textContent = `Sačuvano: ${p.ime} · ${o.linija} linija · ${o.poeni}/100. Ako „Pošalji profesoru“ ne radi, pošalji ovaj fajl mejlom.`;
   };
+  // ------------------------------------------------------------ pošalji profesoru (server Urbanog zurnala, predaja/slanje.js)
+  // prijava: studio/ulaz.html (QR kod tima + indeks) -> token u localStorage; ako server nije dostupan, paket ceka u redu
+  const fetchStudija = (u, o) => window.fetch(u, o);
+  const citajJson = (k, pod) => { try { return JSON.parse(localStorage.getItem(k) || 'null') || pod; } catch { return pod; } };
+  const prijavaStudija = () => { const p = citajJson(SL.KLJUC_PRIJAVE, null); return p && p.token && p.indeks ? p : null; };
+  const adresaPredaje = () => SL.adresaServera(fetchStudija, { api: q.get('api') || '', lokalno: LOKALNO });
+  function slanjeInfo(tekst, vrsta, saLinkom) {
+    const el = $('slanjeInfo');
+    el.className = 'sitno' + (vrsta ? ' ' + vrsta : '');
+    el.textContent = tekst;
+    if (saLinkom) { const a = document.createElement('a'); a.href = 'ulaz.html?indeks=' + encodeURIComponent(S.indeks.trim()) + '&vezba=' + S.vezba; a.textContent = ' Prijavi se QR kodom tima.'; el.appendChild(a); }
+  }
+  function osveziPrijavu() {
+    const p = prijavaStudija(), b = $('btnPrijava');
+    b.textContent = p ? `${p.tim} · prijavljen` : 'Prijava';
+    b.classList.toggle('prijavljen', !!p);
+    b.href = 'ulaz.html?indeks=' + encodeURIComponent(S.indeks.trim()) + '&vezba=' + S.vezba;
+  }
+  function upisiPotvrdu(pt) {
+    const lista = citajJson(SL.KLJUC_POTVRDA, []);
+    lista.unshift({ broj: pt.broj, vezba: pt.vezba, indeks: pt.indeks, vreme: pt.vreme, sha256: pt.sha256 });
+    upisi(SL.KLJUC_POTVRDA, JSON.stringify(lista.slice(0, 50)));
+  }
+  // red: najviše jedan paket po indeksu i vezbi (poslednji koji je student hteo da preda)
+  function uRed(pr, p) {
+    const red = citajJson(SL.KLJUC_REDA, {});
+    red[SL.kljucIndeksa(pr.indeks) + '|' + S.vezba] = { tekst: p.tekst, vezba: S.vezba, vreme: new Date().toISOString() };
+    return upisi(SL.KLJUC_REDA, JSON.stringify(red));
+  }
+  function izReda(kljucReda) {
+    const red = citajJson(SL.KLJUC_REDA, {});
+    delete red[kljucReda];
+    if (Object.keys(red).length) upisi(SL.KLJUC_REDA, JSON.stringify(red)); else localStorage.removeItem(SL.KLJUC_REDA);
+  }
+  let saljem = false;
+  async function posaljiProfesoru() {
+    if (saljem) return;
+    if (!S.indeks.trim() || SL.kljucIndeksa(S.indeks) === 'primer') { slanjeInfo('Pre slanja upiši svoj broj indeksa gore levo.', 'lose'); return; }
+    const pr = prijavaStudija();
+    if (!pr) { slanjeInfo('Studio na ovom uređaju nije prijavljen.', 'lose', true); return; }
+    if (SL.kljucIndeksa(pr.indeks) !== SL.kljucIndeksa(S.indeks)) {
+      slanjeInfo(`Studio je prijavljen za indeks ${pr.indeks}, a gore piše ${S.indeks.trim()}. Vrati svoj indeks ili se prijavi ponovo.`, 'lose', true); return;
+    }
+    const p = paket();
+    saljem = true; $('posaljiProfesoru').disabled = true;
+    slanjeInfo('Šaljem…', '');
+    try {
+      const pt = await SL.posalji(fetchStudija, await adresaPredaje(), pr.token, p.tekst);
+      upisiPotvrdu(pt); izReda(SL.kljucIndeksa(pr.indeks) + '|' + S.vezba);
+      zapisi('poslato', { broj: pt.broj, sha256: pt.sha256 });
+      slanjeInfo(SL.tekstPotvrde(pt), 'dobro');
+    } catch (e) {
+      if (e.kod === 'NEVAZECA_PRIJAVA') { localStorage.removeItem(SL.KLJUC_PRIJAVE); osveziPrijavu(); slanjeInfo(e.message, 'lose', true); }
+      else if (e.kod === 'MREZA' || e.kod === 'BEZ_ADRESE') {
+        const cuva = uRed(pr, p);
+        slanjeInfo(e.message + (cuva ? ' Crtež čeka u ovom pregledaču i šalje se sam kad otvoriš studio, a server bude dostupan. Rezerva: Preuzmi .cadpack i pošalji ga mejlom.' : ' Preuzmi .cadpack i pošalji ga mejlom.'), 'lose');
+      } else slanjeInfo(e.message, 'lose');
+    } finally { saljem = false; $('posaljiProfesoru').disabled = false; }
+  }
+  $('posaljiProfesoru').onclick = posaljiProfesoru;
+  /** Paketi koji nisu otišli (server nedostupan) šalju se pri otvaranju studija; poruka ide na platno. */
+  async function posaljiIzReda() {
+    const pr = prijavaStudija(), red = citajJson(SL.KLJUC_REDA, {});
+    const kljucevi = Object.keys(red).filter((k) => pr && k.startsWith(SL.kljucIndeksa(pr.indeks) + '|'));
+    if (!kljucevi.length) return;
+    let api;
+    try { api = await adresaPredaje(); } catch { return; }
+    for (const k of kljucevi) {
+      try {
+        const pt = await SL.posalji(fetchStudija, api, pr.token, red[k].tekst);
+        upisiPotvrdu(pt); izReda(k);
+        poruka('Predaja koja je čekala je poslata. ' + SL.tekstPotvrde(pt));
+      } catch (e) {
+        if (e.kod === 'MREZA' || e.kod === 'BEZ_ADRESE') return;
+        izReda(k);
+        poruka('Predaja koja je čekala nije primljena: ' + e.message);
+        if (e.kod === 'NEVAZECA_PRIJAVA') { localStorage.removeItem(SL.KLJUC_PRIJAVE); osveziPrijavu(); return; }
+      }
+    }
+  }
   // ------------------------------------------------------------ na telefon: QR ovog linka (indeks + vezba)
   function linkStudija() {
     const enc = (x) => encodeURIComponent(x).replace(/%2F/gi, '/');
@@ -602,13 +683,14 @@
   if (matchMedia('(max-width: 760px)').matches) panel.hidden = true, $('btnZadatak').setAttribute('aria-pressed', 'false');
   // link/QR moze da nosi indeks i vezbu: index.html?indeks=2024/0123&vezba=V05
   const q = new URLSearchParams(location.search);
+  // lokalno (fajl ili localhost): samoproba i ?api= za probu predaje; mora pre posaljiIzReda() ispod (TDZ)
+  const LOKALNO = location.protocol === 'file:' || ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
   if (q.get('indeks')) S.indeks = q.get('indeks').trim();
   if (q.get('vezba') && VEZBE.some((v) => v.id === q.get('vezba').toUpperCase())) S.vezba = q.get('vezba').toUpperCase();
   inIndeks.value = S.indeks; selV.value = S.vezba;
-  velicina(); ucitajVezbu(); osveziUpit();
+  velicina(); ucitajVezbu(); osveziUpit(); osveziPrijavu(); posaljiIzReda();
   // ulaz za automatske provere (headless): window.cadlabStudio
-  window.cadlabStudio = { S, predaj, tacka, pokreni, predato, paket, kljuc, okvirCrtanja, zaglavlje: () => zaglavljeStudija(), pregled: (p) => M.pregled(p, okvirPogleda(S.view, W() / 2, H() / 2, W(), H())), prozor: (p) => M.prozor(p), oceni: () => G.oceni(S.ocekivano, predato()), oceniKote: () => PK.oceniKoteStudija(S.ent, S.vezba, S.indeks), upisiIme, otvoriUredjivac, poljeNaEkranu, poljeZaglavljaNa, psvtKljuc: kljucPsvt, psvtStanje, psvtOceni, nedelja0ZaPaket };
+  window.cadlabStudio = { S, predaj, tacka, pokreni, predato, paket, kljuc, okvirCrtanja, zaglavlje: () => zaglavljeStudija(), pregled: (p) => M.pregled(p, okvirPogleda(S.view, W() / 2, H() / 2, W(), H())), prozor: (p) => M.prozor(p), oceni: () => G.oceni(S.ocekivano, predato()), oceniKote: () => PK.oceniKoteStudija(S.ent, S.vezba, S.indeks), upisiIme, otvoriUredjivac, poljeNaEkranu, poljeZaglavljaNa, psvtKljuc: kljucPsvt, psvtStanje, psvtOceni, nedelja0ZaPaket, posaljiProfesoru, prijavaStudija };
   // samoproba sama otkuca resenje vezbe: ucitava se samo lokalno (fajl ili localhost), nikad sa javne adrese
-  const LOKALNO = location.protocol === 'file:' || ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
   if (LOKALNO && /[?&]proba=1/.test(location.search)) { const sc = document.createElement('script'); sc.src = 'proba.js'; document.body.appendChild(sc); }
 })();

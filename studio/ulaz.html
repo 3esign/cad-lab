@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="sr-Latn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Ulaz u cad-lab studio za Osnove računarstva (FGM): QR kod tima i broj indeksa, da predaje stižu profesoru.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2314181f'/%3E%3Cpath d='M7 25V11h10v6h8v8z' fill='none' stroke='%234fb3ff' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E">
+<meta name="theme-color" content="#14181f">
+<title>Ulaz · cad-lab studio</title>
+<link rel="stylesheet" href="studio.css">
+<style>
+  html, body { overflow: auto; height: auto; min-height: 100%; }
+  body { display: block; }
+  .ulaz { max-width: 560px; margin: 0 auto; padding: 18px 16px 40px; line-height: 1.5; }
+  .ulaz h1 { font-size: 22px; margin: 6px 0 2px; }
+  .ulaz .podnaslov { color: var(--tiho); margin: 0 0 18px; font-size: 14px; }
+  .karta { background: var(--panel); border: 1px solid var(--ivica); border-radius: 10px; padding: 14px 14px 16px; margin: 0 0 14px; }
+  .karta h2 { font-size: 16px; margin: 0 0 6px; }
+  .karta p { margin: 6px 0; font-size: 14px; }
+  .broj { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--akcent); color: #05121d; font-size: 13px; font-weight: 700; margin-right: 6px; }
+  .red { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+  .ulaz input[type="text"] { flex: 1; min-width: 0; background: var(--poz); border: 1px solid var(--ivica); border-radius: 6px; padding: 8px 10px; color: var(--tekst); font-size: 16px; }
+  .ulaz .dugme { min-height: 40px; padding: 6px 14px; }
+  .fajl { position: relative; overflow: hidden; display: inline-flex; align-items: center; }
+  .fajl input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+  .status { font-size: 14px; min-height: 1.5em; margin: 8px 0 0; }
+  .status.dobro { color: var(--dobro); }
+  .status.lose { color: var(--lose); }
+  .sitno { color: var(--tiho); font-size: 13px; }
+  details summary { cursor: pointer; color: var(--akcent); font-size: 14px; margin-top: 8px; }
+  a { color: var(--akcent); }
+  .prijavljen { border-color: var(--dobro); }
+</style>
+</head>
+<body>
+<noscript><p style="padding:16px">Stranica radi samo sa uključenim JavaScript-om.</p></noscript>
+<main class="ulaz">
+  <h1>Ulaz u cad-lab studio</h1>
+  <p class="podnaslov">Osnove računarstva · FGM Beograd. Prijava služi samo da tvoja predaja stigne profesoru. Za vežbanje prijava ne treba: <a href="./">otvori studio</a>.</p>
+
+  <section id="vecPrijavljen" class="karta prijavljen" hidden>
+    <h2>Prijavljen si</h2>
+    <p id="prijavaOpis"></p>
+    <div class="red">
+      <a id="nastavi" class="dugme naglasak" href="./">Nastavi u studio</a>
+      <button id="odjava" class="dugme" type="button">Odjavi se na ovom uređaju</button>
+    </div>
+  </section>
+
+  <section class="karta" id="korak1">
+    <h2><span class="broj">1</span>QR kod tvog tima</h2>
+    <p>Isti QR kod kojim tvoj tim ulazi u Urbani žurnal. Učitaj njegovu sliku: fotografiju, snimak ekrana ili PDF koji si dobio kao sliku.</p>
+    <div class="red">
+      <label class="dugme naglasak fajl">Učitaj sliku QR koda<input id="qrFajl" type="file" accept="image/*"></label>
+    </div>
+    <details>
+      <summary>Nemam sliku, imam link iz QR koda</summary>
+      <p class="sitno">Skeniraj QR kamerom telefona i kopiraj link koji se pojavi (oblik <code>…/#T05-…</code>), pa ga nalepi ovde.</p>
+      <div class="red">
+        <input id="qrTekst" type="text" autocomplete="off" spellcheck="false" placeholder="https://3esign.github.io/computing-studio-cartography/#T05-…" aria-label="Link ili kod iz QR koda tima">
+        <button id="qrPrimeni" class="dugme" type="button">Primeni</button>
+      </div>
+    </details>
+    <p id="qrStatus" class="status" aria-live="polite"></p>
+  </section>
+
+  <form class="karta" id="korak2" hidden>
+    <h2><span class="broj">2</span>Tvoj broj indeksa</h2>
+    <p>Upiši ga tačno kao na spisku predmeta, na primer <code>125/26</code>. Od indeksa zavise mere u tvojim vežbama.</p>
+    <div class="red">
+      <input id="indeks" type="text" autocomplete="off" spellcheck="false" inputmode="text" placeholder="125/26" aria-label="Broj indeksa" required>
+      <button id="udji" class="dugme naglasak" type="submit">Uđi u studio</button>
+    </div>
+    <p id="ulazStatus" class="status" aria-live="polite"></p>
+  </form>
+
+  <p class="sitno">Šta se šalje: tim, indeks i, kad klikneš „Pošalji profesoru“, tvoj crtež sa dnevnikom poteza. Ništa se ne šalje dok ne klikneš. QR kod tima se ne čuva: u ovom pregledaču ostaje samo znak prijave, pa se na zajedničkom računaru posle rada odjavi.</p>
+</main>
+<script src="cadlab.bundle.js"></script>
+<script src="ulaz.js"></script>
+</body>
+</html>

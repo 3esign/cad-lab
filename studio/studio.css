@@ -98,3 +98,9 @@ button, input, select { font: inherit; color: inherit; }
   .unos, .polje input, .polje select, .ime-uredjivac { font-size: 16px !important; }
 }
 .skladiste-upozorenje { position: absolute; left: 8px; right: 8px; top: 8px; z-index: 4; background: #3a1d1d; border: 1px solid var(--lose); color: #ffd9d9; border-radius: 8px; padding: 8px 10px; font-size: 14px; line-height: 1.35; }
+
+/* prijava QR kodom tima (studio/ulaz.html) */
+a.dugme { text-decoration: none; display: inline-flex; align-items: center; color: var(--tekst); }
+.dugme.prijavljen { border-color: var(--dobro); color: var(--dobro); }
+#slanjeInfo.dobro { color: var(--dobro); }
+#slanjeInfo.lose { color: var(--lose); }

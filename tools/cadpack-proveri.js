@@ -39,13 +39,22 @@ const kaoJson = arg.includes('--json'); if (kaoJson) arg.splice(arg.indexOf('--j
 const bezPorekla = arg.includes('--bez-porekla'); if (bezPorekla) arg.splice(arg.indexOf('--bez-porekla'), 1);
 const bezLog = arg.includes('--bez-log'); if (bezLog) arg.splice(arg.indexOf('--bez-log'), 1);
 const bezSlicnosti = arg.includes('--bez-slicnosti'); if (bezSlicnosti) arg.splice(arg.indexOf('--bez-slicnosti'), 1);
-if (!arg.length) { console.error('upotreba: node tools/cadpack-proveri.js <fajl.cadpack|fajl.dxf|fajl.dwg|folder> [--html f.html] [--csv f.csv] [--json] [--indeks I] [--vezba V01] [--dwg-radni folder] [--bez-porekla] [--bez-log] [--prag-slicnosti 0.95] [--bez-slicnosti]'); process.exit(2); }
+// --rekurzivno: i podfolderi (predaje sa servera Urbanog zurnala stizu kao cad-predaje/<tim>/<indeks>/*.cadpack)
+const rekurzivno = arg.includes('--rekurzivno'); if (rekurzivno) arg.splice(arg.indexOf('--rekurzivno'), 1);
+if (!arg.length) { console.error('upotreba: node tools/cadpack-proveri.js <fajl.cadpack|fajl.dxf|fajl.dwg|folder> [--html f.html] [--csv f.csv] [--json] [--indeks I] [--vezba V01] [--dwg-radni folder] [--bez-porekla] [--bez-log] [--prag-slicnosti 0.95] [--bez-slicnosti] [--rekurzivno]'); process.exit(2); }
 
 const fajlovi = [];
+function skupi(dir) {
+  for (const f of fs.readdirSync(dir).sort()) {
+    const pf = path.join(dir, f);
+    if (/\.(cadpack|dxf|dwg)$/i.test(f) && fs.statSync(pf).isFile()) fajlovi.push(pf);
+    else if (rekurzivno && !f.startsWith('.') && fs.statSync(pf).isDirectory()) skupi(pf);
+  }
+}
 for (const a of arg) {
   const p = path.resolve(a);
   if (!fs.existsSync(p)) { console.error('nema: ' + p); process.exit(2); }
-  if (fs.statSync(p).isDirectory()) for (const f of fs.readdirSync(p).sort()) { if (/\.(cadpack|dxf|dwg)$/i.test(f)) fajlovi.push(path.join(p, f)); }
+  if (fs.statSync(p).isDirectory()) skupi(p);
   else fajlovi.push(p);
 }
 
