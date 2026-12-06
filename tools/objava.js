@@ -3,14 +3,16 @@
 // Gradi javnu granu `javno` iz trenutnog HEAD-a: isti fajlovi bez internih dnevnika, sa sopstvenom
 // cistom istorijom (jedan komit po objavi; razvojna istorija se ne prenosi). Radno stablo i `master`
 // se ne diraju: stablo se sastavlja u privremenom indeksu. Nista se ne salje na mrezu — to je poseban,
-// rucni korak:  git push <remote> javno:main
+// rucni korak:  git push github javno:main  (github = https://github.com/3esign/cad-lab, Pages iz main /)
 // --provera: samo sastavi stablo i proveri zabranjene niske, bez komita.
 // --nova: gradi granu iz pocetka (jedan komit bez roditelja); samo dok grana jos nije poslata,
-//         inace bi prepisala javnu istoriju i trazila push --force.
+//         inace bi prepisala javnu istoriju i trazila push --force. Grana je poslata 06.12.2026: --nova se vise ne koristi.
 const { execFileSync } = require('child_process');
 const fs = require('fs'), path = require('path');
 const koren = path.join(__dirname, '..');
 const GRANA = 'javno';
+/** Autor javnih komitova: GitHub noreply adresa naloga 3esign, da licni mejl ne ide javno. */
+const AUTOR = { GIT_AUTHOR_NAME: 'Semir Poturak', GIT_AUTHOR_EMAIL: '119817398+3esign@users.noreply.github.com', GIT_COMMITTER_NAME: 'Semir Poturak', GIT_COMMITTER_EMAIL: '119817398+3esign@users.noreply.github.com' };
 /** Interni dnevnici i radni tragovi: ostaju u razvojnom repou, ne idu u javni. */
 const IZOSTAVLJENO = ['LOG.md', 'KNOWLEDGE.md', 'STANJE.md', 'UPUTSTVO.md', 'RECNIK.jsonl', 'svemir_kit.json'];
 /** Niske koje ne smeju u javno stablo (prosireni regex, bez obzira na velicinu slova). Prvi uzorak je sastavljen iz dva dela da alat ne uhvati sam sebe; ne hvata DXF promenljivu TREEDEPTH. */
@@ -52,10 +54,10 @@ try {
   if (roditelj && git(['rev-parse', prethodni + '^{tree}']) === stablo) { console.log(`objava: grana ${GRANA} je vec na ovom sadrzaju (${prethodni.slice(0, 7)})`); process.exit(0); }
   const d = new Date(), dan = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; // lokalni datum, ne UTC
   const poruka = roditelj ? `cad-lab: objava ${dan}` : `cad-lab: prva javna objava ${dan}`;
-  const komit = git(['commit-tree', stablo, ...(roditelj ? ['-p', roditelj] : []), '-m', poruka]);
+  const komit = git(['commit-tree', stablo, ...(roditelj ? ['-p', roditelj] : []), '-m', poruka], { env: { ...process.env, GIT_INDEX_FILE: indeks, ...AUTOR } });
   git(['update-ref', 'refs/heads/' + GRANA, komit]);
   console.log(`objava: ${GRANA} -> ${komit.slice(0, 7)} (${poruka})${nova && prethodni ? `; prethodni vrh ${prethodni.slice(0, 7)} vise nije u grani` : ''}`);
-  console.log(`sledece (rucno, tek po odluci): git push <remote> ${GRANA}:main`);
+  console.log(`sledece (rucno, tek po odluci): git push github ${GRANA}:main`);
 } finally {
   fs.rmSync(indeks, { force: true });
 }
