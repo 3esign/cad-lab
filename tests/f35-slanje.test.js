@@ -99,6 +99,7 @@ test('f35: zicanje — bundle, studio i stranica ulaza', () => {
   const js = procitaj('studio/ulaz.js');
   assert.ok(js.includes('/api/procitaj-qr') && js.includes('SL.ulaz(') && js.includes('history.replaceState'), 'ulaz.js: QR sa servera, prijava, kod se brise iz adrese');
   assert.ok(!/localStorage\.setItem\([^)]*kod/i.test(js), 'QR kod tima se ne cuva u pregledacu');
+  assert.ok(js.includes('r.status === 422 && ms > 6000'), 'spor 422 (istek roka hladnog Pythona na serveru) dobija jos jedan pokusaj');
   assert.ok(/"test": "[^"]*tests\/f35-slanje\.test\.js/.test(procitaj('package.json')), 'f35 u npm test');
 });
 

@@ -66,8 +66,18 @@
     }
     try {
       const slika = await manjaSlika(fajl);
-      const r = await f((await adresa()) + '/api/procitaj-qr', { method: 'POST', headers: { 'Content-Type': slika.type || 'image/png' }, body: slika });
-      const j = await r.json().catch(() => null);
+      const citaj = async () => {
+        const t0 = Date.now();
+        const r = await f((await adresa()) + '/api/procitaj-qr', { method: 'POST', headers: { 'Content-Type': slika.type || 'image/png' }, body: slika });
+        return { r, j: await r.json().catch(() => null), ms: Date.now() - t0 };
+      };
+      let { r, j, ms } = await citaj();
+      // Server cita QR Python programom; prvo pokretanje posle pauze moze preci rok servera (8 s) i vratiti 422 iako je
+      // slika dobra (izmereno 06.12.2026: 8,6 s hladno, 0,2 s toplo). Spor odgovor 422 = istek roka -> jos jedan pokusaj.
+      if (r.status === 422 && ms > 6000) {
+        status($('qrStatus'), 'Prvo čitanje traje duže, pokušavam još jednom…', '');
+        ({ r, j } = await citaj());
+      }
       if (r.ok && j && j.ok && j.tim && j.kod) return postaviQr({ tim: j.tim, kod: j.kod });
       status($('qrStatus'), (j && j.poruka) || 'QR kod tima nije prepoznat na slici. Probaj jasniju sliku, bliže i bez odsjaja.', 'lose');
     } catch (e) {
