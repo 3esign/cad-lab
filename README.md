@@ -10,13 +10,13 @@ Nema instalacije, naloga ni servera: studio je obična stranica, a crtež i dnev
 2. Upiši svoj **broj indeksa** gore levo. Mere zadatka se računaju iz indeksa, pa svako ima svoje.
 3. Izaberi vežbu, pogledaj **Zadatak** i crtaj: komande se kucaju kao u AutoCAD-u (`L`, `REC`, `C`, `O`, `TR`, `F`, `CHA`, `M`, `CO`, `MI`, `AR`, `XL`, kote i ose), razmak je Enter, `F3` je OSNAP, `F8` je ORTHO.
 4. **Proveri** odmah pokazuje šta je tačno, šta fali i šta je višak.
-5. **Predaja** snima fajl `.cadpack` koji šalješ profesoru. **Na telefon** daje QR kod iste vežbe za tvoj indeks.
+5. **Predaja → Pošalji profesoru** šalje crtež direktno profesoru, uz potvrdu prijema (broj i vreme). Prvi put se prijaviš dugmetom **Prijava** (`studio/ulaz.html`): učitaš sliku QR koda svog tima, istog kao za Urbani žurnal, i upišeš indeks. **Preuzmi .cadpack** čuva isti paket kao fajl, kao rezerva za mejl. **Na telefon** daje QR kod iste vežbe za tvoj indeks.
 
 Još dve stvari u studiju:
 - **Nedelja 0**: kratak ulazni upitnik prostorne vizuelizacije (10 domaćih pitanja po uzoru na PSVT:R).
 - **Autodesk 2025**: uputstva za besplatnu studentsku licencu za AutoCAD 2025 i Revit 2025 (FGM Beograd), kao HTML i PDF.
 
-Crtež se čuva posebno na svakom uređaju i pregledaču. Brisanje podataka pregledača ili privatni prozor ga brišu, zato predaj `.cadpack` kad završiš.
+Crtež se čuva posebno na svakom uređaju i pregledaču. Brisanje podataka pregledača ili privatni prozor ga brišu, zato pošalji crtež profesoru kad završiš. Ako server nije dostupan, crtež čeka u pregledaču i šalje se sam pri sledećem otvaranju studija.
 
 ## Šta je unutra
 
@@ -39,7 +39,7 @@ npm test                          # svi testovi
 npm run studio                    # ponovo izgradi studio/cadlab.bundle.js
 npm run katalog                   # ponovo generiši katalog/izlaz/
 node tools/e2e-studio.js <izlaz>  # studio u headless Edge/Chrome: sve vežbe, .cadpack, QR, snimci ekrana
-node tools/cadpack-proveri.js <fajl ili folder>   # profesorska ocena predaja
+node tools/cadpack-proveri.js <fajl ili folder> [--rekurzivno]   # profesorska ocena predaja (--rekurzivno za cad-predaje/<tim>/<indeks>/)
 ```
 
 Testovi koji traže AutoCAD 2025 (`accoreconsole.exe`) preskaču se na računaru bez njega. Skripte u `tests/acad2025/` (`*.sh`, `*.scr`) nose putanje računara na kom su snimljene i služe kao zapis postupka, ne kao prenosiv alat.

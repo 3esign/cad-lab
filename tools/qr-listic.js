@@ -65,7 +65,7 @@ function listic(st, baza, opts) {
         <li>Skeniraj QR kamerom telefona ili otvori link na laptopu. Indeks i vežba su već upisani.</li>
         <li>Nacrtaj tri pogleda u metodi E: tlocrt ispod nacrta, bokocrt desno. ${esc(v.cilj)}</li>
         <li>Komande: ${esc(v.komande.join(', '))}. Dugme <b>Proveri</b> pokazuje ocenu dok crtaš.</li>
-        <li><b>Predaja → Predaj .cadpack</b> sačuva fajl sa crtežom i dnevnikom; taj fajl šalješ profesoru.</li>
+        <li><b>Predaja → Pošalji profesoru</b> šalje crtež sa dnevnikom profesoru (prvi put: <b>Prijava</b> QR kodom tima). <b>Preuzmi .cadpack</b> je rezerva za mejl.</li>
       </ol>
     </div>
   </div>
