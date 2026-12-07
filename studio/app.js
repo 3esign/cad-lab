@@ -683,7 +683,7 @@
   $('btnDnevnik').onclick = () => {
     dnevnikDet.open = false; ponovoPotvrdjeno = false;
     if (!$('slanjeInfo').classList.contains('lose')) slanjeInfo('', '');
-    osveziDnevnik(); prikaziPotvrdu(); dlg.showModal();
+    osveziDnevnik(); prikaziPotvrdu(); osveziRed(); dlg.showModal();
   };
   $('zatvoriDnevnik').onclick = () => dlg.close();
   $('izvozDnevnika').onclick = () => {
@@ -831,7 +831,42 @@
     delete red[kljucReda];
     if (Object.keys(red).length) upisi(SL.KLJUC_REDA, JSON.stringify(red)); else localStorage.removeItem(SL.KLJUC_REDA);
   }
+  /** Paketi u redu za prijavljenog studenta: [{kljuc, tekst, vezba, vreme, potpis}]. */
+  function stavkeReda() {
+    const pr = prijavaStudija(), red = citajJson(SL.KLJUC_REDA, {});
+    if (!pr) return [];
+    const pocetak = SL.kljucIndeksa(pr.indeks) + '|';
+    return Object.keys(red).filter((k) => k.startsWith(pocetak) && red[k] && red[k].tekst).map((k) => ({ kljuc: k, ...red[k] }));
+  }
+  /** „Čeka slanje“ u dijalogu predaje i oznaka na dugmetu Predaja: student vidi da crtež nije otišao i da ne mora ništa da radi.
+   *  Bez prijave (istekla dok je paket čekao) prikazuje se sve što čeka na ovom uređaju, uz poziv na ponovnu prijavu. */
+  function osveziRed() {
+    const el = $('cekaSlanje'), b = $('btnDnevnik'), pr = prijavaStudija(), red = citajJson(SL.KLJUC_REDA, {});
+    const stavke = pr ? stavkeReda() : Object.keys(red).filter((k) => red[k] && red[k].tekst).map((k) => ({ kljuc: k, ...red[k] }));
+    b.classList.toggle('ceka', stavke.length > 0);
+    b.title = stavke.length ? 'Predaja čeka slanje' : '';
+    if (!stavke.length) { el.hidden = true; el.replaceChildren(); return; }
+    const dva = (n) => String(n).padStart(2, '0');
+    const kad = (v) => { const d = new Date(v); return isNaN(d) ? '' : ' · sačuvano ' + dva(d.getDate()) + '.' + dva(d.getMonth() + 1) + '. u ' + dva(d.getHours()) + ':' + dva(d.getMinutes()); };
+    const ova = stavke.find((x) => x.vezba === S.vezba && (!pr || SL.kljucIndeksa(pr.indeks) === SL.kljucIndeksa(S.indeks)));
+    const naslov = document.createElement('strong'), tekst = document.createElement('span');
+    naslov.textContent = '⏳ Čeka slanje';
+    tekst.textContent = stavke.map((x) => x.vezba + kad(x.vreme)).join('; ') + '. ' +
+      (pr ? 'Još nije kod profesora. Studio šalje sam čim veza proradi; možeš da nastaviš da radiš.'
+        : 'Još nije kod profesora, a prijava je istekla: prijavi se ponovo QR kodom tima i predaja se šalje sama.') +
+      (ova && ova.potpis && ova.potpis !== potpisCrteza() ? ' Crtež si posle toga menjao: dodirni „Pošalji profesoru“ da čeka nova verzija.' : '');
+    el.replaceChildren(naslov, tekst);
+    el.hidden = false;
+  }
   let saljem = false, ponovoPotvrdjeno = false;
+  let redUToku = null, satReda = null, pokusajReda = 0;
+  /** Sledeci pokusaj slanja reda dok u njemu ima paketa: posle 15 s, 30 s, pa na svakih 60 s. odPocetka vraca na 15 s. */
+  function zakaziRed(odPocetka) {
+    if (odPocetka) pokusajReda = 0;
+    clearTimeout(satReda); satReda = null;
+    if (!stavkeReda().length) return;
+    satReda = setTimeout(posaljiIzReda, [15000, 30000, 60000][Math.min(pokusajReda++, 2)]);
+  }
   async function posaljiProfesoru() {
     if (saljem) return;
     if (!S.indeks.trim() || SL.kljucIndeksa(S.indeks) === 'primer') { slanjeInfo('Pre slanja upiši svoj broj indeksa gore levo.', 'lose'); return; }
@@ -859,39 +894,52 @@
     saljem = true; $('posaljiProfesoru').disabled = true;
     slanjeInfo('Šaljem…', '');
     try {
+      if (redUToku) await redUToku;   // stariji paket iz reda ne sme da stigne serveru posle ovog
       const pt = await SL.posalji(fetchStudija, await adresaPredaje(), pr.token, p.tekst);
-      upisiPotvrdu(pt, potpis); izReda(SL.kljucIndeksa(pr.indeks) + '|' + S.vezba);
+      upisiPotvrdu(pt, potpis); izReda(SL.kljucIndeksa(pr.indeks) + '|' + S.vezba); osveziRed();
       zapisi('poslato', { broj: pt.broj, sha256: pt.sha256 });
       slanjeInfo('', ''); prikaziPotvrdu(pt);
       poruka(`Predaja br. ${pt.broj} je primljena.`);
     } catch (e) {
       if (e.kod === 'NEVAZECA_PRIJAVA') { localStorage.removeItem(SL.KLJUC_PRIJAVE); osveziPrijavu(); slanjeInfo(e.message, 'lose', true); }
-      else if (e.kod === 'MREZA' || e.kod === 'BEZ_ADRESE') {
+      else if (SL.privremena(e)) {
+        // F42: nema veze ili server ne radi: paket ide u red, a studio ga salje sam (dogadjaj online, povratak na karticu, sat)
         const cuva = uRed(pr, p, potpis);
-        slanjeInfo(e.message + (cuva ? ' Crtež čeka u ovom pregledaču i šalje se sam kad otvoriš studio, a server bude dostupan. Rezerva: Preuzmi .cadpack i pošalji ga mejlom.' : ' Preuzmi .cadpack i pošalji ga mejlom.'), 'lose');
+        zapisi('ceka-slanje', { razlog: e.kod || 'neocekivano', sacuvano: !!cuva });
+        slanjeInfo(SL.porukaCekanja(navigator.onLine, !!cuva), cuva ? 'ceka' : 'lose');
+        if (cuva) zakaziRed(true);
+        osveziRed();
       } else slanjeInfo(e.message, 'lose');
     } finally { saljem = false; $('posaljiProfesoru').disabled = false; osveziDnevnik(); }
   }
   $('posaljiProfesoru').onclick = posaljiProfesoru;
-  /** Paketi koji nisu otišli (server nedostupan) šalju se pri otvaranju studija; poruka ide na platno. */
-  async function posaljiIzReda() {
-    const pr = prijavaStudija(), red = citajJson(SL.KLJUC_REDA, {});
-    const kljucevi = Object.keys(red).filter((k) => pr && k.startsWith(SL.kljucIndeksa(pr.indeks) + '|'));
-    if (!kljucevi.length) return;
-    let api;
-    try { api = await adresaPredaje(); } catch { return; }
-    for (const k of kljucevi) {
+  /** Paketi koji nisu otišli šalju se sami: pri otvaranju studija, kad pregledač javi da je veza tu (online), kad se
+   *  student vrati na karticu i na sat (zakaziRed). Paket izlazi iz reda tek kad ga server primi ili odbije sa razlogom;
+   *  smetnja veze i istekla prijava ga ostavljaju u redu. Vraca obecanje koje se ne odbija. */
+  function posaljiIzReda() {
+    if (redUToku) return redUToku;
+    redUToku = (async () => {
+      const pr = prijavaStudija(), stavke = stavkeReda();
+      if (!stavke.length || saljem) return;   // rucno slanje ima prednost; sat (zakaziRed) pokusava ponovo
       try {
-        const pt = await SL.posalji(fetchStudija, api, pr.token, red[k].tekst);
-        upisiPotvrdu(pt, red[k].potpis); izReda(k);
-        poruka('Predaja koja je čekala je poslata. ' + SL.tekstPotvrde(pt));
-      } catch (e) {
-        if (e.kod === 'MREZA' || e.kod === 'BEZ_ADRESE') return;
-        izReda(k);
-        poruka('Predaja koja je čekala nije primljena: ' + e.message);
-        if (e.kod === 'NEVAZECA_PRIJAVA') { localStorage.removeItem(SL.KLJUC_PRIJAVE); osveziPrijavu(); return; }
-      }
-    }
+        const api = await adresaPredaje();
+        const { prekid } = await SL.posaljiRed(fetchStudija, api, pr.token, stavke, (ishod) => {
+          const st = stavke.find((x) => x.kljuc === ishod.kljuc);
+          izReda(st.kljuc);
+          if (!ishod.potvrda) { poruka('Predaja koja je čekala nije primljena: ' + ishod.greska.message); return; }
+          upisiPotvrdu(ishod.potvrda, st.potpis);
+          if (st.vezba === S.vezba && SL.kljucIndeksa(pr.indeks) === SL.kljucIndeksa(S.indeks)) zapisi('poslato', { broj: ishod.potvrda.broj, sha256: ishod.potvrda.sha256, izReda: true });
+          poruka('Predaja koja je čekala je poslata. ' + SL.tekstPotvrde(ishod.potvrda));
+          if ($('slanjeInfo').classList.contains('ceka')) slanjeInfo('', '');
+          if (dlg.open) prikaziPotvrdu();
+        });
+        if (prekid && prekid.kod === 'NEVAZECA_PRIJAVA') {
+          localStorage.removeItem(SL.KLJUC_PRIJAVE); osveziPrijavu();
+          poruka('Predaja još čeka, a prijava je istekla. Prijavi se ponovo QR kodom tima (dugme Prijava): predaja se posle toga šalje sama.');
+        }
+      } catch (_) { /* adresa servera nije dostupna: paket ostaje u redu */ }
+    })().finally(() => { redUToku = null; osveziRed(); zakaziRed(); });
+    return redUToku;
   }
   // ------------------------------------------------------------ na telefon: QR ovog linka (indeks + vezba)
   function linkStudija() {
@@ -945,8 +993,13 @@
   if (q.get('vezba') && VEZBE.some((v) => v.id === q.get('vezba').toUpperCase())) S.vezba = q.get('vezba').toUpperCase();
   inIndeks.value = S.indeks; selV.value = S.vezba;
   velicina(); ucitajVezbu(); osveziUpit(); osveziPrijavu(); posaljiIzReda();
+  // F42: red se salje cim veza proradi, ne tek pri sledecem otvaranju studija
+  window.addEventListener('online', () => { pokusajReda = 0; clearTimeout(satReda); satReda = setTimeout(posaljiIzReda, 1000); });
+  window.addEventListener('offline', osveziRed);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { pokusajReda = 0; posaljiIzReda(); } });
+  window.addEventListener('pageshow', (e) => { if (e.persisted) { osveziPrijavu(); pokusajReda = 0; posaljiIzReda(); } });
   // ulaz za automatske provere (headless): window.cadlabStudio
-  window.cadlabStudio = { S, VERZIJA, vidljivo, potpisCrteza, potpisCrtezaStari, uklopiUzKarticu, prikaziPotvrdu, zumOkvir, zumSve, ocistiProveru, crtezIzmenjen, ponisti, razlika: () => S.proveraRazlika, predaj, tacka, pokreni, predato, paket, kljuc, okvirCrtanja, zaglavlje: () => zaglavljeStudija(), pregled: (p) => M.pregled(p, okvirPogleda(S.view, W() / 2, H() / 2, W(), H())), prozor: (p) => M.prozor(p), oceni: () => G.oceni(S.ocekivano, predato()), oceniKote: () => PK.oceniKoteStudija(S.ent, S.vezba, S.indeks), upisiIme, otvoriUredjivac, poljeNaEkranu, poljeZaglavljaNa, psvtKljuc: kljucPsvt, psvtStanje, psvtOceni, nedelja0ZaPaket, posaljiProfesoru, prijavaStudija };
+  window.cadlabStudio = { S, VERZIJA, vidljivo, potpisCrteza, potpisCrtezaStari, uklopiUzKarticu, prikaziPotvrdu, zumOkvir, zumSve, ocistiProveru, crtezIzmenjen, ponisti, razlika: () => S.proveraRazlika, predaj, tacka, pokreni, predato, paket, kljuc, okvirCrtanja, zaglavlje: () => zaglavljeStudija(), pregled: (p) => M.pregled(p, okvirPogleda(S.view, W() / 2, H() / 2, W(), H())), prozor: (p) => M.prozor(p), oceni: () => G.oceni(S.ocekivano, predato()), oceniKote: () => PK.oceniKoteStudija(S.ent, S.vezba, S.indeks), upisiIme, otvoriUredjivac, poljeNaEkranu, poljeZaglavljaNa, psvtKljuc: kljucPsvt, psvtStanje, psvtOceni, nedelja0ZaPaket, posaljiProfesoru, prijavaStudija, posaljiIzReda, osveziRed, stavkeReda };
   // samoproba sama otkuca resenje vezbe: ucitava se samo lokalno (fajl ili localhost), nikad sa javne adrese
   if (LOKALNO && /[?&]proba=1/.test(location.search)) { const sc = document.createElement('script'); sc.src = 'proba.js'; document.body.appendChild(sc); }
 })();

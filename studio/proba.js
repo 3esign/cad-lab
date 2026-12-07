@@ -437,6 +437,29 @@
     ok('F41: dugmad pogleda Prednji izgled / Osnova / Bočni izgled; Uputstvo se otvara i zatvara; isti zadatak za 91/26 i 91/2026',
       dugmad41 === 'Prednji izgled|Osnova|Bočni izgled' && otvoren41 && !dlg41.open && /Pre crtanja izaberi pogled/.test(tekst41) && /broj\/godina/.test(tekst41) && isti41 && P41.kljucIndeksa('091/2026') === '91/26',
       { dugmad41, otvoren41, zatvoren: !dlg41.open, isti41 });
+    // F42: predaja koja ceka slanje (nema veze ili server ne radi) vidi se u dijalogu i na dugmetu Predaja;
+    //      poruka je na srpskom; kad red nije prazan a prijava je istekla, student se poziva na ponovnu prijavu
+    const red42 = localStorage.getItem(SLp.KLJUC_REDA), prijava42 = localStorage.getItem(SLp.KLJUC_PRIJAVE);
+    const ck42 = el('cekaSlanje'), bd42 = el('btnDnevnik');
+    localStorage.setItem(SLp.KLJUC_PRIJAVE, JSON.stringify({ tim: 'T00', indeks: S.indeks, token: 'proba-f42', u_timu: true }));
+    localStorage.setItem(SLp.KLJUC_REDA, JSON.stringify({ [SLp.kljucIndeksa(S.indeks) + '|' + S.vezba]: { tekst: '{}', vezba: S.vezba, vreme: '2026-12-07T20:05:00.000Z', potpis: A.potpisCrteza() } }));
+    A.osveziRed();
+    const vidi42 = !ck42.hidden && /Čeka slanje/.test(ck42.textContent) && ck42.textContent.includes(S.vezba) && bd42.classList.contains('ceka') && A.stavkeReda().length === 1 && !/menjao/.test(ck42.textContent);
+    visak39(); A.osveziRed();
+    const menjan42 = /Crtež si posle toga menjao/.test(ck42.textContent);
+    A.ponisti();
+    localStorage.removeItem(SLp.KLJUC_PRIJAVE); A.osveziRed();
+    const bezPrijave42 = !ck42.hidden && /prijava je istekla/.test(ck42.textContent) && A.stavkeReda().length === 0;
+    localStorage.removeItem(SLp.KLJUC_REDA); A.osveziRed();
+    const prazno42 = ck42.hidden && !bd42.classList.contains('ceka');
+    if (red42 != null) localStorage.setItem(SLp.KLJUC_REDA, red42);
+    if (prijava42 != null) localStorage.setItem(SLp.KLJUC_PRIJAVE, prijava42);
+    A.osveziRed();
+    const poruke42 = [SLp.porukaCekanja(false), SLp.porukaCekanja(true), SLp.porukaCekanja(false, false)];
+    const srpski42 = /^Nema interneta. Crtež je sačuvan/.test(poruke42[0]) && /^Server profesora trenutno nije dostupan. Crtež je sačuvan/.test(poruke42[1]) && /nije mogao da se sačuva/.test(poruke42[2]) && poruke42.every((t) => !/fetch|failed|error/i.test(t));
+    ok('F42: predaja koja čeka slanje se vidi u dijalogu i na dugmetu Predaja (i kad je crtež posle menjan ili prijava istekla); poruka je na srpskom',
+      vidi42 && menjan42 && bezPrijave42 && prazno42 && srpski42 && SLp.privremena({ kod: 'MREZA' }) && !SLp.privremena({ kod: 'DRUGI_INDEKS', status: 409 }),
+      { vidi42, menjan42, bezPrijave42, prazno42, srpski42, tekst: ck42.textContent });
   } catch (e) { rez.greska = String(e && e.stack || e); }
   rez.prolazi = !rez.greska && rez.koraci.every((k) => k.ok);
   const pre = document.createElement('pre'); pre.id = 'proba-rezultat'; pre.textContent = JSON.stringify(rez); pre.hidden = true;

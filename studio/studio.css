@@ -97,6 +97,11 @@ button, input, select { font: inherit; color: inherit; }
 .potvrda strong { display: block; color: var(--dobro); font-size: 19px; margin-bottom: 2px; }
 .potvrda.ranije { border-color: var(--zuto); background: rgba(255, 209, 102, .08); }
 .potvrda.ranije strong { color: var(--zuto); font-size: 15px; }
+/* predaja koja ceka slanje (nema veze ili server ne radi): zuto, nije greska studenta */
+.potvrda.ceka { border-color: var(--zuto); background: rgba(255, 209, 102, .10); }
+.potvrda.ceka strong { color: var(--zuto); font-size: 16px; }
+.dugme.ceka { border-color: var(--zuto); color: var(--zuto); }
+.dugme.ceka::after { content: ' ⏳'; }
 .dnevnik-det { margin-top: 12px; }
 .dnevnik-det summary { cursor: pointer; color: var(--tiho); font-size: 13px; padding: 4px 0; }
 .sitno { font-size: 13px; color: var(--tiho); }
@@ -198,3 +203,4 @@ a.dugme { text-decoration: none; display: inline-flex; align-items: center; colo
 #slanjeInfo:empty, #predajaInfo:empty { display: none; }
 #slanjeInfo.dobro { color: var(--dobro); }
 #slanjeInfo.lose { color: var(--lose); }
+#slanjeInfo.ceka { color: var(--zuto); }

@@ -6045,9 +6045,10 @@ function istiStudent(a, b) {
 /** Adresa servera. `api` iz linka (?api=) vazi samo kad je Studio otvoren lokalno (proba). */
 async function adresaServera(fetchFn, { api = '', lokalno = false } = {}) {
   if (lokalno && cistaAdresa(api)) return cistaAdresa(api);
-  const r = await fetchFn(ENDPOINT_URL + '?t=' + Date.now(), { cache: 'no-store' });
+  // F42: bez mreze fetch baca sirovu gresku pregledaca ("Failed to fetch"); ide kroz mreza() kao i ostali pozivi
+  const r = await mreza(fetchFn, ENDPOINT_URL + '?t=' + Date.now(), { cache: 'no-store' }, ROK_ADRESE_MS);
   if (!r.ok) throw greska('BEZ_ADRESE', 'Adresa servera nije dostupna. Proveri internet i pokušaj ponovo.');
-  const j = await r.json();
+  const j = await citajJson(r);
   const a = cistaAdresa(j && j.api);
   if (!a) throw greska('BEZ_ADRESE', 'Server za predaju trenutno nije objavljen. Javi se profesoru.');
   return a;
@@ -6068,12 +6069,52 @@ async function odgovor(r) {
   throw greska(kod, poruka, r.status);
 }
 
-async function mreza(fetchFn, url, opcije) {
+/** Rok za odgovor: na slaboj vezi zahtev ne sme da visi bez kraja (dugme „Pošalji profesoru“ je za to vreme zakljucano). */
+const ROK_MS = 45000, ROK_ADRESE_MS = 15000;
+
+/** Mrezni poziv sa rokom. Svaki neuspeh veze (nema interneta, server ugasen, istek roka) je greska MREZA sa porukom za studenta. */
+async function mreza(fetchFn, url, opcije, rokMs = ROK_MS) {
+  const prekid = typeof AbortController === 'function' && rokMs > 0 ? new AbortController() : null;
+  const sat = prekid ? setTimeout(() => prekid.abort(), rokMs) : null;
   try {
-    return await fetchFn(url, opcije);
+    return await fetchFn(url, prekid ? { ...opcije, signal: prekid.signal } : opcije);
   } catch {
     throw greska('MREZA', 'Server nije dostupan (nema interneta ili je računar profesora ugašen).');
+  } finally { if (sat) clearTimeout(sat); }
+}
+
+/** Privremena smetnja: paket ostaje u redu i salje se kasnije. To su greske veze (MREZA), adresa servera koja se ne
+ *  moze procitati (BEZ_ADRESE), odgovor prolaza umesto servera (HTTP 502/503/504/52x: racunar profesora ne radi) i
+ *  greska bez koda (neocekivana: crtez se ne baca). Odbijanje servera sa kodom (drugi indeks, istekla prijava...) nije. */
+function privremena(e) {
+  if (!e || !e.kod) return true;
+  if (e.kod === 'MREZA' || e.kod === 'BEZ_ADRESE') return true;
+  const st = Number(e.status) || 0;
+  return e.kod === 'HTTP_' + st && (st === 502 || st === 503 || st === 504 || (st >= 520 && st <= 530));
+}
+
+/** Poruka studentu kad paket ostane u redu. naMrezi === false: pregledac zna da nema veze; inace je verovatno do servera. */
+function porukaCekanja(naMrezi, sacuvano = true) {
+  const uzrok = naMrezi === false ? 'Nema interneta.' : 'Server profesora trenutno nije dostupan.';
+  return sacuvano
+    ? uzrok + ' Crtež je sačuvan na ovom uređaju i čeka slanje: Studio ga šalje sam čim veza proradi, a potvrda stiže ovde. Rezerva: Preuzmi .cadpack i pošalji ga mejlom.'
+    : uzrok + ' Crtež nije mogao da se sačuva za kasnije slanje. Preuzmi .cadpack i pošalji ga mejlom.';
+}
+
+/** Salje pakete iz reda jedan po jedan: stavke = [{kljuc, tekst}]. Posle svake stavke zove naIshod:
+ *  {kljuc, potvrda} (primljeno, stavka izlazi iz reda) ili {kljuc, greska} (server je odbio paket, stavka izlazi iz reda).
+ *  Privremena smetnja i istekla prijava prekidaju slanje: ta i preostale stavke OSTAJU u redu. Vraca {prekid: greska|null}. */
+async function posaljiRed(fetchFn, api, token, stavke, naIshod) {
+  for (const st of stavke) {
+    try {
+      const potvrda = await posalji(fetchFn, api, token, st.tekst);
+      naIshod({ kljuc: st.kljuc, potvrda });
+    } catch (e) {
+      if (privremena(e) || e.kod === 'NEVAZECA_PRIJAVA') return { prekid: e };
+      naIshod({ kljuc: st.kljuc, greska: e });
+    }
   }
+  return { prekid: null };
 }
 
 /** POST /api/cad/ulaz -> {tim, indeks, u_timu, token} */
@@ -6108,7 +6149,7 @@ function tekstPotvrde(p) {
     (p.u_timu === false ? ' · indeks nije na spisku tima, profesor će proveriti' : '');
 }
 
-module.exports = { ENDPOINT_URL, KLJUC_PRIJAVE, KLJUC_POTVRDA, KLJUC_REDA, izvuciQr, cistaAdresa, kljucIndeksa, istiStudent, adresaServera, ulaz, posalji, ja, tekstPotvrde };
+module.exports = { ENDPOINT_URL, KLJUC_PRIJAVE, KLJUC_POTVRDA, KLJUC_REDA, ROK_MS, ROK_ADRESE_MS, izvuciQr, cistaAdresa, kljucIndeksa, istiStudent, adresaServera, mreza, privremena, porukaCekanja, ulaz, posalji, posaljiRed, ja, tekstPotvrde };
 
 };
   g.cadlab = { require: function (id) { return load(id); } };
