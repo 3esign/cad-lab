@@ -7,7 +7,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2314181f'/%3E%3Cpath d='M7 25V11h10v6h8v8z' fill='none' stroke='%234fb3ff' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E">
 <meta name="theme-color" content="#14181f">
 <title>Lekcije: jedinice, razmera, štampa · cad-lab studio</title>
-<link rel="stylesheet" href="studio.css?v=f43a1147cd">
+<link rel="stylesheet" href="studio.css?v=f836a30d96">
 <style>
   html, body { overflow: auto; height: auto; min-height: 100%; }
   body { display: block; }
@@ -36,6 +36,21 @@
   tr.istaknut td { background: rgba(79, 179, 255, .09); }
   .sitno { color: var(--tiho); font-size: 13px; }
   .oznaka-lekcije { display: inline-grid; place-items: center; min-width: 24px; height: 24px; border-radius: 50%; background: var(--akcent); color: #05121d; font-size: 14px; font-weight: 700; margin-right: 8px; }
+  /* cela slika: crtez prati boju teksta, pa je citljiv i na ekranu i u stampi */
+  .cela-slika { margin: 12px 0 6px; }
+  .cela-slika svg { display: block; width: 100%; max-width: 460px; height: auto; margin: 0 auto; color: var(--tekst); }
+  .cela-slika figcaption { text-align: center; margin-top: 4px; }
+  .cela-slika text { font-family: system-ui, sans-serif; fill: currentColor; }
+  .cela-slika .s-naslov { font-size: 11.5px; font-weight: 700; letter-spacing: .3px; }
+  .cela-slika .s-tekst { font-size: 12px; }
+  .cela-slika .s-tiho { font-size: 11px; opacity: .72; }
+  .cela-slika .s-mera { font-size: 12px; font-family: ui-monospace, Consolas, monospace; }
+  .cela-slika .s-faktor { font-size: 13px; font-weight: 700; fill: var(--akcent); }
+  .cela-slika .s-kuca { fill: rgba(79, 179, 255, .12); stroke: var(--akcent); stroke-width: 1.6; }
+  .cela-slika .s-list { fill: none; stroke: currentColor; stroke-width: 1; }
+  .cela-slika .s-kota { fill: none; stroke: currentColor; stroke-width: .8; opacity: .6; }
+  .cela-slika .s-strelica { fill: none; stroke: var(--akcent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .kontrolna li { margin-bottom: 7px; }
   /* kalkulator */
   .kalk-polja { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px 12px; }
   .kalk-polja label { display: flex; flex-direction: column; gap: 3px; font-size: 13px; color: var(--tiho); }
@@ -61,6 +76,8 @@
     html, body { background: #fff !important; color: #000 !important; }
     .uput { max-width: none; padding: 0; font-size: 12px; }
     .uput a { color: #000; }
+    .cela-slika svg { color: #000; max-width: 300px; }
+    figure, table { break-inside: avoid; }
     .karta, .sadrzaj, .vazno, .zadatak-nedelje, code, kbd { background: #fff !important; border-color: #999; color: #000; }
     .red, .sadrzaj, #kalkulator-deo, #samoprovera-deo { display: none; }
     th, table.ishod th { color: #000; }
@@ -79,9 +96,12 @@
     <a class="dugme" href="uputstvo.html">Uputstvo za Studio</a>
   </div>
   <nav class="sadrzaj" aria-label="Sadržaj">
+    <a href="#slika">Cela slika</a>
     <a href="#jedinice">1. Jedinice</a>
     <a href="#razmera">2. Razmera</a>
     <a href="#stampa">3. Štampa</a>
+    <a href="#kontrola">Pre štampe</a>
+    <a href="#zabune">Zabune</a>
     <a href="#kalkulator">Kalkulator</a>
     <a href="#greske">Česte greške</a>
     <a href="#samoprovera">Samoprovera</a>
@@ -91,6 +111,63 @@
     <b>Zadatak za ponedeljak:</b> odštampan A4 sa tri varijante osnove vikendice od oko 40 m², nacrtane u AutoCAD-u, u razmeri <b>1:100</b>.
     Najkraći put: crtaj u <b>centimetrima</b> (lekcija 1), pa štampaj po <a href="#brzi-put">brzom putu iz Modela</a> (lekcija 3). Konačni A3 ide preko <a href="#layout">Layout-a</a>.
   </div>
+
+  <h2 id="slika">Cela slika</h2>
+  <p>Sve što sledi staje u četiri rečenice. Ko njih razume, zna šta radi u svakom dijalogu.</p>
+  <ol>
+    <li><b>AutoCAD ne zna za centimetre.</b> Zna samo za „jedinicu“. Ti odlučiš da je 1 jedinica = 1 cm i toga se držiš kroz ceo crtež.</li>
+    <li><b>U Modelu se uvek crta 1:1.</b> Zid od 5 m je <code>500</code>. Ništa se ne umanjuje dok crtaš.</li>
+    <li><b>Papir je uvek u milimetrima.</b> Razmera je odgovor na jedno pitanje: koliko jedinica crteža staje u 1&nbsp;mm papira.</li>
+    <li><b>Tekst, kote i isprekidane linije imaju veličinu na papiru.</b> Zato se u Modelu prave uvećani za taj isti broj.</li>
+  </ol>
+  <figure class="cela-slika" id="slikaCrtez">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 336" role="img" aria-labelledby="slikaNaslov slikaOpis">
+      <title id="slikaNaslov">Od Modela do papira</title>
+      <desc id="slikaOpis">Kuća nacrtana u Modelu kao 800 puta 500 jedinica deli se faktorom 10 i na papiru A4 meri 80 puta 50 milimetara.</desc>
+      <text class="s-naslov" x="8" y="15">MODEL · crtaš 1:1 · 1 jedinica = 1 cm</text>
+      <rect class="s-kuca" x="60" y="44" width="240" height="150"/>
+      <path class="s-kota" d="M60 34H300M60 29v10M300 29v10M48 44V194M43 44h10M43 194h10"/>
+      <text class="s-mera" x="180" y="30" text-anchor="middle">800</text>
+      <text class="s-mera" x="40" y="123" text-anchor="middle" transform="rotate(-90 40 123)">500</text>
+      <text class="s-tekst" x="180" y="114" text-anchor="middle">kuća 8 × 5 m</text>
+      <text class="s-tiho" x="180" y="132" text-anchor="middle">zid od 5 m kucaš kao 500</text>
+      <path class="s-strelica" d="M180 200V232M173 224l7 9 7-9"/>
+      <text class="s-faktor" x="194" y="214">÷ faktor 10</text>
+      <text class="s-tiho" x="194" y="229">1 mm papira = 10 jedinica</text>
+      <text class="s-naslov" x="8" y="252">PAPIR · uvek u milimetrima</text>
+      <rect class="s-list" x="8" y="260" width="99" height="70"/>
+      <rect class="s-kuca" x="18" y="272" width="26.7" height="16.7"/>
+      <text class="s-tekst" x="118" y="278">A4 = 297 × 210 mm</text>
+      <text class="s-tekst" x="118" y="296">kuća = 80 × 50 mm</text>
+      <text class="s-tiho" x="118" y="314">lenjir: zid od 5 m meri 50 mm</text>
+    </svg>
+    <figcaption class="sitno">Ista kuća dva puta: u Modelu u jedinicama crteža, na papiru u milimetrima. Između njih stoji jedan broj.</figcaption>
+  </figure>
+
+  <h3 id="faktor">Jedan broj: faktor</h3>
+  <p><b>Faktor = razmera ÷ koliko milimetara vredi jedna jedinica.</b> Crtež u centimetrima (1 jedinica = 10 mm) i razmera 1:100 daju 100 ÷ 10 = <b>10</b>. Taj isti broj upisuješ na svakom mestu:</p>
+  <div class="tabela-okvir">
+  <table id="tabelaFaktor">
+    <tr><th>Gde</th><th>Šta upisuješ (cm, 1:100)</th><th>Otkud broj</th></tr>
+    <tr><td>Štampa iz Modela</td><td><code>1</code> mm = <code>10</code> units</td><td>faktor</td></tr>
+    <tr><td>Viewport na Layout-u</td><td><code>ZOOM</code> <kbd>↵</kbd> <code>1/10xp</code></td><td>1 / faktor</td></tr>
+    <tr><td>Okvir lista A4 u Modelu</td><td><code>2970,2100</code></td><td>297 × 10 i 210 × 10</td></tr>
+    <tr><td>Tekst visok 2,5 mm na papiru</td><td>visina <code>25</code></td><td>2,5 × 10</td></tr>
+    <tr><td>Kote</td><td><code>DIMSCALE</code> <code>10</code></td><td>faktor</td></tr>
+    <tr><td>Isprekidane linije, štampa iz Modela</td><td><code>LTSCALE</code> <code>5</code></td><td>pola faktora</td></tr>
+    <tr><td>Isprekidane linije na Layout-u</td><td><code>LTSCALE</code> <code>0.5</code></td><td>bez faktora: AutoCAD ga tu sam primeni</td></tr>
+  </table>
+  </div>
+  <p>Druga razmera menja samo faktor. Za crtež u centimetrima:</p>
+  <div class="tabela-okvir">
+  <table id="tabelaRazmere">
+    <tr><th>Razmera</th><th>Faktor</th><th>Štampa iz Modela</th><th>Viewport</th><th>Tekst 2,5 mm</th><th>DIMSCALE</th><th>LTSCALE u Modelu</th></tr>
+    <tr><td>1:50</td><td>5</td><td>1 mm = 5 units</td><td><code>1/5xp</code></td><td><code>12.5</code></td><td><code>5</code></td><td><code>2.5</code></td></tr>
+    <tr class="istaknut"><td><b>1:100</b></td><td><b>10</b></td><td>1 mm = 10 units</td><td><code>1/10xp</code></td><td><code>25</code></td><td><code>10</code></td><td><code>5</code></td></tr>
+    <tr><td>1:200</td><td>20</td><td>1 mm = 20 units</td><td><code>1/20xp</code></td><td><code>50</code></td><td><code>20</code></td><td><code>10</code></td></tr>
+  </table>
+  </div>
+  <p class="sitno">Crtaš u milimetrima? Faktor je cela razmera: 100 za 1:100. U metrima je 0.1. Brojeve za svaku kombinaciju daje <a href="#kalkulator">kalkulator</a>, a zašto AutoCAD ipak ume da zbuni piše u odeljku <a href="#zabune">Zabune</a>.</p>
 
   <h2 id="jedinice"><span class="oznaka-lekcije">1</span>Jedinice</h2>
   <p>AutoCAD ne zna za milimetre ni metre. On pamti samo <b>brojeve</b>: linija dužine 500 je 500 „jedinica“. Šta je jedna jedinica, odlučuješ ti, i toga se držiš u celom crtežu.</p>
@@ -112,10 +189,11 @@
   <h3>Novi crtež: tri stvari na početku</h3>
   <ol>
     <li><b>Šablon.</b> <code>New</code> → izaberi <code>acadiso.dwt</code>. To je metrički šablon. <code>acad.dwt</code> je za inče: kote i tekst u njemu imaju pogrešne veličine.</li>
-    <li><b>Jedinice.</b> Ukucaj <code>UNITS</code> <kbd>↵</kbd>. U delu <b>Length</b> stavi <b>Type: Decimal</b> i <b>Precision: 0</b> (ceo centimetar). U delu <b>Insertion scale</b>, „Units to scale inserted content“, izaberi <b>Centimeters</b>.</li>
-    <li><b>Proba.</b> Nacrtaj jedna vrata ili jedan zid i izmeri ih: <code>DI</code> <kbd>↵</kbd> (DIST), pa klikni dva kraja. Ako za vrata od 90 cm piše <code>Distance = 90</code>, crtaš u centimetrima.</li>
+    <li><b>Jedinice.</b> Ukucaj <code>UNITS</code> <kbd>↵</kbd>. U delu <b>Length</b> stavi <b>Type: Decimal</b> i <b>Precision: 0.00</b>. U delu <b>Insertion scale</b>, „Units to scale inserted content“, izaberi <b>Centimeters</b>.</li>
+    <li><b>Proba.</b> Nacrtaj jedna vrata ili jedan zid i izmeri ih: <code>DI</code> <kbd>↵</kbd> (DIST), pa klikni dva kraja. Ako za vrata od 90 cm piše <code>Distance = 90.00</code>, crtaš u centimetrima.</li>
   </ol>
-  <div class="vazno"><b>UNITS ne preračunava crtež.</b> Taj dijalog samo opisuje jedinicu (i služi kad ubacuješ blokove iz drugih crteža). Brojevi u crtežu ostaju isti. Zato se jedinica bira <b>pre</b> crtanja.</div>
+  <div class="vazno"><b>UNITS ne preračunava crtež.</b> Taj dijalog samo opisuje jedinicu. Brojevi u crtežu ostaju isti, a ista ostaje i štampa. Zato se jedinica bira <b>pre</b> crtanja, a proverava merenjem.</div>
+  <p class="sitno">Zašto dve decimale: Precision je samo prikaz. Sa Precision 0 AutoCAD zaokružuje, pa zid od 499.6 piše kao 500 i ne vidiš da si promašio tačku. Insertion scale radi tek kad ubacuješ blok iz drugog crteža: vrata nacrtana u milimetrima (900) AutoCAD tada sam smanji na 90.</p>
 
   <h3>Nacrtao sam u pogrešnoj jedinici</h3>
   <p>Izmeri nešto čiju meru znaš. Ako vrata od 90 cm mere 900, crtao si u milimetrima; ako mere 0.9, u metrima. Popravka je jedna komanda:</p>
@@ -156,9 +234,9 @@
   <ul>
     <li><b>Tekst:</b> <code>TEXT</code> ili <code>MTEXT</code>, pa za visinu upiši <code>25</code>.</li>
     <li><b>Kote:</b> ukucaj <code>DIMSCALE</code> <kbd>↵</kbd> <code>10</code> <kbd>↵</kbd> pre kotiranja. Isto se podešava u <code>DIMSTYLE</code> → Modify → kartica <b>Fit</b> → „Use overall scale of“. Kotni brojevi tada pišu centimetre (800, 500, 90), kako se osnove i kotiraju.</li>
-    <li><b>Isprekidane linije:</b> ako se isprekidana linija vidi kao puna, ukucaj <code>LTSCALE</code> <kbd>↵</kbd> <code>10</code> <kbd>↵</kbd>.</li>
+    <li><b>Isprekidane linije:</b> za štampu iz Modela ukucaj <code>LTSCALE</code> <kbd>↵</kbd> <code>5</code> <kbd>↵</kbd> (pola faktora). Crtica linije <code>HIDDEN</code> je tada na papiru duga oko 3 mm, a razmak 1,6 mm. Sa <code>LTSCALE</code> <code>1</code> crtice su 0,6 mm i linija izgleda skoro puna. Na Layout-u važi drugi broj: <a href="#layout">korak 9</a>.</li>
   </ul>
-  <div class="vazno"><b>Zamka sa centimetrima:</b> za 1:100 se u AutoCAD-u bira <b>1:10</b> (ili kuca „1 mm = 10 units“). AutoCAD računa papir u milimetrima, a tvoja jedinica je 10 mm. Brojeve za bilo koju kombinaciju daje <a href="#kalkulator">kalkulator</a>.</div>
+  <div class="vazno"><b>Zamka sa centimetrima:</b> za 1:100 se u AutoCAD-u bira <b>1:10</b> (ili kuca „1 mm = 10 units“). AutoCAD računa papir u milimetrima, a tvoja jedinica je 10 mm. Ako u listi izabereš 1:100, zid od 5 m izlazi dug 5 mm. Brojeve za bilo koju kombinaciju daje <a href="#kalkulator">kalkulator</a>.</div>
 
   <h2 id="stampa"><span class="oznaka-lekcije">3</span>Štampa</h2>
   <p>Postoje dva puta. Brzi put štampa pravo iz Modela i dovoljan je za A4 u ponedeljak. Pravi put ide preko Layout-a, sa okvirom i zaglavljem, i njime se radi konačni A3.</p>
@@ -190,12 +268,41 @@
     <li>Zadaj razmeru: dvoklik <b>unutar</b> viewporta, pa <code>Z</code> <kbd>↵</kbd> <code>1/10xp</code> <kbd>↵</kbd>. To je 1:100 za crtež u cm. Isto dobijaš ako klikneš okvir viewporta i u statusnoj traci dole izabereš razmeru <b>1:10</b>.</li>
     <li>Pomeri crtež na mesto (drži točkić miša i vuci; točkić <b>ne okreći</b>, jer menja razmeru). Dvoklik <b>van</b> viewporta vraća te na list.</li>
     <li>Zaključaj razmeru: klikni okvir viewporta → <kbd>Ctrl</kbd>+<kbd>1</kbd> (Properties) → <b>Display locked: Yes</b>.</li>
+    <li><b>Isprekidane linije:</b> ukucaj <code>LTSCALE</code> <kbd>↵</kbd> <code>0.5</code> <kbd>↵</kbd>, pa <code>REGENALL</code> <kbd>↵</kbd>. Na Layout-u AutoCAD sam množi isprekidane linije razmerom viewporta. Ako ostane <code>5</code> ili <code>10</code> iz Modela, sve isprekidane linije izlaze pune.</li>
     <li><kbd>Ctrl</kbd>+<kbd>P</kbd>: sve je već podešeno (Layout, 1:1). <b>Preview…</b>, pa <b>OK</b>.</li>
   </ol>
-  <p class="sitno">I ovaj put je proveren u AutoCAD-u 2025: viewport <code>1/10xp</code>, štampa Layout-a 1:1 na A3, zid od 500 jedinica meri 50,0 mm.</p>
+  <p class="sitno">I ovaj put je proveren u AutoCAD-u 2025: viewport <code>1/10xp</code>, štampa Layout-a 1:1 na A3, zid od 500 jedinica meri 50,0 mm. Sa <code>LTSCALE</code> <code>0.5</code> isprekidane linije na listu izgledaju isto kao iz Modela sa <code>LTSCALE</code> <code>5</code>.</p>
   <div class="karta">
     <b>Više razmera na jednom listu.</b> Svaki viewport ima svoju razmeru. Osnova u 1:100 (<code>1/10xp</code>) i detalj u 1:50 (<code>1/5xp</code>) mogu na isti A3. To je glavni razlog zašto se konačni list radi preko Layout-a.
   </div>
+
+  <h3 id="kontrola">Kontrolna lista pre štampe</h3>
+  <p>Šest provera, istim redom svaki put. Brojevi su za crtež u centimetrima i 1:100.</p>
+  <ol class="kontrolna">
+    <li><b>Jedinica.</b> <code>DI</code> preko zida od 5 m pokazuje <code>Distance = 500.00</code>.</li>
+    <li><b>Faktor.</b> Razmera ÷ milimetri u jednoj jedinici: 100 ÷ 10 = <b>10</b>.</li>
+    <li><b>Veličine za papir.</b> Tekst <code>25</code>, <code>DIMSCALE</code> <code>10</code>. Isprekidane linije: <code>LTSCALE</code> <code>5</code> iz Modela, <code>0.5</code> na Layout-u.</li>
+    <li><b>Razmera štampe.</b> Fit to paper je isključen. Iz Modela: <code>1</code> mm = <code>10</code> units. Sa Layout-a: štampa 1:1, a viewport je <code>1/10xp</code> i zaključan.</li>
+    <li><b>Preview.</b> Ceo crtež je na listu, linije su crne.</li>
+    <li><b>Lenjir.</b> PDF štampaš kao Actual size, pa meriš: zid od 5 m je <b>50 mm</b>.</li>
+  </ol>
+  <p>Ako lenjir ne pokaže 50 mm, greška je na jednom od tri mesta: u jedinici (korak 1), u razmeri štampe (korak 4) ili u programu koji je štampao PDF (korak 6).</p>
+
+  <h2 id="zabune">Zabune: gde sve piše „scale“</h2>
+  <p>AutoCAD koristi reč „scale“ na više mesta, a razmera crteža se zadaje samo na jednom: pri izlasku na papir. Treća kolona je izmerena u AutoCAD-u 2025, na crtežu u centimetrima.</p>
+  <div class="tabela-okvir">
+  <table id="tabelaZabune">
+    <tr><th>Mesto</th><th>Šta stvarno radi</th><th>Izmereno</th></tr>
+    <tr><td><b>Lista razmera</b><br><span class="sitno">Plot i viewport</span></td><td>Stavka „1:100“ znači „1 mm papira = 100 jedinica crteža“. Tačna je samo za crtež u milimetrima. Za crtež u centimetrima biraš <b>1:10</b>.</td><td>Stavka 1:100: zid od 5 m izlazi <b>5 mm</b>. Stavka 1:10: <b>50 mm</b>.</td></tr>
+    <tr><td><b>UNITS</b><br><span class="sitno">Insertion scale</span></td><td>Opisuje jedinicu. Ne menja crtež i ne menja štampu. Radi samo kad ubacuješ blok iz drugog crteža. Ne ostavljaj Unitless.</td><td>Millimeters, Centimeters ili Meters: linija ostaje 500, na papiru 50 mm. Blok iz crteža u mm: vrata 900 postaju 90.</td></tr>
+    <tr><td><b>Precision</b><br><span class="sitno">u dijalogu UNITS</span></td><td>Samo zaokružuje prikaz. Crtež ostaje netačan ako si promašio tačku.</td><td>Sa Precision 0 linija od 499.6 piše kao 500, a 90.5 kao 91.</td></tr>
+    <tr><td><b>Komanda SCALE</b></td><td>Stvarno uvećava ili umanjuje nacrtano. Nije razmera crteža. Služi za popravku crteža nacrtanog u pogrešnoj jedinici.</td><td>Faktor 0.1 pretvara 8000 u 800.</td></tr>
+    <tr><td><b>DIMSCALE</b></td><td>Uvećava izgled kote: tekst i strelice. Meru ne dira.</td><td>Sa <code>DIMSCALE</code> <code>10</code> tekst kote je visok 25 jedinica, a kota i dalje piše 800.</td></tr>
+    <tr><td><b>LTSCALE</b></td><td>Uvećava crtice isprekidanih linija. Iz Modela ide pola faktora, na Layout-u 0.5. Važi za ceo crtež, pa ga pri promeni puta promeni.</td><td>Model, <code>5</code>: crtica 3,2 mm. Layout, <code>0.5</code>: isto. Layout, <code>10</code>: sve linije pune.</td></tr>
+    <tr><td><b>Štampa Layout-a</b></td><td>Layout se uvek štampa 1:1. Razmeru nosi viewport, ne dijalog štampe. Tekst zaglavlja na Layout-u piše se u pravim milimetrima (<code>2.5</code>).</td><td>Viewport <code>1/10xp</code> i štampa 1:1: zid od 5 m je 50 mm.</td></tr>
+  </table>
+  </div>
+  <p><b>Lista razmera ima samo 17 stavki:</b> 1:1, 1:2, 1:4, 1:5, 1:8, 1:10, 1:16, 1:20, 1:30, 1:40, 1:50, 1:100, 2:1, 4:1, 8:1, 10:1 i 100:1. Kad tvoje razmere u njoj nema (na primer 1:200 za crtež u milimetrima), ne tražiš je: u dijalogu Plot upišeš brojeve u polja ispod liste, a u viewportu kucaš <code>ZOOM</code> <kbd>↵</kbd> i broj sa <code>xp</code>.</p>
 
   <h2 id="kalkulator">Kalkulator razmere</h2>
   <div id="kalkulator-deo">
@@ -236,6 +343,9 @@
     <tr><td>Tekst i kote su tačkice</td><td>Visina teksta 2.5 u Modelu, a crtež se umanjuje.</td><td>Tekst <code>25</code>, <code>DIMSCALE</code> <code>10</code> (za cm i 1:100).</td></tr>
     <tr><td>Linije su u boji ili blede</td><td>Nije izabrana tabela stilova štampe.</td><td>Plot style table: <code>monochrome.ctb</code>.</td></tr>
     <tr><td>Kote pokazuju 8000 umesto 800</td><td>Crtež je u mm.</td><td><code>SCALE</code>, ceo crtež, faktor <code>0.1</code>.</td></tr>
+    <tr><td>Isprekidana linija izgleda puna u Modelu</td><td><code>LTSCALE</code> je 1, pa su crtice na papiru 0,6 mm.</td><td><code>LTSCALE</code> <code>5</code> (pola faktora).</td></tr>
+    <tr><td>Na Layout-u su isprekidane linije pune</td><td><code>LTSCALE</code> je ostao 5 ili 10 iz Modela.</td><td>Na Layout-u <code>LTSCALE</code> <code>0.5</code>, pa <code>REGENALL</code>.</td></tr>
+    <tr><td>U listi nema moje razmere</td><td>Lista razmera ima samo 17 stavki.</td><td>Upiši brojeve u polja (Plot) ili kucaj <code>ZOOM</code> sa <code>xp</code> (viewport).</td></tr>
     <tr><td>Na Layout-u se razmera sama promenila</td><td>Okretan je točkić miša unutar viewporta.</td><td>Ponovo <code>Z</code> <code>1/10xp</code>, pa Display locked: Yes.</td></tr>
   </table>
   </div>
@@ -256,7 +366,7 @@
     <a class="dugme" href="uputstva/Uputstvo_Autodesk_2025_Union_Nikola_Tesla_FGM.html">Kako do AutoCAD-a 2025</a>
   </div>
 </main>
-<script src="razmera.js?v=f43a1147cd"></script>
-<script src="lekcije.js?v=f43a1147cd"></script>
+<script src="razmera.js?v=f836a30d96"></script>
+<script src="lekcije.js?v=f836a30d96"></script>
 </body>
 </html>

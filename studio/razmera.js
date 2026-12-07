@@ -1,7 +1,9 @@
 /* cad-lab — racun jedinica, razmere i stampe za lekcije (studio/lekcije.html).
    Isti fajl radi u pregledacu (window.cadRazmera) i u Node testovima (require). Bez zavisnosti, bez DOM-a.
    Brojevi su provereni u AutoCAD-u 2025 (accoreconsole, -PLOT u PDF): crtez u cm, "1 mm = 10 units",
-   zid od 500 jedinica izlazi 50,0 mm na papiru; isto preko Layout-a sa viewportom 1/10xp i stampom 1:1. */
+   zid od 500 jedinica izlazi 50,0 mm na papiru; isto preko Layout-a sa viewportom 1/10xp i stampom 1:1.
+   F48, isto merenje: lista razmera (17 stavki, "mm papira : jedinice crteza"), UNITS ne menja ni crtez ni stampu,
+   LTSCALE iz Modela = 0.5 x faktor, a na Layout-u 0.5 (PSLTSCALE 1 sam mnozi razmerom viewporta). */
 (function (g, f) { if (typeof module === 'object' && module.exports) module.exports = f(); else g.cadRazmera = f(); })(this, function () {
   'use strict';
 
@@ -19,6 +21,10 @@
   var RAZMERE = [20, 25, 50, 100, 200, 500];
   /** Visina teksta i kotnih brojeva na papiru (mm) koja se cita bez naprezanja. */
   var TEKST_MM = 2.5;
+  /** Lista razmera u acadiso.dwt (AutoCAD 2025, -SCALELISTEDIT ?). Stavka znaci "mm papira : jedinice crteza". */
+  var LISTA_RAZMERA = ['1:1', '1:2', '1:4', '1:5', '1:8', '1:10', '1:16', '1:20', '1:30', '1:40', '1:50', '1:100', '2:1', '4:1', '8:1', '10:1', '100:1'];
+  /** Umnozak sare isprekidane linije na papiru. Izmereno sa 0.5: HIDDEN iz acadiso.lin ima crticu 3,2 mm i razmak 1,6 mm. */
+  var LTSCALE_PAPIR = 0.5;
 
   function jed(j) { var x = JEDINICE[j]; if (!x) throw new Error('nepoznata jedinica: ' + j); return x; }
   function raz(n) { n = Number(n); if (!(n > 0) || !isFinite(n)) throw new Error('razmera mora biti pozitivan broj: ' + n); return n; }
@@ -31,6 +37,12 @@
 
   /** Koliko jedinica crteza staje u jedan milimetar papira u razmeri 1:n. To je broj u polju "1 mm = ? units". */
   function jedinicaPoMm(j, n) { return cist(raz(n) / jed(j).mm); }
+  /** Faktor: razmera podeljena milimetrima u jednoj jedinici. Isti broj kao jedinicaPoMm; nosi stampu, tekst, kote i okvir. */
+  function faktor(j, n) { return jedinicaPoMm(j, n); }
+  /** Da li razmera pod tim nazivom postoji u listi razmera AutoCAD-a (Plot i viewport). */
+  function uListiRazmera(naziv) { return LISTA_RAZMERA.indexOf(naziv) >= 0; }
+  /** LTSCALE za stampu iz Modela. Na Layout-u (PSLTSCALE 1) vazi LTSCALE_PAPIR, jer AutoCAD sam mnozi razmerom viewporta. */
+  function ltscaleModel(j, n) { return cist(LTSCALE_PAPIR * jedinicaPoMm(j, n)); }
   /** Faktor viewporta (ZOOM ... XP): koliko milimetara lista zauzima jedna jedinica crteza. */
   function faktorViewporta(j, n) { return cist(jed(j).mm / raz(n)); }
   /** Zapis razmere viewporta: sta se kuca posle ZOOM i sta se bira u listi razmera. */
@@ -96,8 +108,8 @@
       jedinica: j, razmera: n, papir: papir, polozen: polozen, sirinaM: sirM, dubinaM: dubM, komada: komada,
       kucaSirina: uJedinice(sirM, j), kucaDubina: uJedinice(dubM, j),
       papirSirina: naPapiru(sirM, n), papirDubina: naPapiru(dubM, n),
-      jedinicaPoMm: k, stampa: '1 mm = ' + brojAcad(k) + ' units', viewport: vp,
-      tekst: visinaTeksta(j, n), dimscale: dimscale(j, n), ltscale: k,
+      jedinicaPoMm: k, faktor: k, stampa: '1 mm = ' + brojAcad(k) + ' units', viewport: vp, viewportUListi: uListiRazmera(vp.lista),
+      tekst: visinaTeksta(j, n), dimscale: dimscale(j, n), ltscale: ltscaleModel(j, n), ltscaleLayout: LTSCALE_PAPIR,
       okvir: okvirUModelu(papir, polozen, j, n), list: l, staje: stajeNaList(papir, polozen, n),
       raspored: raspored(papir, polozen, n, sirM, dubM, komada),
       povrsina: cist(sirM * dubM)
@@ -161,6 +173,7 @@
 
   return {
     JEDINICE: JEDINICE, PAPIRI: PAPIRI, RAZMERE: RAZMERE, TEKST_MM: TEKST_MM, PITANJA: PITANJA,
+    LISTA_RAZMERA: LISTA_RAZMERA, LTSCALE_PAPIR: LTSCALE_PAPIR, faktor: faktor, uListiRazmera: uListiRazmera, ltscaleModel: ltscaleModel,
     broj: broj, brojAcad: brojAcad, jedinicaPoMm: jedinicaPoMm, faktorViewporta: faktorViewporta, viewport: viewport,
     uJedinice: uJedinice, naPapiru: naPapiru, visinaTeksta: visinaTeksta, dimscale: dimscale, popravka: popravka,
     list: list, okvirUModelu: okvirUModelu, stajeNaList: stajeNaList, raspored: raspored, izracunaj: izracunaj, slikaLista: slikaLista

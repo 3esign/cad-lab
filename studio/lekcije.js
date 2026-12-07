@@ -24,12 +24,13 @@
     $('kIshod').innerHTML = '<table class="ishod">' + [
       red('Dok crtaš, kucaš', `${A(r.kucaSirina)} × ${A(r.kucaDubina)}`, `Osnova ${B(r.sirinaM)} × ${B(r.dubinaM)} m (${B(r.povrsina)} m²) u jedinici „${sk}“. Crta se 1:1.`),
       red('Na papiru je', `${B(r.papirSirina)} × ${B(r.papirDubina)} mm`, `Toliko pokazuje lenjir na odštampanom listu u 1:${r.razmera}.`),
+      red('Faktor', `${A(r.faktor)}`, `Razmera 1:${r.razmera} podeljena sa ${B(R.JEDINICE[j].mm)} mm u jednoj jedinici. Ovaj broj nosi štampu, tekst, kote i okvir.`),
       red('Štampa iz Modela', `<code>${r.stampa}</code>`, 'PLOT → Plot scale: isključi „Fit to paper“, pa u polja ispod liste Scale upiši ova dva broja.'),
       red('Okvir lista u Modelu', `${A(r.okvir.sirina)} × ${A(r.okvir.visina)}`, `Pravougaonik te veličine je ceo ${r.papir} u ovoj razmeri. Crtež složi unutar njega.`),
-      red('Viewport na Layout-u', `<code>${r.viewport.lista}</code> · <code>ZOOM</code> ↵ <code>${r.viewport.xp}</code>`, 'List na Layout-u je u milimetrima, pa razmera viewporta zavisi od jedinice crteža.'),
+      red('Viewport na Layout-u', `<code>${r.viewport.lista}</code> · <code>ZOOM</code> ↵ <code>${r.viewport.xp}</code>`, 'List na Layout-u je u milimetrima, pa razmera viewporta zavisi od jedinice crteža.' + (r.viewportUListi ? '' : ` Razmere ${r.viewport.lista} nema u listi AutoCAD-a: kucaj <code>ZOOM</code> ↵ <code>${r.viewport.xp}</code>.`)),
       red('Visina teksta u Modelu', `<code>${A(r.tekst)}</code>`, `Na papiru ${B(R.TEKST_MM)} mm. Tekst pisan na Layout-u je ${B(R.TEKST_MM)}.`),
       red('Kote u Modelu', `<code>DIMSCALE</code> ↵ <code>${A(r.dimscale)}</code>`, 'Isto je Dimension Style → Modify → Fit → „Use overall scale of“.'),
-      red('Isprekidane linije', `<code>LTSCALE</code> ↵ <code>${A(r.ltscale)}</code>`, 'Početna vrednost za štampu iz Modela. Ako crtice nisu dobre, povećaj ili smanji.'),
+      red('Isprekidane linije', `<code>LTSCALE</code> ↵ <code>${A(r.ltscale)}</code>`, `Za štampu iz Modela: pola faktora. Na Layout-u je <code>LTSCALE</code> ↵ <code>${A(r.ltscaleLayout)}</code>, jer AutoCAD tamo sam množi razmerom viewporta.`),
     ].join('') + '</table>';
     const rs = r.raspored;
     $('kSlika').innerHTML = R.slikaLista(r);
