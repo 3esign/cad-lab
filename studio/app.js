@@ -4,7 +4,10 @@
 (function () {
   'use strict';
   const R = window.cadlab.require;
-  const { VEZBE } = R('katalog/vezbe.js');
+  const { VEZBE: PROJEKCIJE } = R('katalog/vezbe.js');
+  const RV = R('katalog/vezbe-ravne.js');
+  // ravne vezbe (V00, stalne mere) idu prve, pa katalog tri projekcije
+  const VEZBE = [...RV.RAVNE, ...PROJEKCIJE];
   const P = R('katalog/projekcije.js');
   const G = R('katalog/grader.js');
   const SVG = R('katalog/svg.js');
@@ -96,18 +99,29 @@
   function ucitajVezbu() {
     const v = VEZBE.find((x) => x.id === S.vezba) || VEZBE[0];
     S.v = v; S.vezba = v.id;
-    const par = P.parametriZa(v, S.indeks);
-    S.telo = P.teloZa(v, par);
-    const T = P.triProjekcije(S.telo);
-    S.ocekivano = T.pogledi; S.raspored = T.raspored;
-    $('zadatakNaslov').textContent = `${v.id} · ${v.naziv} · nivo ${v.nivo}`;
+    // ravna vezba: jedan crtez (pogled nacrt), bez izbora pogleda i bez parametara indeksa
+    const grupaPogleda = document.querySelector('[role="group"][aria-label="Pogled"]');
+    if (grupaPogleda) grupaPogleda.hidden = !!v.ravna;
+    if (v.ravna && S.pogled !== 'nacrt') izaberi('pogled', 'nacrt');
+    const par = v.ravna ? {} : P.parametriZa(v, S.indeks);
+    if (v.ravna) {
+      const O = RV.ocekivanoRavne(v);
+      S.telo = null; S.ocekivano = O.pogledi; S.raspored = O.raspored;
+    } else {
+      S.telo = P.teloZa(v, par);
+      const T = P.triProjekcije(S.telo);
+      S.ocekivano = T.pogledi; S.raspored = T.raspored;
+    }
+    $('zadatakNaslov').textContent = v.ravna ? `${v.id} · ${v.naziv}` : `${v.id} · ${v.naziv} · nivo ${v.nivo}`;
     $('zadatakCilj').textContent = `${v.cilj} Komande: ${v.komande.join(', ')}.`;
-    $('zadatakSvg').innerHTML = SVG.listZadatka(v, S.telo, { indeks: S.indeks });
+    if (v.uputstvo) { const a = document.createElement('a'); a.href = v.uputstvo; a.target = '_blank'; a.rel = 'noopener'; a.textContent = ' Koraci vežbe →'; $('zadatakCilj').appendChild(a); }
+    $('zadatakSvg').innerHTML = v.ravna ? RV.svgRavne(v) : SVG.listZadatka(v, S.telo, { indeks: S.indeks });
     upisi('cadlab.indeks', S.indeks); upisi('cadlab.vezba', S.vezba);
     preseliStariKljuc(); ucitajCrtez(); prekiniKom(); $('ocena').hidden = true;
     zumVezba();
     zapisi('vezba', { parametri: par });
-    poruka(`Vežba ${v.id} (${v.naziv}) za indeks ${S.indeks}. Crtaj poglede u metodi E: tlocrt ispod nacrta, bokocrt desno.`);
+    poruka(v.ravna ? `Vežba ${v.id} (${v.naziv}) za indeks ${S.indeks}. Crtaj pločicu korak po korak; mere su u zadatku.`
+      : `Vežba ${v.id} (${v.naziv}) za indeks ${S.indeks}. Crtaj poglede u metodi E: tlocrt ispod nacrta, bokocrt desno.`);
   }
 
   // ------------------------------------------------------------ transformacije
@@ -122,6 +136,7 @@
   }
   function zumVezba() {
     const r = S.raspored, o = S.ocekivano;
+    if (S.v && S.v.ravna) return zumOkvir(-5, -5, o.nacrt.sirina + 5, o.nacrt.visina + 5);
     zumOkvir(Math.min(r.nacrt.x, r.tlocrt.x) - 5, r.tlocrt.y - 5, r.bokocrt.x + o.bokocrt.sirina + 5, Math.max(o.nacrt.visina, o.bokocrt.visina) + 5);
   }
   /** Zaglavlje na platnu (F21): isto kao blok ZAGLAVLJE u crtez.dxf paketa — polja IME/INDEKS/VEZBA,
@@ -497,7 +512,7 @@
     const kote = kt ? `<div class="${kt.poeni === 100 ? 'ok' : 'ne'}">${kt.poeni === 100 ? '✓' : '✗'} Kote: ${kt.poeni} / 100 (${kt.kota})</div>`
       + kt.greske.concat(kt.preporuke.map((p) => 'preporuka: ' + p)).map((g) => `<div class="sitno">${g.replace(/[<>&]/g, (z) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' })[z])}</div>`).join('') : '';
     const el = $('ocena');
-    el.innerHTML = `<div class="ocena-glava"><div class="poeni ${r.tacno ? 'ok' : ''}">${r.poeni} / 100</div><button type="button" class="dugme malo ocena-zatvori" aria-label="Zatvori ocenu">×</button></div>${red('nacrt', 'Nacrt')}${red('tlocrt', 'Tlocrt')}${red('bokocrt', 'Bokocrt')}${kote}<div class="sitno">Pogled se poredi bez obzira gde je nacrtan; nevidljive ivice idu na sloj Nevidljive, ose na sloj Ose (prelaze konturu 2–5 mm). Kote (DLI) se hvataju OSNAP-om za ivice i ocenjuju posebno.</div>`;
+    el.innerHTML = `<div class="ocena-glava"><div class="poeni ${r.tacno ? 'ok' : ''}">${r.poeni} / 100</div><button type="button" class="dugme malo ocena-zatvori" aria-label="Zatvori ocenu">×</button></div>${S.v && S.v.ravna ? red('nacrt', 'Crtež') + '<div class="sitno">Crtež se poredi bez obzira gde je nacrtan. Obriši sve što nije deo pločice (npr. pravougaonik iz vežbe brisanja).</div>' : red('nacrt', 'Nacrt') + red('tlocrt', 'Tlocrt') + red('bokocrt', 'Bokocrt') + kote + '<div class="sitno">Pogled se poredi bez obzira gde je nacrtan; nevidljive ivice idu na sloj Nevidljive, ose na sloj Ose (prelaze konturu 2–5 mm). Kote (DLI) se hvataju OSNAP-om za ivice i ocenjuju posebno.</div>'}`;
     el.hidden = false;
     zapisi('proveri', { poeni: r.poeni, tacno: r.tacno, pokrivenost: r.pokrivenost, visak: r.visak, entiteta: S.ent.length, ...(kt ? { kote: kt.poeni, kota: kt.kota } : {}) });
   };

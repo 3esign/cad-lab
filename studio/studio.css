@@ -45,6 +45,7 @@ button, input, select { font: inherit; color: inherit; }
 .prek[aria-pressed="true"] { color: var(--akcent); border-color: var(--akcent); }
 .izbor[aria-pressed="true"] { background: var(--akcent); color: #05121d; border-color: var(--akcent); }
 .grupa { display: inline-flex; gap: 2px; }
+.grupa[hidden] { display: none; }
 .alat.enter { background: #2d3b50; }
 .istorija { font: 12px ui-monospace, Consolas, monospace; color: var(--tiho); max-height: 3.6em; overflow: hidden; white-space: pre-line; }
 .komandna { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }

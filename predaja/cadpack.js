@@ -14,6 +14,7 @@
 const P = require('../katalog/projekcije');
 const G = require('../katalog/grader');
 const { VEZBE } = require('../katalog/vezbe');
+const RV = require('../katalog/vezbe-ravne');
 const DXF = require('../core/dxf');
 const KT = require('./kote');
 const KOTA = require('../core/kota');
@@ -100,6 +101,9 @@ function predatoIzEntiteta(ent) {
 }
 
 function ocekivanoZa(vezbaId, indeks) {
+  // ravna vezba (V00): stalne mere, bez tela i parametara; isti grader, crtez je pogled nacrt
+  const rv = RV.nadjiRavnu(vezbaId);
+  if (rv && rv.id === vezbaId) { const O = RV.ocekivanoRavne(rv); return { v: rv, parametri: {}, telo: null, pogledi: O.pogledi, raspored: O.raspored }; }
   const v = VEZBE.find((x) => x.id === vezbaId);
   if (!v) return null;
   const parametri = P.parametriZa(v, indeks);
@@ -121,7 +125,7 @@ const NEDELJA_KOTA = KUR.nedeljaKomande('DIMLINEAR') || Infinity;
  */
 function oceniKoteStudija(ent, vezbaId, indeks) {
   const oc = ocekivanoZa(vezbaId, indeks);
-  if (!oc) return null;
+  if (!oc || !oc.telo) return null;   // ravna vezba nema telo: kote se ne ocenjuju
   const sve = ent || [];
   return KT.oceniKote(sve.filter(jeKota), sve.filter(uCrtezu), oc.telo,
     { obavezne: false, raspored: oc.raspored });

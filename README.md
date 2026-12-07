@@ -12,6 +12,8 @@ Nema instalacije, naloga ni servera: studio je obična stranica, a crtež i dnev
 4. **Proveri** odmah pokazuje šta je tačno, šta fali i šta je višak.
 5. **Predaja → Pošalji profesoru** šalje crtež direktno profesoru, uz potvrdu prijema (broj i vreme). Prvi put se prijaviš dugmetom **Prijava** (`studio/ulaz.html`): učitaš sliku QR koda svog tima, istog kao za Urbani žurnal, i upišeš indeks. **Preuzmi .cadpack** čuva isti paket kao fajl, kao rezerva za mejl. **Na telefon** daje QR kod iste vežbe za tvoj indeks.
 
+**Prvi čas (V00):** probna vežba *Pločica sa ručkom* sa istim merama za sve, za telefon: `studio/?vezba=V00`, a koraci su u [studio/uputstva/Vezba_00_telefon.html](studio/uputstva/Vezba_00_telefon.html). Prolazi osnovne komande (LINE, UNDO, OFFSET, TRIM, CIRCLE, ARC, RECTANG, ERASE, Zum) i probu prijave, provere i slanja.
+
 Još dve stvari u studiju:
 - **Nedelja 0**: kratak ulazni upitnik prostorne vizuelizacije (10 domaćih pitanja po uzoru na PSVT:R).
 - **Autodesk 2025**: uputstva za besplatnu studentsku licencu za AutoCAD 2025 i Revit 2025 (FGM Beograd), kao HTML i PDF.
@@ -24,7 +26,7 @@ Crtež se čuva posebno na svakom uređaju i pregledaču. Brisanje podataka preg
 |---|---|
 | `studio/` | WebCAD studio: platno sa zumom i lupom za prst, komandna linija, OSNAP/ORTHO, pogledi i slojevi, zaglavlje crteža, provera, predaja, QR. `cadlab.bundle.js` se generiše (`npm run studio`), ne menja se ručno. |
 | `core/` | 2D CAD jezgro: geometrija, entiteti, OSNAP, komande, kote, ose, čitanje i pisanje DXF (R12 i 2018). |
-| `katalog/` | 17 vežbi u 5 nivoa, projekcije po metodi E (ISO 5456-2), automatsko ocenjivanje, SVG listovi zadatka, kurikulum ([KURIKULUM.md](KURIKULUM.md)) i upitnik nedelje 0. `katalog/izlaz/` su generisani listovi za indeks `primer`. |
+| `katalog/` | probna vežba V00 (`vezbe-ravne.js`, jedan crtež sa stalnim merama) i 17 vežbi u 5 nivoa, projekcije po metodi E (ISO 5456-2), automatsko ocenjivanje, SVG listovi zadatka, kurikulum ([KURIKULUM.md](KURIKULUM.md)) i upitnik nedelje 0. `katalog/izlaz/` su generisani listovi za indeks `primer`. |
 | `predaja/`, `tools/` | Format `.cadpack` sa SHA-256 integritetom, QR enkoder, A4 QR listići i profesorski alat `tools/cadpack-proveri.js` za ocenu `.cadpack`, `.dxf` i `.dwg` predaja. |
 | `tests/` | Testovi jezgra, kataloga, studija i predaje; `tests/acad2025/` su uzorci i skripte snimljeni u pravom AutoCAD-u 2025. |
 

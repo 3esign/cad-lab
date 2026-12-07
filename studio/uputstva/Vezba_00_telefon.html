@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="sr-Latn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vežba 00 · Prvi crtež na telefonu — AutoCAD Studio</title>
+<style>
+  :root { --tekst:#1b2330; --blago:#5a6577; --linija:#dde3ea; --akcent:#1f6fb2; --pozadina:#ffffff; --kutija:#f4f7fa; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.5 system-ui, "Segoe UI", Roboto, sans-serif; color:var(--tekst); background:var(--pozadina); }
+  main { max-width: 880px; margin: 0 auto; padding: 24px 18px 40px; }
+  h1 { font-size: 1.55rem; margin: 0 0 4px; }
+  .svrha { color: var(--blago); margin: 0 0 18px; font-size: 1.05rem; }
+  h2 { font-size: 1.15rem; margin: 26px 0 8px; padding-bottom: 4px; border-bottom: 2px solid var(--linija); }
+  kbd, code { font-family: ui-monospace, Consolas, monospace; background: var(--kutija); border: 1px solid var(--linija); border-radius: 4px; padding: 0 5px; white-space: nowrap; }
+  .kutija { background: var(--kutija); border-left: 4px solid var(--akcent); padding: 10px 14px; border-radius: 6px; margin: 10px 0; }
+  ol.koraci { padding-left: 0; list-style: none; counter-reset: k; }
+  ol.koraci > li { counter-increment: k; position: relative; padding: 10px 0 10px 44px; border-bottom: 1px solid var(--linija); }
+  ol.koraci > li::before { content: counter(k); position: absolute; left: 0; top: 10px; width: 30px; height: 30px; border-radius: 50%; background: var(--akcent); color: #fff; font-weight: 600; display: grid; place-items: center; }
+  .kuca { display: block; margin: 4px 0; line-height: 2; }
+  .dobija { color: var(--blago); font-size: .95rem; }
+  table { border-collapse: collapse; width: 100%; font-size: .95rem; }
+  th, td { text-align: left; vertical-align: top; padding: 7px 8px; border-bottom: 1px solid var(--linija); }
+  th { background: var(--kutija); }
+  .slika { display:block; margin: 8px auto; max-width: 100%; }
+  footer { color: var(--blago); font-size: .85rem; margin-top: 26px; }
+  @media print { body { font-size: 12.5px; } main { padding: 0; } h2 { break-after: avoid; } li, tr { break-inside: avoid; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Vežba 00 · Prvi crtež na telefonu</h1>
+  <p class="svrha">Na telefonu naučiš osnovne komande AutoCAD-a. Iste komande, istim redom, posle kucaš u AutoCAD-u 2025 na laptopu. Ovo je probna vežba: zajedno isprobavamo prijavu, crtanje, proveru i slanje.</p>
+
+  <h2>Pre početka</h2>
+  <ol>
+    <li>Otvori <a href="https://3esign.github.io/cad-lab/studio/?vezba=V00"><strong>3esign.github.io/cad-lab/studio/?vezba=V00</strong></a></li>
+    <li>Gore levo upiši svoj <strong>indeks</strong> (npr. <code>125/26</code>). Pored indeksa izaberi vežbu <strong>V00 · Pločica sa ručkom</strong> (ako je već izabrana, ništa ne menjaš).</li>
+    <li><strong>Prijava</strong>: dodirni <em>Prijava</em> → <em>Učitaj sliku QR koda</em> (QR tvog tima, isti kao za Urbani žurnal; možeš ga i slikati) → proveri indeks → uđi.</li>
+  </ol>
+
+  <div class="kutija">
+    <strong>Kucanje je isto kao u AutoCAD-u</strong><br>
+    <kbd>↵</kbd> ili razmak = Enter · <kbd>↵</kbd> kad nema komande ponavlja poslednju · <kbd>Esc</kbd> prekida komandu<br>
+    <code>0,0</code> tačka merena od nule · <code>@100,0</code> 100 mm desno od poslednje tačke · <code>@40&lt;30</code> 40 mm pod uglom od 30°<br>
+    Dva prsta: zum i pomeranje · prst zadržan na ekranu: lupa
+  </div>
+
+  <h2>Crtamo pločicu sa ručkom (sve mere u mm)</h2>
+  <ol class="koraci">
+    <li><strong>LINE: spoljna ivica 100 × 60</strong>
+      <span class="kuca"><code>L</code> ↵ <code>0,0</code> ↵ <code>@100,0</code> ↵ <code>@0,60</code> ↵ <code>@-100,0</code> ↵ <code>C</code> ↵</span>
+      <span class="dobija">C (Close) zatvara oblik do prve tačke. Zatim dodirni <em>Zum E</em> da ceo crtež stane na ekran.</span></li>
+    <li><strong>Polarna koordinata i UNDO</strong>
+      <span class="kuca"><code>L</code> ↵ <code>0,0</code> ↵ <code>@40&lt;30</code> ↵ ↵ &nbsp;pa&nbsp; <kbd>↶</kbd> (ili <code>U</code> ↵)</span>
+      <span class="dobija">Nastaje kosa linija pod 30°, a ↶ je briše. UNDO vraća jedan korak unazad.</span></li>
+    <li><strong>OFFSET: unutrašnji okvir na 10 mm</strong>
+      <span class="kuca"><code>O</code> ↵ <code>10</code> ↵ → dodirni donju ivicu, pa unutrašnjost pločice → isto za desnu, gornju i levu ivicu → ↵</span>
+      <span class="dobija">Svaka ivica dobija paralelnu liniju 10 mm unutra. Linije se seku i prave kratke prepuste na uglovima.</span></li>
+    <li><strong>TRIM: odseci prepuste</strong>
+      <span class="kuca"><code>TR</code> ↵ → dodirni svaki od 8 kratkih prepusta (između spoljne ivice i unutrašnjeg ugla) → ↵</span>
+      <span class="dobija">Ostaje čist unutrašnji okvir 80 × 40. Dodiruj sredinu prepusta. Ako dodir ne odseče, zumiraj dva prsta ili isključi OSNAP.</span></li>
+    <li><strong>CIRCLE: tri otvora</strong>
+      <span class="kuca"><code>C</code> ↵ <code>50,30</code> ↵ <code>D</code> ↵ <code>30</code> ↵ &nbsp;(prečnik 30)</span>
+      <span class="kuca"><code>C</code> ↵ <code>20,30</code> ↵ <code>5</code> ↵ &nbsp;pa&nbsp; ↵ <code>80,30</code> ↵ <code>5</code> ↵ &nbsp;(poluprečnik 5)</span>
+      <span class="dobija">Broj posle centra je poluprečnik. Za prečnik se prvo upiše D. Prazan ↵ ponavlja komandu CIRCLE.</span></li>
+    <li><strong>ARC: ručka kroz tri tačke</strong>
+      <span class="kuca"><code>A</code> ↵ <code>30,60</code> ↵ <code>50,80</code> ↵ <code>70,60</code> ↵</span>
+      <span class="dobija">Luk prolazi kroz početak, tačku na luku i kraj. Opcija C (Centar) crta luk iz centra.</span></li>
+    <li><strong>RECTANG: pravougaonik pored</strong>
+      <span class="kuca"><code>REC</code> ↵ <code>120,0</code> ↵ <code>@40,60</code> ↵</span>
+      <span class="dobija">Prvi ugao, pa suprotni ugao zadat kao širina i visina.</span></li>
+    <li><strong>ERASE: jedan objekat, pa prozor</strong>
+      <span class="kuca"><em>Briši</em> → dodirni desnu ivicu pravougaonika → ↵ → <kbd>↶</kbd> vraća ivicu</span>
+      <span class="kuca"><em>Briši</em> → dodirni prazno mesto <strong>između pločice i pravougaonika</strong>, malo ispod → dodirni prazno desno iznad pravougaonika → ↵</span>
+      <span class="dobija">Prozor povučen sleva nadesno briše samo ono što je celo u njemu. Pločica ostaje, a pravougaonik nestaje. Ako prozor počne levo od desne ivice pločice, obrisaće i nju; tada vrati sa ↶.</span></li>
+    <li><strong>Zum E: gotovo</strong>
+      <span class="dobija">Na ekranu je pločica 100 × 60 sa okvirom, otvorom Ø30, dva otvora R5 i ručkom.</span>
+      <img class="slika" src="vezba00-gotovo.png" alt="Gotov crtež na telefonu: pločica sa okvirom, tri otvora i lukom" width="260"></li>
+  </ol>
+
+  <h2>Isto na laptopu, u AutoCAD-u 2025</h2>
+  <p>Komande, slova i brojevi su isti. Razlike koje treba znati:</p>
+  <table>
+    <tr><th>Tema</th><th>Studio na telefonu</th><th>AutoCAD 2025 na laptopu</th></tr>
+    <tr><td>Nov crtež</td><td>otvara se sam, u milimetrima</td><td>New → šablon <code>acadiso.dwt</code> (milimetri)</td></tr>
+    <tr><td>Druga tačka</td><td><code>100,0</code> znači tačku od nule; za pomak se piše <code>@100,0</code></td><td>Uz unos pored kursora (F12) <code>100,0</code> je već pomak. <code>@100,0</code> radi isto, a tačka od nule se piše <code>#0,0</code></td></tr>
+    <tr><td>RECTANG</td><td>četiri zasebne linije</td><td>jedan objekat (polilinija); jedan klik bira ceo pravougaonik</td></tr>
+    <tr><td>ERASE</td><td>dodir odmah briše</td><td>izabereš objekte, pa ↵ (ili taster Delete)</td></tr>
+    <tr><td>Zum</td><td>dva prsta · <em>Zum E</em></td><td>točkić miša · dupli klik točkića = ceo crtež · držanje točkića = pomeranje · <code>Z</code> ↵ <code>E</code> ↵</td></tr>
+    <tr><td>OSNAP i ORTHO</td><td>dugmad OSNAP i ORTHO</td><td>F3 i F8 (isto i u Studiju na tastaturi)</td></tr>
+    <tr><td>UNDO</td><td>↶ ili <code>U</code> ↵</td><td><code>U</code> ↵ ili Ctrl+Z</td></tr>
+  </table>
+
+  <h2>Proveri i pošalji</h2>
+  <ol>
+    <li>Dodirni <em>Proveri</em>. Studio pokaže koliko je crtež tačan (do 100 / 100) i crveno označi šta nedostaje ili je višak.</li>
+    <li>Dodirni <em>Predaja</em> → <em>Pošalji profesoru</em>. Dobiješ potvrdu sa brojem predaje i vremenom.</li>
+    <li>Ako slanje ne prođe, crtež ostaje sačuvan u pregledaču i šalje se sam kad ponovo otvoriš Studio. Može i <em>Preuzmi .cadpack</em>.</li>
+  </ol>
+  <div class="kutija">Kad kreneš sledeću vežbu, izaberi je pored indeksa. Crtež vežbe V00 ostaje sačuvan pod V00.</div>
+
+  <footer>AutoCAD Studio · Osnove računarstva · FGM · koraci provereni u Studiju u pregledaču veličine telefona, 07.12.2026.</footer>
+</main>
+</body>
+</html>

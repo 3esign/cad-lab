@@ -4,7 +4,7 @@
 const fs = require('fs'), path = require('path');
 const root = path.join(__dirname, '..');
 const MODULI = ['core/geom.js', 'core/doc.js', 'core/snaps.js', 'core/commands.js', 'core/dxf.js',
-  'katalog/vezbe.js', 'katalog/projekcije.js', 'katalog/grader.js', 'katalog/svg.js', 'studio/unos.js', 'studio/komande.js', 'core/kota.js', 'core/ose.js', 'katalog/kurikulum.js', 'katalog/psvt.js', 'katalog/upitnik.js', 'predaja/kote.js', 'predaja/cadpack.js', 'predaja/rasturene.js', 'predaja/acad.js', 'predaja/qr.js', 'predaja/slanje.js'];
+  'katalog/vezbe.js', 'katalog/vezbe-ravne.js', 'katalog/projekcije.js', 'katalog/grader.js', 'katalog/svg.js', 'studio/unos.js', 'studio/komande.js', 'core/kota.js', 'core/ose.js', 'katalog/kurikulum.js', 'katalog/psvt.js', 'katalog/upitnik.js', 'predaja/kote.js', 'predaja/cadpack.js', 'predaja/rasturene.js', 'predaja/acad.js', 'predaja/qr.js', 'predaja/slanje.js'];
 let out = '/* cad-lab bundle — generisano iz tools/build-studio.js, ne menjati rucno */\n(function (g) {\n' +
   '  var defs = {}, cache = {};\n' +
   '  function norm(from, req) { var b = from.split("/"); b.pop(); req.split("/").forEach(function (p) { if (p === "..") b.pop(); else if (p !== ".") b.push(p); }); var s = b.join("/"); return /\\.js$/.test(s) ? s : s + ".js"; }\n' +
