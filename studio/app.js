@@ -46,6 +46,8 @@
     proveraRazlika: null,
   };
   const W = () => platno.clientWidth, H = () => platno.clientHeight;
+  /** Jedinica crteza tekuce vezbe (mm; V20 se crta u cm): pise se uz koordinate i mere u oceni. */
+  const jedinica = () => (S.v && S.v.jedinica) || 'mm';
 
   // ------------------------------------------------------------ dnevnik poteza
   // isti kljuc indeksa kao za parametre zadatka: "2024 / 0123" i "2024/0123" su isti student
@@ -128,7 +130,7 @@
     preseliStariKljuc(); ucitajCrtez(); prekiniKom(); ocistiProveru();
     zumVezba();
     zapisi('vezba', { parametri: par, studio: VERZIJA });
-    poruka(v.ravna ? `Vežba ${v.id} (${v.naziv}) za indeks ${S.indeks}. Crtaj pločicu korak po korak; mere su u zadatku.`
+    poruka(v.ravna ? `Vežba ${v.id} (${v.naziv}) za indeks ${S.indeks}. ${v.poruka || 'Mere su u zadatku.'}`
       : `Vežba ${v.id} (${v.naziv}) za indeks ${S.indeks}. Pre crtanja izaberi pogled: osnova ide ispod prednjeg izgleda, bočni izgled desno.`);
     obavestiOIndeksu();
   }
@@ -154,7 +156,7 @@
   }
   function zumVezba() {
     const r = S.raspored, o = S.ocekivano;
-    if (S.v && S.v.ravna) return zumOkvir(-5, -5, o.nacrt.sirina + 5, o.nacrt.visina + 5);
+    if (S.v && S.v.ravna) { const uv = 5 * RV.razmeraZaglavlja(S.v.id); return zumOkvir(-uv, -uv, o.nacrt.sirina + uv, o.nacrt.visina + uv); }
     zumOkvir(Math.min(r.nacrt.x, r.tlocrt.x) - 5, r.tlocrt.y - 5, r.bokocrt.x + o.bokocrt.sirina + 5, Math.max(o.nacrt.visina, o.bokocrt.visina) + 5);
   }
   /** F41: obavestenje o zapisu indeksa, jednom po upisanom zapisu (isti zadatak za 91/2026 i 91/26; bez godine je drugi zadatak). */
@@ -310,7 +312,7 @@
       ctx.font = `${pxZ.toFixed(1)}px system-ui, sans-serif`; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
       for (const p of zg.polja) {
         const q0 = E({ x: bx, y: by + p.y });
-        ctx.fillText(p.natpis, q0.x + 1.5 * V.s, q0.y);
+        ctx.fillText(p.natpis, q0.x + zg.uvlaka * V.s, q0.y);
         ctx.fillText(p.vrednost, q0.x + zg.kolona * V.s, q0.y);
       }
     }
@@ -407,7 +409,7 @@
       ctx.strokeStyle = '#4fb3ff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(cx, cy, R0, 0, Math.PI * 2); ctx.stroke();
     }
     const c = tackaKursora();
-    $('koordinate').textContent = `${c.x.toFixed(2)}, ${c.y.toFixed(2)} mm${S.snap ? ' · ' + S.snap.kind : ''}${S.ortho ? ' · ORTHO' : ''}`;
+    $('koordinate').textContent = `${c.x.toFixed(2)}, ${c.y.toFixed(2)} ${jedinica()}${S.snap ? ' · ' + S.snap.kind : ''}${S.ortho ? ' · ORTHO' : ''}`;
   }
 
   // ------------------------------------------------------------ kursor, OSNAP, ORTHO
@@ -731,12 +733,14 @@
       const q = r.pogledi[ime];
       if (q.tacno) return `<div class="ok">✓ ${nat}</div>`;
       const mo = q.mere && q.mere.ocekivano, mp = q.mere && q.mere.predato;
-      if (q.prazan) return `<div class="ne">✗ ${nat} — nije nacrtan${ime === 'tlocrt' ? 'a' : ''}${mo ? ` (očekivano ${tekstMera(mo)} mm)` : ''}</div>`;
+      if (q.prazan) return `<div class="ne">✗ ${nat} — nije nacrtan${ime === 'tlocrt' ? 'a' : ''}${mo ? ` (očekivano ${tekstMera(mo)} ${jedinica()})` : ''}</div>`;
       const nd = G.TIPOVI.reduce((n, t) => n + q[t].nedostaje.length, 0), sv = G.TIPOVI.reduce((n, t) => n + q[t].suvisno.length, 0);
       let mereHtml = '';
       if (mo && mp) {
         const razl = Math.abs(mp.sirina - mo.sirina) > 0.05 || Math.abs(mp.visina - mo.visina) > 0.05;
-        mereHtml = `<div class="ocena-mere${razl ? ' razlika' : ''}">tvoj ${tekstMera(mp)} mm · očekivano ${tekstMera(mo)} mm</div>`;
+        mereHtml = `<div class="ocena-mere${razl ? ' razlika' : ''}">tvoj ${tekstMera(mp)} ${jedinica()} · očekivano ${tekstMera(mo)} ${jedinica()}</div>`;
+        const savet = razl ? RV.savetJedinice(S.v, mo, mp) : '';
+        if (savet) mereHtml += `<div class="ocena-mere razlika" id="savetJedinice">${savet}</div>`;
       }
       return `<div class="ne">✗ ${nat} — nedostaje ${nd}, višak ${sv}</div>${mereHtml}`;
     };
@@ -749,7 +753,7 @@
     const el = $('ocena');
     // F40: objasnjenje poredjenja je na telefonu sklopljeno (kartica je inace prekrivala vise od pola platna)
     const napomena = (t) => `<details class="ocena-napomena"${matchMedia(MALI_EKRAN).matches ? '' : ' open'}><summary>Kako se poredi</summary><div class="sitno">${t}</div></details>`;
-    el.innerHTML = `<div class="ocena-glava"><div class="poeni ${r.tacno ? 'ok' : ''}">${r.poeni} / 100</div><button type="button" class="dugme malo ocena-zatvori" aria-label="Zatvori ocenu">×</button></div>${S.v && S.v.ravna ? red('nacrt', 'Crtež') + legenda + napomena('Crtež se poredi bez obzira gde je nacrtan. Obriši sve što nije deo pločice (npr. pravougaonik iz vežbe brisanja).') : red('nacrt', P.NAZIVI_POGLEDA.nacrt) + red('tlocrt', P.NAZIVI_POGLEDA.tlocrt) + red('bokocrt', P.NAZIVI_POGLEDA.bokocrt) + legenda + kote + napomena('Pogled se poredi bez obzira gde je nacrtan; nevidljive ivice idu na sloj Nevidljive, ose na sloj Ose (prelaze konturu 2–5 mm). Kote (DLI) se hvataju OSNAP-om za ivice i ocenjuju posebno.')}`;
+    el.innerHTML = `<div class="ocena-glava"><div class="poeni ${r.tacno ? 'ok' : ''}">${r.poeni} / 100</div><button type="button" class="dugme malo ocena-zatvori" aria-label="Zatvori ocenu">×</button></div>${S.v && S.v.ravna ? red('nacrt', 'Crtež') + legenda + napomena('Crtež se poredi bez obzira gde je nacrtan. ' + (S.v.napomena || 'Obriši sve što nije deo zadatka.')) : red('nacrt', P.NAZIVI_POGLEDA.nacrt) + red('tlocrt', P.NAZIVI_POGLEDA.tlocrt) + red('bokocrt', P.NAZIVI_POGLEDA.bokocrt) + legenda + kote + napomena('Pogled se poredi bez obzira gde je nacrtan; nevidljive ivice idu na sloj Nevidljive, ose na sloj Ose (prelaze konturu 2–5 mm). Kote (DLI) se hvataju OSNAP-om za ivice i ocenjuju posebno.')}`;
     el.hidden = false;
     const det = el.querySelector('.ocena-napomena');
     if (det) det.addEventListener('toggle', () => { if (uklopiUzKarticu()) crtaj(); });

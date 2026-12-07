@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="sr-Latn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2314181f'/%3E%3Cpath d='M7 25V11h10v6h8v8z' fill='none' stroke='%234fb3ff' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E">
+<title>Vežba 20 · Osnova vikendice u centimetrima — AutoCAD Studio</title>
+<style>
+  :root { --tekst:#1b2330; --blago:#5a6577; --linija:#dde3ea; --akcent:#1f6fb2; --pozadina:#ffffff; --kutija:#f4f7fa; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.5 system-ui, "Segoe UI", Roboto, sans-serif; color:var(--tekst); background:var(--pozadina); }
+  main { max-width: 880px; margin: 0 auto; padding: 24px 18px 40px; }
+  h1 { font-size: 1.55rem; margin: 0 0 4px; }
+  .svrha { color: var(--blago); margin: 0 0 18px; font-size: 1.05rem; }
+  h2 { font-size: 1.15rem; margin: 26px 0 8px; padding-bottom: 4px; border-bottom: 2px solid var(--linija); }
+  kbd, code { font-family: ui-monospace, Consolas, monospace; background: var(--kutija); border: 1px solid var(--linija); border-radius: 4px; padding: 0 5px; white-space: nowrap; }
+  .kutija { background: var(--kutija); border-left: 4px solid var(--akcent); padding: 10px 14px; border-radius: 6px; margin: 10px 0; }
+  ol.koraci { padding-left: 0; list-style: none; counter-reset: k; }
+  ol.koraci > li { counter-increment: k; position: relative; padding: 10px 0 10px 44px; border-bottom: 1px solid var(--linija); }
+  ol.koraci > li::before { content: counter(k); position: absolute; left: 0; top: 10px; width: 30px; height: 30px; border-radius: 50%; background: var(--akcent); color: #fff; font-weight: 600; display: grid; place-items: center; }
+  .kuca { display: block; margin: 4px 0; line-height: 2; }
+  .dobija { color: var(--blago); font-size: .95rem; }
+  table { border-collapse: collapse; width: 100%; font-size: .95rem; }
+  th, td { text-align: left; vertical-align: top; padding: 7px 8px; border-bottom: 1px solid var(--linija); }
+  th { background: var(--kutija); }
+  .okvir-tabele { overflow-x: auto; }
+  a { color: var(--akcent); }
+  footer { color: var(--blago); font-size: .85rem; margin-top: 26px; }
+  @media print { body { font-size: 12.5px; } main { padding: 0; } h2 { break-after: avoid; } li, tr { break-inside: avoid; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Vežba 20 · Osnova vikendice u centimetrima</h1>
+  <p class="svrha">Crtaš osnovu vikendice 8 × 5 m (40 m²) sa zidom, vratima i prozorom. Vežbaš ono što ti treba za projekat: crtanje u centimetrima i unos mera brojem. Iste mere i isti redosled posle koristiš u AutoCAD-u 2025.</p>
+
+  <div class="kutija"><strong>Ovde je 1 jedinica = 1 cm.</strong> Zid od 8 m kucaš kao <code>800</code>, vrata od 90 cm kao <code>90</code>, zid debljine 30 cm kao <code>30</code>. Crta se 1:1; razmera 1:100 dolazi tek pri štampi (<a href="../lekcije.html">lekcije: jedinice, razmera, štampa</a>).</div>
+
+  <h2>Pre početka</h2>
+  <ol>
+    <li>Otvori <a href="https://3esign.github.io/cad-lab/studio/?vezba=V20"><strong>3esign.github.io/cad-lab/studio/?vezba=V20</strong></a>. Gore je izabrana vežba <strong>V20 · Vikendica</strong>.</li>
+    <li>Upiši svoj <strong>indeks</strong> (na primer <code>125/26</code>). Za slanje profesoru treba i <strong>Prijava</strong> QR kodom tima.</li>
+    <li>Dugme <strong>Zadatak</strong> pokazuje gotov crtež sa merama.</li>
+  </ol>
+
+  <h2>Kako se unose tačke i mere</h2>
+  <div class="okvir-tabele">
+  <table>
+    <tr><th>Šta</th><th>Telefon</th><th>Laptop</th></tr>
+    <tr><td>Tačka po koordinatama, npr. <code>350,0</code></td><td>Dodirni polje za kucanje dole, upiši i dodirni <kbd>↵</kbd>.</td><td>Samo otkucaj i pritisni <kbd>↵</kbd>.</td></tr>
+    <tr><td>Dužina i smer, npr. <code>30</code> ↑</td><td>Na tabli na platnu upiši <code>30</code> i dodirni strelicu <strong>↑</strong>.</td><td>Otkucaj <code>30</code>, <kbd>Tab</kbd>, <code>90</code>, <kbd>↵</kbd>. Ili pomeri miša naviše, otkucaj <code>30</code> i <kbd>↵</kbd>.</td></tr>
+    <tr><td>Širina i visina pravougaonika</td><td>Na tabli upiši oba broja i dodirni <strong>↵</strong> na tabli.</td><td>Širina, <kbd>Tab</kbd>, visina, <kbd>↵</kbd>.</td></tr>
+  </table>
+  </div>
+  <p class="dobija">Uglovi: 0° je desno, 90° gore, 180° levo, 270° dole. Ako pogrešiš, dugme <strong>↶</strong> vraća jedan korak.</p>
+
+  <h2>Koraci</h2>
+  <ol class="koraci">
+    <li><strong>Spoljna ivica zida.</strong>
+      <span class="kuca">Dugme <strong>Pravoug.</strong> → prvi ugao <code>0,0</code> <kbd>↵</kbd> → širina <code>800</code>, visina <code>500</code>.</span>
+      <span class="dobija">Pravougaonik 8 × 5 m. Ako ga ne vidiš celog, dodirni <strong>Zum E</strong>.</span></li>
+    <li><strong>Unutrašnja ivica zida</strong> (zid debljine 30).
+      <span class="kuca"><strong>Pravoug.</strong> → prvi ugao <code>30,30</code> <kbd>↵</kbd> → širina <code>740</code>, visina <code>440</code>.</span>
+      <span class="dobija">800 − 2 × 30 = 740 i 500 − 2 × 30 = 440. Između dva pravougaonika je zid.</span></li>
+    <li><strong>Leva strana otvora vrata.</strong>
+      <span class="kuca"><strong>Linija</strong> → <code>350,0</code> <kbd>↵</kbd> → dužina <code>30</code> ↑ → dugme <strong>Esc</strong>.</span>
+      <span class="dobija">Kratka linija kroz zid na 3,5 m od levog ugla.</span></li>
+    <li><strong>Desna strana otvora vrata.</strong>
+      <span class="kuca"><strong>Linija</strong> → <code>440,0</code> <kbd>↵</kbd> → dužina <code>30</code> ↑ → <strong>Esc</strong>.</span>
+      <span class="dobija">Otvor je širok 440 − 350 = <code>90</code>.</span></li>
+    <li><strong>Otvori zid.</strong>
+      <span class="kuca">Dugme <strong>Trim</strong> → dodirni donju spoljnu liniju <em>između</em> dve kratke linije, pa unutrašnju liniju između njih → <kbd>↵</kbd>.</span>
+      <span class="dobija">Oba komada zida u otvoru nestaju. Zumiraj sa dva prsta ako je teško pogoditi.</span></li>
+    <li><strong>Krilo vrata</strong> (otvoreno pod 90°).
+      <span class="kuca"><strong>Linija</strong> → <code>350,30</code> <kbd>↵</kbd> → dužina <code>90</code> ↑ → <strong>Esc</strong>.</span>
+      <span class="dobija">Krilo je dugo koliko je otvor širok.</span></li>
+    <li><strong>Luk otvaranja vrata.</strong>
+      <span class="kuca">Dugme <strong>Luk</strong> → opcija <strong>Centar</strong> → centar <code>350,30</code> <kbd>↵</kbd> → početak <code>440,30</code> <kbd>↵</kbd> → kraj <code>350,120</code> <kbd>↵</kbd>.</span>
+      <span class="dobija">Četvrtina kruga poluprečnika 90, od ivice otvora do vrha krila. Luk ide suprotno od kazaljke.</span></li>
+    <li><strong>Prozor: leva strana.</strong>
+      <span class="kuca"><strong>Linija</strong> → <code>325,470</code> <kbd>↵</kbd> → dužina <code>30</code> ↑ → <strong>Esc</strong>.</span></li>
+    <li><strong>Prozor: desna strana.</strong>
+      <span class="kuca"><strong>Linija</strong> → <code>475,470</code> <kbd>↵</kbd> → dužina <code>30</code> ↑ → <strong>Esc</strong>.</span>
+      <span class="dobija">Prozor je širok 475 − 325 = <code>150</code>, na sredini gornjeg zida.</span></li>
+    <li><strong>Staklo.</strong>
+      <span class="kuca"><strong>Linija</strong> → <code>325,485</code> <kbd>↵</kbd> → dužina <code>150</code> → → <strong>Esc</strong>.</span>
+      <span class="dobija">Linija po sredini zida, između dve strane prozora.</span></li>
+    <li><strong>Proveri.</strong>
+      <span class="kuca">Dugme <strong>Proveri</strong> gore.</span>
+      <span class="dobija">Cilj je <strong>100 / 100</strong>. Crveno je ono što nedostaje, narandžasto je višak. Ako piše da je crtež 10 puta veći, crtao si u milimetrima.</span></li>
+    <li><strong>Pošalji.</strong>
+      <span class="kuca"><strong>Predaja</strong> → <strong>Pošalji profesoru</strong> → sačekaj „✓ Primljeno“.</span></li>
+  </ol>
+
+  <h2>Isto u AutoCAD-u</h2>
+  <p>U AutoCAD-u 2025 crtaš iste mere istim redom: <code>REC</code>, <code>L</code>, <code>TR</code>, <code>A</code>. Pre toga podesi centimetre (<code>UNITS</code>) i kreni od šablona <code>acadiso.dwt</code>. Kako se ova osnova štampa u 1:100 na A4 piše u <a href="../lekcije.html#stampa">lekciji o štampi</a>: na papiru mora da bude tačno 80 × 50 mm.</p>
+
+  <footer>Osnove računarstva · FGM Beograd · cad-lab studio. Mere vežbe su iste za sve studente.</footer>
+</main>
+</body>
+</html>

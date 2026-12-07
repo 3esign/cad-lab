@@ -77,7 +77,9 @@ test('f38 zicanje: vizuelni prikaz greseka na platnu, mere u Proveri, Nedelja 0 
   // Proveri: razlika na platnu + legenda + cip za skrivanje + mere pogleda
   assert.ok(html.includes('id="sakrijOznake"'), 'cip za skrivanje oznaka u index.html');
   assert.ok(app.includes('const raz = G.razlikaNaCrtezu(r);') && app.includes('S.proveraRazlika = raz.komadi.length ? raz : null;'));
-  assert.ok(app.includes('tvoj ${tekstMera(mp)} mm · očekivano ${tekstMera(mo)} mm'), 'prikaz mera pogleda u kartici Proveri');
+  // F47: uz mere stoji jedinica vezbe (mm; V20 se crta u cm), ne vise doslovno "mm"
+  assert.ok(app.includes('tvoj ${tekstMera(mp)} ${jedinica()} · očekivano ${tekstMera(mo)} ${jedinica()}'), 'prikaz mera pogleda u kartici Proveri');
+  assert.ok(app.includes("const jedinica = () => (S.v && S.v.jedinica) || 'mm';"), 'podrazumevana jedinica ostaje mm');
   assert.ok(app.includes('data-sakrij-oznake') && app.includes('ocistiProveru'), 'skrivanje oznaka iz kartice i cipa');
   // Nedelja 0 u potpisu crteza
   assert.match(app, /function potpisCrteza\(\) \{\s*const s = JSON\.stringify\(\[S\.vezba, SL\.kljucIndeksa\(S\.indeks\), S\.ime, S\.ent, nedelja0ZaPaket\(\)\]\);/);

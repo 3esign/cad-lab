@@ -177,7 +177,9 @@ function bezbednoIme(s) { return String(s).trim().replace(/[^\w-]+/g, '_') || 'b
  * F23: `ime` (upisano klikom na polje IME u studiju) ide kao vrednost polja IME — i u crtez.json i u ATTRIB IME.
  */
 function zaglavljePaketa(indeks, vezbaId, ime) {
+  const razmera = RV.razmeraZaglavlja(vezbaId);
   return {
+    ...(razmera !== 1 ? { razmera } : {}),   // samo vezba u cm (V20); paketi ostalih vezbi ostaju bajt-isti
     polja: [
       { oznaka: 'IME', natpis: 'IME I PREZIME', upit: 'Ime i prezime', vrednost: ime ? String(ime) : '' },
       { oznaka: 'INDEKS', natpis: 'INDEKS', upit: 'Broj indeksa (npr. 2024/0123)', vrednost: String(indeks) },
@@ -222,13 +224,14 @@ function sastavi(ulaz) {
   const delovi = {
     // F21: crtez.json nosi i zaglavlje (polja IME/INDEKS/VEZBA), isto kao blok ZAGLAVLJE u crtez.dxf;
     // zaglavlje je izvor indeksa/vezbe, ne crtez — ne ulazi u entiteti i ne ocenjuje se
-    'crtez.json': JSON.stringify({ format: 'cadlab-crtez/1', jedinice: 'mm', zaglavlje: zaglavljePaketa(indeks, oc.v.id, ulaz.ime), entiteti: kote.length ? [...ent, ...kote] : ent }),
+    'crtez.json': JSON.stringify({ format: 'cadlab-crtez/1', jedinice: RV.jedinicaVezbe(oc.v.id), zaglavlje: zaglavljePaketa(indeks, oc.v.id, ulaz.ime), entiteti: kote.length ? [...ent, ...kote] : ent }),
     // F20: zaglavlje kao blok sa atributima (IME/INDEKS/VEZBA), isto kao AutoCAD 2025: u AutoCAD-u dvoklik
     // na zaglavlje (EATTEDIT) upisuje ime, a profesor cita indeks iz atributa INDEKS (predaja/acad.js oznake)
     'crtez.dxf': DXF.entitiesToDxf({
       entities: [...ent, ...kote].map(uDxf),
       layers: slojeviZa([...ent, ...kote]),
       zaglavlje: zaglavljePaketa(indeks, oc.v.id, ulaz.ime),
+      jedinice: RV.jedinicaVezbe(oc.v.id),
     }),
     'dnevnik.jsonl': String(ulaz.dnevnik || ''),
   };

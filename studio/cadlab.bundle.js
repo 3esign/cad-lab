@@ -1092,6 +1092,9 @@ function dxfEscape(s) {
 /** Tekst iz DXF-a: \U+XXXX -> slovo (obrnuto od dxfEscape; isto pise i AutoCAD u R12 DXF-u). */
 const izUnicodeKoda = (t) => String(t).replace(/\\U\+([0-9A-Fa-f]{4})/g, (_, h) => String.fromCharCode(parseInt(h, 16)));
 
+/** $INSUNITS po jedinici crteza (vezba V20 se crta u cm; sve ostalo u mm). */
+const INSUNITS = { mm: 4, cm: 5, m: 6 };
+
 /** Pair helper: {code, value} */
 const P = (code, value) => ({ code, value });
 
@@ -1103,7 +1106,7 @@ function entitiesToDxf(input) {
   const out = [];
   out.push(P(0, 'SECTION'), P(2, 'HEADER'));
   out.push(P(9, '$ACADVER'), P(1, 'AC1009'));
-  out.push(P(9, '$INSUNITS'), P(70, 4)); // 4 = millimeters
+  out.push(P(9, '$INSUNITS'), P(70, INSUNITS[doc.jedinice] || INSUNITS.mm)); // 4 = millimeters, 5 = centimeters, 6 = meters
   out.push(P(9, '$EXTMIN'), P(10, 0.0), P(20, 0.0), P(30, 0.0));
   out.push(P(9, '$EXTMAX'), P(10, 0.0), P(20, 0.0), P(30, 0.0));
   const kote = doc.entities.filter(jeKotaZaDxf);
@@ -1310,13 +1313,15 @@ const ZAG = { sirina: 90, red: 6, visina: 2.5, kolona: 22 };
 function zaglavljeGeometrija(z, entities) {
   const polja = (z.polja || []).filter((p) => p && /^[A-Z][A-Z0-9_-]*$/.test(String(p.oznaka || '')));
   if (!polja.length) throw new Error('dxf: zaglavlje bez polja (oznaka velikim slovima)');
-  const ime = String(z.ime || 'ZAGLAVLJE').toUpperCase(), h = polja.length * ZAG.red;
-  const baza = z.polozaj || ispodCrteza(entities, h);
+  // razmera: crtez u cm ima 10 puta vece brojeve, pa je i zaglavlje 10 puta vece (inace bi bilo tacka ispod kuce)
+  const k = z.razmera > 0 ? Number(z.razmera) : 1, red = ZAG.red * k;
+  const ime = String(z.ime || 'ZAGLAVLJE').toUpperCase(), h = polja.length * red;
+  const baza = z.polozaj || ispodCrteza(entities, h, 15 * k);
   return {
-    ime, baza, sirina: ZAG.sirina, visina: h, red: ZAG.red, kolona: ZAG.kolona, visinaTeksta: ZAG.visina,
+    ime, baza, razmera: k, sirina: ZAG.sirina * k, visina: h, red, kolona: ZAG.kolona * k, visinaTeksta: ZAG.visina * k, uvlaka: 1.5 * k,
     polja: polja.map((p, i) => ({
       oznaka: p.oznaka, natpis: p.natpis || p.oznaka, upit: p.upit || p.oznaka, vrednost: p.vrednost || '',
-      y: h - (i + 1) * ZAG.red + (ZAG.red - ZAG.visina) / 2,
+      y: h - (i + 1) * red + (red - ZAG.visina * k) / 2,
     })),
   };
 }
@@ -1343,7 +1348,7 @@ function zaglavljeZa(z, entities) {
   const umetanje = [P(0, 'INSERT'), P(8, '0'), P(66, 1), P(2, g.ime), ...T(baza.x, baza.y)];
   g.polja.forEach((p, i) => {
     if (i) blok.push(...L(0, h - i * g.red, g.sirina, h - i * g.red));
-    blok.push(P(0, 'TEXT'), P(8, '0'), ...T(1.5, p.y), P(40, fmt(g.visinaTeksta)), P(1, dxfEscape(p.natpis)));
+    blok.push(P(0, 'TEXT'), P(8, '0'), ...T(g.uvlaka, p.y), P(40, fmt(g.visinaTeksta)), P(1, dxfEscape(p.natpis)));
     blok.push(P(0, 'ATTDEF'), P(8, '0'), ...T(g.kolona, p.y), P(40, fmt(g.visinaTeksta)), P(1, ''),
       P(3, dxfEscape(p.upit)), P(2, p.oznaka), P(70, 0));
     umetanje.push(P(0, 'ATTRIB'), P(8, '0'), ...T(baza.x + g.kolona, baza.y + p.y), P(40, fmt(g.visinaTeksta)),
@@ -1355,7 +1360,7 @@ function zaglavljeZa(z, entities) {
 }
 
 /** Donji levi ugao zaglavlja: 15 mm ispod najnize tacke crteza, poravnato sa levom ivicom (prazan crtez: 0, -visina). */
-function ispodCrteza(entities, h) {
+function ispodCrteza(entities, h, razmak = 15) {
   const xs = [], ys = [];
   const dodaj = (p, r = 0) => { if (p && Number.isFinite(p.x) && Number.isFinite(p.y)) { xs.push(p.x - r); ys.push(p.y - r); } };
   for (const e of entities || []) {
@@ -1364,7 +1369,7 @@ function ispodCrteza(entities, h) {
     for (const v of e.vertices || []) dodaj(v);
     if (e.kota) for (const k of ['d13', 'd14', 'd15']) dodaj(e.kota[k]);
   }
-  return xs.length ? { x: Math.min(...xs), y: Math.min(...ys) - 15 - h } : { x: 0, y: -h };
+  return xs.length ? { x: Math.min(...xs), y: Math.min(...ys) - razmak - h } : { x: 0, y: -h };
 }
 
 function toText(pairs) {
@@ -1643,7 +1648,7 @@ function normalizeInput(input) {
     return { entities: input, layers };
   }
   if (input && Array.isArray(input.entities)) {
-    return { entities: input.entities, layers: input.layers || { '0': noviSloj('0') }, zaglavlje: input.zaglavlje || null };
+    return { entities: input.entities, layers: input.layers || { '0': noviSloj('0') }, zaglavlje: input.zaglavlje || null, jedinice: input.jedinice || 'mm' };
   }
   return { entities: [], layers: {} };
 }
@@ -1800,15 +1805,20 @@ module.exports = { VEZBE };
 /**
  * cad-lab / katalog / vezbe-ravne.js
  * Ravne vezbe: jedan crtez sa stalnim merama (isti za sve indekse), bez tri projekcije.
- * Sluze za prvo upoznavanje komandi (V00, nedelja 0, na telefonu). Ne ulaze u kurikulum ni u
- * katalog projekcija (VEZBE), pa ih alati i testovi tri projekcije ne vide.
+ * Sluze za prvo upoznavanje komandi (V00, nedelja 0, na telefonu) i za osnovu vikendice u centimetrima (V20).
+ * Ne ulaze u kurikulum ni u katalog projekcija (VEZBE), pa ih alati i testovi tri projekcije ne vide.
  *
  * Ocena je ista kao za projekcije (katalog/grader.js): ceo crtez je pogled `nacrt`, a tlocrt i bokocrt
  * su prazni. Crtez se poravnava po donjem levom uglu linija, pa nije vazno gde je nacrtan.
+ *
+ * Jedinica crteza je milimetar, osim kad vezba kaze drugacije (`jedinica: 'cm'`): tada studio pise tu jedinicu
+ * uz koordinate i ocenu, zaglavlje je uvecano (`razmeraZaglavlja`), a DXF nosi $INSUNITS te jedinice.
+ * Oznaka vezbe je uvek V + dve cifre: server predaja (Urbani zurnal) prima samo taj oblik.
  */
 
 const PUN_PI = Math.PI;
 const duz = (x1, y1, x2, y2) => ({ x1, y1, x2, y2 });
+const natpis = (x, y, t, a = 'middle') => ({ x, y, t, a });
 
 const RAVNE = [
   {
@@ -1816,6 +1826,8 @@ const RAVNE = [
     cilj: 'Probna vežba: pločica 100 × 60, okvir na 10 mm, otvor Ø30, dva otvora R5 i ručka R20. Mere su iste za sve.',
     komande: ['LINE', 'UNDO', 'OFFSET', 'TRIM', 'CIRCLE', 'ARC', 'RECTANG', 'ERASE', 'ZOOM'],
     uputstvo: 'uputstva/Vezba_00_telefon.html',
+    poruka: 'Crtaj pločicu korak po korak; mere su u zadatku.',
+    napomena: 'Obriši sve što nije deo pločice (npr. pravougaonik iz vežbe brisanja).',
     crtez: {
       vidljive: [
         duz(0, 0, 100, 0), duz(100, 0, 100, 60), duz(100, 60, 0, 60), duz(0, 60, 0, 0),
@@ -1826,6 +1838,34 @@ const RAVNE = [
         { cx: 50, cy: 60, r: 20, a: 0, b: PUN_PI },
       ],
       sirina: 100, visina: 80,
+      mere: [natpis(50, -9, '100'), natpis(-4, 30, '60', 'end'), natpis(50, 27, 'Ø30'), natpis(20, 38, 'R5'), natpis(80, 38, 'R5'),
+        natpis(50, 82, 'R20'), natpis(10, 4, '10', 'start'), natpis(91, 55, '80 × 40', 'end')],
+    },
+  },
+  {
+    // Osnova vikendice 8 × 5 m (40 m²) u centimetrima: spoljni zid 30, ulazna vrata 90 sa krilom i lukom, prozor 150.
+    id: 'V20', nivo: 1, naziv: 'Vikendica: osnova 8 × 5 m (crta se u cm)', ravna: true, jedinica: 'cm', razmeraZaglavlja: 10,
+    cilj: 'Osnova vikendice 800 × 500 cm (8 × 5 m, 40 m²): zid debljine 30, vrata 90 sa krilom i lukom otvaranja, prozor 150. Crta se u centimetrima, 1:1. Mere su iste za sve.',
+    komande: ['RECTANG', 'LINE', 'TRIM', 'ARC', 'UNDO', 'ZOOM'],
+    uputstvo: 'uputstva/Vezba_20_vikendica.html',
+    poruka: 'Ovde je 1 jedinica = 1 cm: zid od 8 m kucaš kao 800. Mere su u zadatku, koraci u „Koraci vežbe“.',
+    napomena: 'Obriši pomoćne i dvostruke linije. Mere su u centimetrima: zid od 8 m je 800.',
+    crtez: {
+      vidljive: [
+        // spoljna ivica zida (otvor vrata 350–440 na donjem zidu)
+        duz(0, 0, 350, 0), duz(440, 0, 800, 0), duz(800, 0, 800, 500), duz(800, 500, 0, 500), duz(0, 500, 0, 0),
+        // unutrasnja ivica zida
+        duz(30, 30, 350, 30), duz(440, 30, 770, 30), duz(770, 30, 770, 470), duz(770, 470, 30, 470), duz(30, 470, 30, 30),
+        // spaletne vrata i krilo otvoreno pod 90° (sarka u 350,30)
+        duz(350, 0, 350, 30), duz(440, 0, 440, 30), duz(350, 30, 350, 120),
+        // prozor 150 na gornjem zidu: spaletne i staklo po sredini zida
+        duz(325, 470, 325, 500), duz(475, 470, 475, 500), duz(325, 485, 475, 485),
+      ],
+      lukovi: [{ cx: 350, cy: 30, r: 90, a: 0, b: PUN_PI / 2 }],
+      sirina: 800, visina: 500,
+      slika: { m: 95, s: 0.3, dole: 10 },
+      mere: [natpis(400, -75, '800'), natpis(-25, 240, '500', 'end'), natpis(395, -32, 'vrata 90'), natpis(400, 520, 'prozor 150'),
+        natpis(60, 60, 'zid 30', 'start'), natpis(450, 110, 'R90', 'start'), natpis(400, 300, '740 × 440')],
     },
   },
 ];
@@ -1841,10 +1881,10 @@ function ocekivanoRavne(v) {
   return { pogledi: { nacrt, tlocrt: prazan(), bokocrt: prazan() }, raspored: { nacrt: nula, tlocrt: nula, bokocrt: nula } };
 }
 
-/** SVG zadatka: gotov crtez sa glavnim merama (panel Zadatak u studiju). */
+/** SVG zadatka: gotov crtez sa glavnim merama (panel Zadatak u studiju). Margina m je u jedinicama crteza, s je px po jedinici. */
 function svgRavne(v) {
-  const c = v.crtez, m = 14, s = 2.2;
-  const W = (c.sirina + 2 * m) * s, H = (c.visina + 2 * m + 6) * s;
+  const c = v.crtez, sl = c.slika || {}, m = sl.m == null ? 14 : sl.m, s = sl.s == null ? 2.2 : sl.s, dole = sl.dole == null ? 6 : sl.dole;
+  const W = (c.sirina + 2 * m) * s, H = (c.visina + 2 * m + dole) * s;
   const X = (x) => +((x + m) * s).toFixed(1), Y = (y) => +((c.visina + m - y) * s).toFixed(1);
   const lin = c.vidljive.map((d) => `<line x1="${X(d.x1)}" y1="${Y(d.y1)}" x2="${X(d.x2)}" y2="${Y(d.y2)}"/>`).join('');
   const luk = c.lukovi.map((l) => {
@@ -1853,9 +1893,7 @@ function svgRavne(v) {
     const vel = ((l.b - l.a + 2 * Math.PI) % (2 * Math.PI)) > Math.PI ? 1 : 0;
     return `<path d="M ${p(l.a)} A ${+(l.r * s).toFixed(1)} ${+(l.r * s).toFixed(1)} 0 ${vel} 0 ${p(l.b)}"/>`;
   }).join('');
-  const t = (x, y, txt, a = 'middle') => `<text x="${X(x)}" y="${Y(y)}" text-anchor="${a}">${txt}</text>`;
-  const mere = t(50, -9, '100') + t(-4, 30, '60', 'end') + t(50, 27, 'Ø30') + t(20, 30 + 8, 'R5') + t(80, 30 + 8, 'R5')
-    + t(50, 82, 'R20') + t(10, 4, '10', 'start') + t(91, 55, '80 × 40', 'end');
+  const mere = (c.mere || []).map((n) => `<text x="${X(n.x)}" y="${Y(n.y)}" text-anchor="${n.a}">${n.t}</text>`).join('');
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${+W.toFixed(1)} ${+H.toFixed(1)}" role="img" aria-label="${v.id} ${v.naziv}: gotov crtež sa merama">`
     + `<g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">${lin}${luk}</g>`
     + `<g fill="currentColor" font-size="11" font-family="system-ui, sans-serif" opacity=".8">${mere}</g></svg>`;
@@ -1863,7 +1901,32 @@ function svgRavne(v) {
 
 const nadjiRavnu = (id) => RAVNE.find((v) => v.id === String(id || '').toUpperCase()) || null;
 
-module.exports = { RAVNE, ocekivanoRavne, svgRavne, nadjiRavnu };
+/** Jedinica crteza vezbe: 'mm' za sve osim ravnih vezbi koje kazu drugacije (V20: 'cm'). */
+function jedinicaVezbe(id) { const v = nadjiRavnu(id); return (v && v.jedinica) || 'mm'; }
+/** Uvecanje zaglavlja na crtezu (crtez u cm je 10 puta veci u brojevima od zaglavlja mereno u mm). */
+function razmeraZaglavlja(id) { const v = nadjiRavnu(id); return (v && v.razmeraZaglavlja) || 1; }
+
+/**
+ * Crtez nacrtan u pogresnoj jedinici: tacan oblik, a sve mere 10, 100 ili 1000 puta vece ili manje.
+ * ocekivano, nacrtano: { sirina, visina } spoljnih mera (grader.merePogleda). Vraca recenicu za studenta ili ''.
+ */
+function savetJedinice(v, ocekivano, nacrtano) {
+  if (!v || !ocekivano || !nacrtano || !(ocekivano.sirina > 0) || !(ocekivano.visina > 0) || !(nacrtano.sirina > 0) || !(nacrtano.visina > 0)) return '';
+  const j = v.jedinica || 'mm', u = { mm: 1, cm: 10, m: 1000 };
+  const kx = nacrtano.sirina / ocekivano.sirina, ky = nacrtano.visina / ocekivano.visina;
+  if (Math.abs(kx - ky) > 0.02 * Math.max(kx, ky)) return '';   // nije isti oblik u drugoj velicini
+  for (const [druga, mm] of Object.entries(u)) {
+    if (druga === j) continue;
+    const k = u[j] / mm;   // crtez u jedinici "druga" je k puta veci u brojevima
+    if (Math.abs(kx - k) <= 0.02 * k) {
+      const koliko = k > 1 ? `${k} puta veći` : `${Math.round(1 / k)} puta manji`;
+      return `Crtež je ${koliko} od zadatka: izgleda da je crtan u ${druga}, a ova vežba je u ${j}.` + (j === 'mm' ? '' : ` Zid od 8 m se ovde kuca kao ${8000 / u[j]}.`);
+    }
+  }
+  return '';
+}
+
+module.exports = { RAVNE, ocekivanoRavne, svgRavne, nadjiRavnu, jedinicaVezbe, razmeraZaglavlja, savetJedinice };
 
 };
   defs["katalog/projekcije.js"] = function (module, exports, require) {
@@ -4913,7 +4976,9 @@ function bezbednoIme(s) { return String(s).trim().replace(/[^\w-]+/g, '_') || 'b
  * F23: `ime` (upisano klikom na polje IME u studiju) ide kao vrednost polja IME — i u crtez.json i u ATTRIB IME.
  */
 function zaglavljePaketa(indeks, vezbaId, ime) {
+  const razmera = RV.razmeraZaglavlja(vezbaId);
   return {
+    ...(razmera !== 1 ? { razmera } : {}),   // samo vezba u cm (V20); paketi ostalih vezbi ostaju bajt-isti
     polja: [
       { oznaka: 'IME', natpis: 'IME I PREZIME', upit: 'Ime i prezime', vrednost: ime ? String(ime) : '' },
       { oznaka: 'INDEKS', natpis: 'INDEKS', upit: 'Broj indeksa (npr. 2024/0123)', vrednost: String(indeks) },
@@ -4958,13 +5023,14 @@ function sastavi(ulaz) {
   const delovi = {
     // F21: crtez.json nosi i zaglavlje (polja IME/INDEKS/VEZBA), isto kao blok ZAGLAVLJE u crtez.dxf;
     // zaglavlje je izvor indeksa/vezbe, ne crtez — ne ulazi u entiteti i ne ocenjuje se
-    'crtez.json': JSON.stringify({ format: 'cadlab-crtez/1', jedinice: 'mm', zaglavlje: zaglavljePaketa(indeks, oc.v.id, ulaz.ime), entiteti: kote.length ? [...ent, ...kote] : ent }),
+    'crtez.json': JSON.stringify({ format: 'cadlab-crtez/1', jedinice: RV.jedinicaVezbe(oc.v.id), zaglavlje: zaglavljePaketa(indeks, oc.v.id, ulaz.ime), entiteti: kote.length ? [...ent, ...kote] : ent }),
     // F20: zaglavlje kao blok sa atributima (IME/INDEKS/VEZBA), isto kao AutoCAD 2025: u AutoCAD-u dvoklik
     // na zaglavlje (EATTEDIT) upisuje ime, a profesor cita indeks iz atributa INDEKS (predaja/acad.js oznake)
     'crtez.dxf': DXF.entitiesToDxf({
       entities: [...ent, ...kote].map(uDxf),
       layers: slojeviZa([...ent, ...kote]),
       zaglavlje: zaglavljePaketa(indeks, oc.v.id, ulaz.ime),
+      jedinice: RV.jedinicaVezbe(oc.v.id),
     }),
     'dnevnik.jsonl': String(ulaz.dnevnik || ''),
   };

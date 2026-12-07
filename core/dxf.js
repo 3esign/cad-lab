@@ -34,6 +34,9 @@ function dxfEscape(s) {
 /** Tekst iz DXF-a: \U+XXXX -> slovo (obrnuto od dxfEscape; isto pise i AutoCAD u R12 DXF-u). */
 const izUnicodeKoda = (t) => String(t).replace(/\\U\+([0-9A-Fa-f]{4})/g, (_, h) => String.fromCharCode(parseInt(h, 16)));
 
+/** $INSUNITS po jedinici crteza (vezba V20 se crta u cm; sve ostalo u mm). */
+const INSUNITS = { mm: 4, cm: 5, m: 6 };
+
 /** Pair helper: {code, value} */
 const P = (code, value) => ({ code, value });
 
@@ -45,7 +48,7 @@ function entitiesToDxf(input) {
   const out = [];
   out.push(P(0, 'SECTION'), P(2, 'HEADER'));
   out.push(P(9, '$ACADVER'), P(1, 'AC1009'));
-  out.push(P(9, '$INSUNITS'), P(70, 4)); // 4 = millimeters
+  out.push(P(9, '$INSUNITS'), P(70, INSUNITS[doc.jedinice] || INSUNITS.mm)); // 4 = millimeters, 5 = centimeters, 6 = meters
   out.push(P(9, '$EXTMIN'), P(10, 0.0), P(20, 0.0), P(30, 0.0));
   out.push(P(9, '$EXTMAX'), P(10, 0.0), P(20, 0.0), P(30, 0.0));
   const kote = doc.entities.filter(jeKotaZaDxf);
@@ -252,13 +255,15 @@ const ZAG = { sirina: 90, red: 6, visina: 2.5, kolona: 22 };
 function zaglavljeGeometrija(z, entities) {
   const polja = (z.polja || []).filter((p) => p && /^[A-Z][A-Z0-9_-]*$/.test(String(p.oznaka || '')));
   if (!polja.length) throw new Error('dxf: zaglavlje bez polja (oznaka velikim slovima)');
-  const ime = String(z.ime || 'ZAGLAVLJE').toUpperCase(), h = polja.length * ZAG.red;
-  const baza = z.polozaj || ispodCrteza(entities, h);
+  // razmera: crtez u cm ima 10 puta vece brojeve, pa je i zaglavlje 10 puta vece (inace bi bilo tacka ispod kuce)
+  const k = z.razmera > 0 ? Number(z.razmera) : 1, red = ZAG.red * k;
+  const ime = String(z.ime || 'ZAGLAVLJE').toUpperCase(), h = polja.length * red;
+  const baza = z.polozaj || ispodCrteza(entities, h, 15 * k);
   return {
-    ime, baza, sirina: ZAG.sirina, visina: h, red: ZAG.red, kolona: ZAG.kolona, visinaTeksta: ZAG.visina,
+    ime, baza, razmera: k, sirina: ZAG.sirina * k, visina: h, red, kolona: ZAG.kolona * k, visinaTeksta: ZAG.visina * k, uvlaka: 1.5 * k,
     polja: polja.map((p, i) => ({
       oznaka: p.oznaka, natpis: p.natpis || p.oznaka, upit: p.upit || p.oznaka, vrednost: p.vrednost || '',
-      y: h - (i + 1) * ZAG.red + (ZAG.red - ZAG.visina) / 2,
+      y: h - (i + 1) * red + (red - ZAG.visina * k) / 2,
     })),
   };
 }
@@ -285,7 +290,7 @@ function zaglavljeZa(z, entities) {
   const umetanje = [P(0, 'INSERT'), P(8, '0'), P(66, 1), P(2, g.ime), ...T(baza.x, baza.y)];
   g.polja.forEach((p, i) => {
     if (i) blok.push(...L(0, h - i * g.red, g.sirina, h - i * g.red));
-    blok.push(P(0, 'TEXT'), P(8, '0'), ...T(1.5, p.y), P(40, fmt(g.visinaTeksta)), P(1, dxfEscape(p.natpis)));
+    blok.push(P(0, 'TEXT'), P(8, '0'), ...T(g.uvlaka, p.y), P(40, fmt(g.visinaTeksta)), P(1, dxfEscape(p.natpis)));
     blok.push(P(0, 'ATTDEF'), P(8, '0'), ...T(g.kolona, p.y), P(40, fmt(g.visinaTeksta)), P(1, ''),
       P(3, dxfEscape(p.upit)), P(2, p.oznaka), P(70, 0));
     umetanje.push(P(0, 'ATTRIB'), P(8, '0'), ...T(baza.x + g.kolona, baza.y + p.y), P(40, fmt(g.visinaTeksta)),
@@ -297,7 +302,7 @@ function zaglavljeZa(z, entities) {
 }
 
 /** Donji levi ugao zaglavlja: 15 mm ispod najnize tacke crteza, poravnato sa levom ivicom (prazan crtez: 0, -visina). */
-function ispodCrteza(entities, h) {
+function ispodCrteza(entities, h, razmak = 15) {
   const xs = [], ys = [];
   const dodaj = (p, r = 0) => { if (p && Number.isFinite(p.x) && Number.isFinite(p.y)) { xs.push(p.x - r); ys.push(p.y - r); } };
   for (const e of entities || []) {
@@ -306,7 +311,7 @@ function ispodCrteza(entities, h) {
     for (const v of e.vertices || []) dodaj(v);
     if (e.kota) for (const k of ['d13', 'd14', 'd15']) dodaj(e.kota[k]);
   }
-  return xs.length ? { x: Math.min(...xs), y: Math.min(...ys) - 15 - h } : { x: 0, y: -h };
+  return xs.length ? { x: Math.min(...xs), y: Math.min(...ys) - razmak - h } : { x: 0, y: -h };
 }
 
 function toText(pairs) {
@@ -585,7 +590,7 @@ function normalizeInput(input) {
     return { entities: input, layers };
   }
   if (input && Array.isArray(input.entities)) {
-    return { entities: input.entities, layers: input.layers || { '0': noviSloj('0') }, zaglavlje: input.zaglavlje || null };
+    return { entities: input.entities, layers: input.layers || { '0': noviSloj('0') }, zaglavlje: input.zaglavlje || null, jedinice: input.jedinice || 'mm' };
   }
   return { entities: [], layers: {} };
 }
