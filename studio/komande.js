@@ -119,6 +119,7 @@ const KOMANDE = {
     },
     oslonac: (k) => k.poslednja,
     ortho: true,
+    mere: (k) => (k.poslednja ? { vrsta: 'polarno', od: k.poslednja } : null),
     pregled: (k, kur) => (k.poslednja ? [[k.poslednja, kur]] : []),
   },
 
@@ -134,6 +135,7 @@ const KOMANDE = {
     },
     oslonac: (k) => k.p1,
     ortho: false,
+    mere: (k) => (k.p1 ? { vrsta: 'pravougaono', od: k.p1 } : null),
     pregled: (k, kur) => (k.p1 ? uglovi(k.p1, kur) : []),
   },
 
@@ -210,6 +212,7 @@ const KOMANDE = {
     alijasi: ['M'],
     bira: true,
     upit: (k) => (!k.baza ? ['Bazna tačka', []] : ['Druga tačka', []]),
+    mere: (k) => (k.baza ? { vrsta: 'polarno', od: k.baza } : null),
     tacka(k, p, c) {
       if (!k.baza) { k.baza = p; return undefined; }
       const dx = p.x - k.baza.x, dy = p.y - k.baza.y;
@@ -228,6 +231,7 @@ const KOMANDE = {
     alijasi: ['CO', 'CP'],
     bira: true,
     upit: (k) => (!k.baza ? ['Bazna tačka', []] : ['Druga tačka (↵ kraj)', []]),
+    mere: (k) => (k.baza ? { vrsta: 'polarno', od: k.baza } : null),
     /** Kao u AutoCAD-u: posle bazne tacke svaka sledeca tacka daje jos jednu kopiju, dok se ne pritisne Enter. */
     tacka(k, p, c) {
       if (!k.baza) { k.baza = p; return undefined; }
@@ -395,6 +399,7 @@ const KOMANDE = {
     },
     oslonac: (k) => (k.nacin ? k.tacke[k.tacke.length - 1] : k.centar),
     ortho: false,
+    mere: (k) => (!k.nacin && k.centar ? { vrsta: 'krug', od: k.centar, precnik: !!k.precnik } : null),
     pregled(k, kur, ent, okvir) {
       if (k.nacin) {
         if (!k.tacke.length) return [];
@@ -904,6 +909,8 @@ function motor(S, spolja) {
       return d.upit(k);
     },
     oslonac,
+    /** Opis mera koje korak prima (studio/mere.js) ili null: polja dinamickog unosa na platnu. */
+    mere: () => { const d = def(); return d && d.mere && S.kom && !uIzboru(d, S.kom) ? d.mere(S.kom) : null; },
     /** Oslonac za ORTHO (pravougaonik ga nema). */
     orthoOd: () => { const d = def(); return d && d.ortho ? oslonac() : null; },
     /** Duzi gumene linije za kursor (okvir pogleda odseca beskonacne prave). */

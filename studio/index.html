@@ -7,7 +7,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2314181f'/%3E%3Cpath d='M7 25V11h10v6h8v8z' fill='none' stroke='%234fb3ff' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E">
 <meta name="theme-color" content="#14181f">
 <title>cad-lab studio · tri projekcije</title>
-<link rel="stylesheet" href="studio.css?v=2deb03d27e">
+<link rel="stylesheet" href="studio.css?v=0c521820d9">
 </head>
 <body class="studio">
 <noscript><p style="padding:16px">cad-lab studio radi samo sa uključenim JavaScript-om. Uključi ga u podešavanjima pregledača, pa osveži stranicu.</p></noscript>
@@ -28,6 +28,17 @@
   <div class="platno-okvir">
     <canvas id="platno" aria-label="Platno za crtanje"></canvas>
     <div id="koordinate" class="koordinate">0, 0</div>
+    <form id="dyn" class="dyn" hidden autocomplete="off" aria-label="Unos mera">
+      <label class="dyn-polje"><span id="dynNatpisA">Dužina</span><input id="dynA" type="text" inputmode="decimal" enterkeyhint="go" autocomplete="off" spellcheck="false" aria-label="Dužina"></label>
+      <label class="dyn-polje" id="dynPoljeB"><span id="dynNatpisB">Ugao</span><input id="dynB" type="text" inputmode="decimal" enterkeyhint="go" autocomplete="off" spellcheck="false" aria-label="Ugao"></label>
+      <button id="dynOk" class="dyn-dugme dyn-ok" type="button" aria-label="Potvrdi mere" title="Potvrdi mere">↵</button>
+      <span id="dynSmer" class="dyn-smer" role="group" aria-label="Smer">
+        <button class="dyn-dugme" type="button" data-ugao="180" aria-label="Levo">←</button>
+        <button class="dyn-dugme" type="button" data-ugao="90" aria-label="Gore">↑</button>
+        <button class="dyn-dugme" type="button" data-ugao="270" aria-label="Dole">↓</button>
+        <button class="dyn-dugme" type="button" data-ugao="0" aria-label="Desno">→</button>
+      </span>
+    </form>
     <button id="sakrijOznake" type="button" class="dugme malo oznake-cip" hidden title="Ukloni crvene i narandžaste oznake provere sa platna">Oznake grešaka ×</button>
     <div id="ocena" class="ocena" hidden></div>
   </div>
@@ -43,6 +54,7 @@
     <button class="prek" data-prek="osnap" aria-pressed="true">OSNAP</button>
     <button class="prek" data-prek="ortho" aria-pressed="true">ORTHO</button>
     <button class="prek" data-prek="grid" aria-pressed="false">GRID</button>
+    <button class="prek" data-prek="dyn" aria-pressed="true" title="DYN (F12): polja za mere na platnu dok crtaš. Upiši dužinu, pa Tab za ugao i ↵; na telefonu dužina pa strelica smera.">DYN</button>
     <span class="razmak"></span>
     <span class="grupa" role="group" aria-label="Pogled">
       <button class="izbor" data-pogled="nacrt" aria-pressed="true" title="Prednji izgled: pogled spreda. Linije koje sada crtaš pripadaju ovom pogledu.">Prednji izgled</button>
@@ -130,6 +142,7 @@
     <li><b>Pre crtanja izaberi pogled</b> dugmetom dole: <b>Prednji izgled</b>, <b>Osnova</b> ili <b>Bočni izgled</b>. Svaka linija pripada pogledu koji je tada izabran. Ako sve nacrtaš pod jednim pogledom, druga dva ostaju prazna.</li>
     <li>Osnova se crta ispod prednjeg izgleda, bočni izgled desno od njega.</li>
     <li>Nevidljive ivice idu na sloj <b>Nevidljive</b>, ose na sloj <b>Ose</b>.</li>
+    <li><b>Mere na platnu (DYN):</b> posle prve tačke upiši dužinu u polje na platnu. Na telefonu zatim dodirni strelicu smera, na laptopu pritisni ↵ (linija ide u smeru kursora).</li>
     <li>Klikni <b>Proveri</b>: crveno je ono što nedostaje, narandžasto je višak. Popravi, pa ponovo Proveri.</li>
     <li>Klikni <b>Predaja → Pošalji profesoru</b> i sačekaj „✓ Primljeno“. Možeš slati više puta; važi poslednja predaja.</li>
     <li>Crtež ostaje sačuvan u ovom pregledaču na ovom uređaju. Na drugom telefonu ili računaru ga nema.</li>
@@ -167,7 +180,7 @@
   </div>
 </dialog>
 
-<script src="cadlab.bundle.js?v=2deb03d27e"></script>
-<script src="app.js?v=2deb03d27e"></script>
+<script src="cadlab.bundle.js?v=0c521820d9"></script>
+<script src="app.js?v=0c521820d9"></script>
 </body>
 </html>

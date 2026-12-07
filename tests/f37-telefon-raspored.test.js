@@ -91,7 +91,8 @@ test('f37 zicanje: platno prati velicinu, vidljivi deo strane (tastatura), dijal
   assert.ok(app.includes('S.view.vy -= (h - mera.h) / (2 * S.view.s)'), 'gornja ivica crteza ostaje na mestu kad platno promeni visinu');
   // tastatura telefona: studio u vidljivom delu strane, zaglavlje i prekidaci se sklanjaju samo dok se kuca u komandnu liniju
   assert.ok(app.includes("window.visualViewport.addEventListener('resize', vidljivo)") && app.includes("setProperty('--vvh'"));
-  assert.ok(app.includes("matchMedia('(pointer: coarse)').matches && document.activeElement === unos"));
+  // F46: raspored uz tastaturu vazi i dok je fokus u poljima mera na platnu (dynA, dynB), ne samo u komandnoj liniji
+  assert.ok(app.includes("matchMedia('(pointer: coarse)').matches && [unos, dA, dB].includes(document.activeElement)"));
   assert.ok(html.includes('<body class="studio">'));
   assert.match(css, /body\.studio \{[^}]*top: var\(--vvt, 0px\);[^}]*height: var\(--vvh, 100dvh\);/);
   assert.match(css, /body\.tastatura \.traka, body\.tastatura \.prekidaci \{ display: none; \}/);

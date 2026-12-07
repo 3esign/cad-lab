@@ -14,6 +14,7 @@
   const SN = R('core/snaps.js');
   const DOC = R('core/doc.js');
   const U = R('studio/unos.js');
+  const MR = R('studio/mere.js');
   const K = R('studio/komande.js');
   const PK = R('predaja/cadpack.js');
   const QR = R('predaja/qr.js');
@@ -36,7 +37,8 @@
     vezba: localStorage.getItem('cadlab.vezba') || 'V01',
     ent: [], undo: [], nextId: 1,
     pogled: 'nacrt', sloj: 'VIDLJIVE',
-    osnap: true, ortho: true, grid: false,
+    osnap: true, ortho: true, grid: false, dyn: true,
+    dodir: matchMedia('(pointer: coarse)').matches,   // poslednji pokazivac na platnu je prst: tabla mera je usidrena, smer daju strelice
     view: { s: 4, vx: 40, vy: 0 },          // px po mm, centar pogleda u mm
     kursor: { x: 0, y: 0 }, ekran: { x: 0, y: 0 }, snap: null, imaKursor: false,
     kom: null, poslednjaKom: null, lupa: null,
@@ -418,15 +420,22 @@
       if (sn) S.snap = sn;
     }
     S.kursor = sirovo;
+    osveziDyn();
     crtaj();
   }
-  /** Tacka koju bi klik sada predao: snap ima prednost, pa ORTHO od poslednje tacke. */
-  function tackaKursora() {
+  /** Tacka pod kursorom pre otkucanih mera: snap ima prednost, pa ORTHO od poslednje tacke. */
+  function sirovaTacka() {
     if (S.snap) return S.snap.point;
     const od = M.orthoOd();
     let p = S.kursor;
     if (S.ortho && od) p = U.orthoTacka(od, p);
     if (S.grid) p = { x: Math.round(p.x), y: Math.round(p.y) };
+    return p;
+  }
+  /** Tacka koju bi klik sada predao. Otkucane mere (DYN) je vezuju: duzina ostaje, kursor daje samo smer. */
+  function tackaKursora() {
+    const p = sirovaTacka(), o = dynOpis();
+    if (o && (brava.a != null || brava.b != null)) return MR.tacka(o, p, brava) || p;
     return p;
   }
 
@@ -437,6 +446,88 @@
     tolerancija: () => 14 / S.view.s,
   });
   function osvezi() { osveziUpit(); crtaj(); }
+
+  // ------------------------------------------------------------ dinamicki unos mera (DYN, F12): racun je u studio/mere.js
+  const dynEl = $('dyn'), dA = $('dynA'), dB = $('dynB');
+  /** Otkucane ("zakljucane") mere tekuceg koraka; null = polje prazno, vrednost daje kursor. */
+  let brava = { a: null, b: null }, dynKljuc = '';
+  /** Opis mera koje tekuci korak prima, ili null (DYN iskljucen, nema komande, korak ne prima meru). */
+  function dynOpis() { return S.dyn && S.kom ? M.mere() : null; }
+  const uDynu = () => document.activeElement === dA || document.activeElement === dB;
+  function dynOcisti() { brava = { a: null, b: null }; dA.value = ''; dB.value = ''; dA.classList.remove('otkucano'); dB.classList.remove('otkucano'); }
+  /** Tabla prati stanje komande i kursor. Zove se posle svakog koraka komande i svakog pomeranja kursora. */
+  function osveziDyn() {
+    const o = dynOpis();
+    const kljucKoraka = o ? [o.vrsta, o.od.x, o.od.y, o.precnik ? 'd' : 'r', S.kom.ime].join('|') : '';
+    if (kljucKoraka !== dynKljuc) { dynKljuc = kljucKoraka; dynOcisti(); }   // nov korak: prazna polja
+    if (!o) {
+      if (!dynEl.hidden) { const bio = uDynu(); dynEl.hidden = true; if (bio) document.activeElement.blur(); }
+      return;
+    }
+    const polja = MR.polja(o), jedno = polja.length === 1;
+    $('dynNatpisA').textContent = polja[0].kratko; dA.setAttribute('aria-label', polja[0].natpis);
+    $('dynPoljeB').hidden = jedno;
+    if (!jedno) { $('dynNatpisB').textContent = polja[1].kratko; dB.setAttribute('aria-label', polja[1].natpis); }
+    $('dynSmer').hidden = o.vrsta !== 'polarno';
+    dynEl.classList.toggle('usidrena', S.dodir); dynEl.classList.toggle('uz-kursor', !S.dodir);
+    dynEl.hidden = !S.dodir && !S.imaKursor && !uDynu();
+    // zive mere u praznom polju: ono sto bi klik sada dao
+    const ziv = S.imaKursor && !(S.dodir && !S.lupa) ? MR.izKursora(o, tackaKursora()) : null;
+    dA.placeholder = ziv ? MR.prikaz(ziv.a) : polja[0].natpis;
+    if (!jedno) dB.placeholder = ziv ? MR.prikaz(ziv.b) + (polja[1].sufiks || '') : polja[1].natpis;
+    if (S.dodir) { dynEl.style.left = ''; dynEl.style.top = ''; return; }
+    if (dynEl.hidden) return;
+    // uz kursor: desno ispod nisana, unutar platna
+    const q = uEkran(tackaKursora()), sw = dynEl.offsetWidth || 190, sh = dynEl.offsetHeight || 26;
+    dynEl.style.left = Math.max(4, Math.min(W() - sw - 4, q.x + 18)) + 'px';
+    dynEl.style.top = Math.max(4, Math.min(H() - sh - 4, q.y + 20)) + 'px';
+  }
+  /** Mere iz polja postaju tacka. ugao: strelica smera na tabli (stepeni) ili nista. */
+  function dynPotvrdi(ugao) {
+    const o = dynOpis();
+    if (!o) return;
+    const z = { a: MR.broj(dA.value), b: MR.polja(o).length > 1 ? MR.broj(dB.value) : null };
+    if (ugao != null) z.b = ugao;
+    const prazno = z.a == null && z.b == null && !dA.value.trim() && !dB.value.trim();
+    if (prazno) { predaj(''); return; }   // bez mera: Enter kao i do sada (zavrsava korak)
+    // smer daje kursor samo na racunaru: posle dodira kursor stoji na mestu poslednjeg dodira, a to nije smer koji student bira
+    const p = (dA.value.trim() && z.a == null) || (dB.value.trim() && MR.polja(o).length > 1 && z.b == null && ugao == null) ? null : MR.tacka(o, S.imaKursor && !S.dodir ? sirovaTacka() : null, z);
+    if (!p) { poruka((dA.value.trim() && z.a == null) || (dB.value.trim() && z.b == null) ? 'Mera mora biti broj, npr. 500 ili 12.5.' : MR.staFali(o, z, S.dodir)); return; }
+    const bioFokus = uDynu();
+    dynOcisti();
+    tacka(p, 'mera');
+    if (bioFokus && dynOpis() && !dynEl.hidden) dA.focus();   // sledeca duz: tastatura ostaje otvorena
+  }
+  for (const [polje, ime] of [[dA, 'a'], [dB, 'b']]) {
+    polje.addEventListener('input', () => { brava[ime] = MR.broj(polje.value); polje.classList.toggle('otkucano', brava[ime] != null); crtaj(); });
+    polje.addEventListener('keydown', (ev) => {
+      const o = dynOpis();
+      if (!o) return;
+      const dva = MR.polja(o).length > 1, drugo = polje === dA ? dB : dA;
+      if (ev.key === 'Tab' || (ev.key === '<' && o.vrsta === 'polarno' && polje === dA)) {   // kao u AutoCAD-u: Tab (ili <) prelazi na sledece polje
+        ev.preventDefault(); if (dva) { drugo.focus(); drugo.select(); } return;
+      }
+      if (ev.key === 'Enter' || (ev.key === ' ' && !S.dodir)) { ev.preventDefault(); dynPotvrdi(); return; }
+      if (ev.key === 'Escape') { ev.preventDefault(); if (dA.value || dB.value) { dynOcisti(); crtaj(); } else { polje.blur(); prekiniKom(); } return; }
+      if (ev.key === 'F8') { ev.preventDefault(); prekidac('ortho'); return; }
+      if (ev.key === 'F3') { ev.preventDefault(); prekidac('osnap'); return; }
+      if (ev.key === 'F12') { ev.preventDefault(); prekidac('dyn'); return; }
+      const decimalniZarez = ev.key === ',' && S.dodir;   // tastatura telefona daje zarez kao decimalu
+      if (ev.key.length === 1 && !ev.ctrlKey && !ev.metaKey && !/[0-9.+-]/.test(ev.key) && !decimalniZarez) {
+        // slovo, @ ili zarez: to je unos za komandnu liniju (opcija, koordinate); zarez nosi vec otkucan broj: 30, -> "30,"
+        ev.preventDefault();
+        const nosi = /[,;]/.test(ev.key) ? polje.value : '';
+        dynOcisti(); unos.value = nosi + ev.key; unos.focus(); crtaj();
+      }
+    });
+    polje.addEventListener('focus', () => vidljivo()); polje.addEventListener('blur', () => { vidljivo(); osveziDyn(); });
+  }
+  dynEl.addEventListener('submit', (ev) => { ev.preventDefault(); dynPotvrdi(); });
+  // dugmad table ne uzimaju fokus od polja (tastatura telefona ostaje otvorena)
+  dynEl.querySelectorAll('.dyn-dugme').forEach((b) => {
+    b.addEventListener('pointerdown', (ev) => ev.preventDefault());
+    b.addEventListener('click', () => dynPotvrdi(b.dataset.ugao == null ? undefined : Number(b.dataset.ugao)));
+  });
   const pokreni = (ime) => { M.pokreni(ime); osvezi(); };
   const tacka = (p, izvor) => { M.tacka(p, izvor); osvezi(); };
   const predaj = (tekst) => { M.predaj(tekst); osvezi(); };
@@ -448,6 +539,7 @@
     $('upit').textContent = (S.kom ? S.kom.ime + ' · ' : '') + tekst + ':';
     const box = $('opcije'); box.innerHTML = '';
     for (const [natpis, vr] of opc) { const b = document.createElement('button'); b.textContent = natpis; b.onclick = () => predaj(vr); box.appendChild(b); }
+    osveziDyn();
   }
   let ist = [];
   function poruka(t) { ist.push(t); ist = ist.slice(-3); $('istorija').textContent = ist.join('\n'); }
@@ -461,6 +553,7 @@
     try { platno.setPointerCapture(ev.pointerId); } catch (_) { /* sinteticki događaji u proveri nemaju aktivan pokazivac */ }
     const q = tackaEkrana(ev);
     prsti.set(ev.pointerId, q);
+    S.dodir = ev.pointerType === 'touch';
     if (ev.pointerType === 'touch') {
       if (prsti.size === 2) {      // dva prsta: pan + pinch, prekida postavljanje tacke
         clearTimeout(drzanje); S.lupa = null;
@@ -510,7 +603,7 @@
   }
   platno.addEventListener('pointerup', kraj);
   platno.addEventListener('pointercancel', kraj);
-  platno.addEventListener('pointerleave', (ev) => { if (ev.pointerType === 'mouse') { S.imaKursor = false; crtaj(); } });
+  platno.addEventListener('pointerleave', (ev) => { if (ev.pointerType === 'mouse') { S.imaKursor = false; osveziDyn(); crtaj(); } });
   platno.addEventListener('contextmenu', (ev) => ev.preventDefault());
   platno.addEventListener('wheel', (ev) => {
     ev.preventDefault();
@@ -531,9 +624,12 @@
     if (ev.target === unos || ev.target.tagName === 'INPUT' || ev.target.tagName === 'SELECT' || $('dnevnikDlg').open) return;
     if (ev.key === 'F8') { ev.preventDefault(); prekidac('ortho'); return; }
     if (ev.key === 'F3') { ev.preventDefault(); prekidac('osnap'); return; }
+    if (ev.key === 'F12') { ev.preventDefault(); prekidac('dyn'); return; }
     if (ev.key === 'Escape') { prekiniKom(); return; }
     if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'z') { ev.preventDefault(); ponisti(); return; }
     if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); predaj(''); return; }
+    // broj otkucan dok komanda ceka meru ide u polje na platnu (DYN); sve ostalo pravo u komandnu liniju
+    if (/^[0-9.-]$/.test(ev.key) && !ev.ctrlKey && !ev.metaKey && dynOpis()) { dynEl.hidden = false; dA.focus(); return; }
     if (ev.key.length === 1 && !ev.ctrlKey && !ev.metaKey) { unos.focus(); }   // kucanje ide pravo u komandnu liniju
   });
 
@@ -541,7 +637,7 @@
   function prekidac(ime, vr) {
     S[ime] = vr == null ? !S[ime] : vr;
     document.querySelector(`[data-prek="${ime}"]`).setAttribute('aria-pressed', String(S[ime]));
-    zapisi('prekidac', { ime, vr: S[ime] }); crtaj();
+    zapisi('prekidac', { ime, vr: S[ime] }); osveziDyn(); crtaj();
   }
   document.querySelectorAll('.prek').forEach((b) => b.addEventListener('click', () => prekidac(b.dataset.prek)));
   function izaberi(grupa, vr) {
@@ -994,7 +1090,7 @@
     if (window.innerWidth !== sirinaMere) { sirinaMere = window.innerWidth; najvisa = 0; }   // okretanje ekrana: nova mera
     najvisa = Math.max(najvisa, h);
     // samo telefon i tablet (glavni pokazivac je prst) i samo dok je fokus u komandnoj liniji
-    document.body.classList.toggle('tastatura', matchMedia('(pointer: coarse)').matches && document.activeElement === unos && najvisa - h > 120);
+    document.body.classList.toggle('tastatura', matchMedia('(pointer: coarse)').matches && [unos, dA, dB].includes(document.activeElement) && najvisa - h > 120);
     if (S.v) osveziPlatno();   // pre ucitane vezbe nema sta da se crta
   }
   window.addEventListener('resize', () => { vidljivo(); osveziPlatno(); crtaj(); });

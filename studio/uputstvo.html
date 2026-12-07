@@ -7,7 +7,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2314181f'/%3E%3Cpath d='M7 25V11h10v6h8v8z' fill='none' stroke='%234fb3ff' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E">
 <meta name="theme-color" content="#14181f">
 <title>Uputstvo · cad-lab studio</title>
-<link rel="stylesheet" href="studio.css?v=2deb03d27e">
+<link rel="stylesheet" href="studio.css?v=0c521820d9">
 <style>
   html, body { overflow: auto; height: auto; min-height: 100%; }
   body { display: block; }
@@ -114,6 +114,7 @@
     <tr><td><b>Prijava</b></td><td>Vodi na stranicu ulaza. Kad si prijavljen, na dugmetu piše tim.</td></tr>
     <tr><td>Platno (sredina)</td><td>Ovde crtaš. Sve mere su u milimetrima.</td></tr>
     <tr><td><b>OSNAP</b>, <b>ORTHO</b>, <b>GRID</b></td><td>Hvatanje tačaka na postojećim linijama, crtanje samo vodoravno i uspravno, mreža.</td></tr>
+    <tr><td><b>DYN</b></td><td>Polja za mere na samom platnu dok crtaš: dužina i ugao, širina i visina, poluprečnik.</td></tr>
     <tr><td>Pogled i sloj</td><td>Kom pogledu i kom sloju pripada ono što sada crtaš.</td></tr>
     <tr><td>Komandna linija</td><td>Ovde kucaš komande i brojeve, kao u AutoCAD-u. Iznad nje je istorija, a pored upita su opcije komande.</td></tr>
     <tr><td>Dugmad alata (dole)</td><td>Iste komande na dodir: Linija, Offset, Trim, Briši, ↶, Zum E, ↵, Esc.</td></tr>
@@ -129,11 +130,20 @@
     <li><code>@40&lt;30</code> je 40 mm pod uglom od 30°.</li>
     <li>Tačku možeš i da dodirneš na platnu. Uz uključen OSNAP dodir hvata kraj, sredinu ili presek linije.</li>
   </ul>
+  <h3 id="mere">Mere na platnu (DYN)</h3>
+  <p>Kad komanda čeka sledeću tačku, na platnu se pojave polja za mere. Meru upišeš brojem i linija je tačno te dužine, bez nišanjenja. Radi za Liniju, Pravougaonik, Krug, Pomeri i Kopiraj.</p>
+  <ul>
+    <li><b>Telefon:</b> dodirni prvu tačku. Dole levo na platnu se otvori tabla: dodirni polje, upiši dužinu (na primer <code>500</code>) i dodirni <b>strelicu smera</b> (← ↑ ↓ →). Linija je nacrtana, a tabla čeka sledeću dužinu. Za kos pravac upiši i ugao, pa <b>↵</b>.</li>
+    <li><b>Laptop:</b> klikni prvu tačku i pomeri miša u željenom smeru. Uz kursor stoje dužina i ugao. Samo otkucaj broj i pritisni <kbd>↵</kbd>: linija ide u smeru kursora. <kbd>Tab</kbd> prelazi na ugao.</li>
+    <li><b>Pravougaonik:</b> prvi ugao, pa širina, <kbd>Tab</kbd>, visina, <kbd>↵</kbd>. <b>Krug:</b> centar, pa poluprečnik i <kbd>↵</kbd>.</li>
+    <li>Ugao se meri od desne strane, suprotno od kazaljke: 0° je desno, 90° gore, 180° levo, 270° dole.</li>
+    <li>Polja ne ukidaju komandnu liniju: <code>@100,0</code> i <code>@40&lt;30</code> rade kao i do sada. Dugme <b>DYN</b> (na laptopu i <kbd>F12</kbd>) gasi i pali polja.</li>
+  </ul>
   <h3>Tasteri</h3>
   <ul>
     <li><kbd>↵</kbd> ili razmak potvrđuje unos. <kbd>↵</kbd> kad nema komande ponavlja poslednju komandu.</li>
     <li><kbd>Esc</kbd> prekida komandu. <kbd>↶</kbd> (ili <code>U</code> <kbd>↵</kbd>) vraća jedan korak unazad.</li>
-    <li>Na tastaturi laptopa <kbd>F3</kbd> uključuje i isključuje OSNAP, a <kbd>F8</kbd> ORTHO.</li>
+    <li>Na tastaturi laptopa <kbd>F3</kbd> uključuje i isključuje OSNAP, <kbd>F8</kbd> ORTHO, a <kbd>F12</kbd> polja za mere (DYN).</li>
   </ul>
   <h3>Telefon</h3>
   <ul>
