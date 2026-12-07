@@ -87,6 +87,9 @@ function radijalnaKomanda(vrsta, alijasi) {
   };
 }
 
+/** OFFSET: rastojanja (mm) ponuđena dugmadima uz upit, da kucanje na telefonu ne bude obavezno. */
+const OFFSET_RASTOJANJA = Object.freeze([5, 10, 15, 20, 25]);
+
 const KOMANDE = {
   LINE: {
     alijasi: ['L'],
@@ -151,11 +154,13 @@ const KOMANDE = {
   OFFSET: {
     alijasi: ['O'],
     pocetak: (k, S) => { k.posl = S.poslednjiOffset; },
+    // rastojanje se bira dugmetom (telefon: bez tastature) ili se kuca; „↵ 10“ ponavlja poslednje
     upit: (k) => (k.dist == null
-      ? [`Rastojanje${k.posl != null ? ' <' + k.posl + '>' : ''}`, []]
+      ? [`Rastojanje${k.posl != null ? ' <' + k.posl + '>' : ''}`,
+        [...(k.posl != null ? [['↵ ' + k.posl, '']] : []), ...OFFSET_RASTOJANJA.filter((d) => d !== k.posl).map((d) => [String(d), String(d)])]]
       : k.cilj ? ['Strana na koju se pomera', []] : ['Izaberi objekat (↵ kraj)', []]),
     tacka(k, p, c) {
-      if (k.dist == null) return c.poruka('Prvo upiši rastojanje.');
+      if (k.dist == null) return c.poruka('Prvo izaberi rastojanje dugmetom ili ga upiši.');
       if (!k.cilj) {
         const e = c.najblizi(p);
         if (!e) return c.poruka('Nema objekta ispod kursora.');
@@ -908,4 +913,4 @@ function motor(S, spolja) {
   };
 }
 
-module.exports = { KOMANDE, ALIJASI, KRAJ, TIHO, SLOJ_KOTA, SLOJ_OSA, komanda, motor };
+module.exports = { KOMANDE, ALIJASI, KRAJ, TIHO, SLOJ_KOTA, SLOJ_OSA, OFFSET_RASTOJANJA, komanda, motor };

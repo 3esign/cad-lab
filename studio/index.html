@@ -7,9 +7,9 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2314181f'/%3E%3Cpath d='M7 25V11h10v6h8v8z' fill='none' stroke='%234fb3ff' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E">
 <meta name="theme-color" content="#14181f">
 <title>cad-lab studio · tri projekcije</title>
-<link rel="stylesheet" href="studio.css">
+<link rel="stylesheet" href="studio.css?v=dcdb0cb796">
 </head>
-<body>
+<body class="studio">
 <noscript><p style="padding:16px">cad-lab studio radi samo sa uključenim JavaScript-om. Uključi ga u podešavanjima pregledača, pa osveži stranicu.</p></noscript>
 <header class="traka">
   <strong class="logo">cad-lab</strong>
@@ -87,12 +87,12 @@
 </footer>
 
 <dialog id="dnevnikDlg" class="dlg">
-  <h2>Dnevnik i predaja</h2>
-  <p class="sitno">Svaki potez se čuva lokalno u ovom pregledaču (indeks + vežba). <b>Pošalji profesoru</b> šalje crtež (i u DXF-u za AutoCAD) sa dnevnikom direktno profesoru; za to se jednom prijaviš QR kodom tima. <b>Preuzmi .cadpack</b> čuva isti paket kao fajl, kao rezerva za mejl.</p>
+  <h2>Predaja</h2>
+  <div id="potvrdaPrijema" class="potvrda" role="status" aria-live="polite" hidden></div>
+  <p class="sitno"><b>Pošalji profesoru</b> šalje crtež (i u DXF-u za AutoCAD) sa dnevnikom poteza direktno profesoru; za to se jednom prijaviš QR kodom tima. <b>Preuzmi .cadpack</b> čuva isti paket kao fajl, kao rezerva za mejl.</p>
   <p id="slanjeInfo" class="sitno" aria-live="polite"></p>
   <p id="predajaInfo" class="sitno" aria-live="polite"></p>
   <div id="telefonPolje" class="telefon" hidden><div id="telefonQr"></div><p id="telefonTekst" class="sitno"></p></div>
-  <pre id="dnevnikTekst"></pre>
   <div class="dlg-dugmad">
     <button id="posaljiProfesoru" class="dugme naglasak">Pošalji profesoru</button>
     <button id="predajPaket" class="dugme">Preuzmi .cadpack</button>
@@ -101,6 +101,11 @@
     <button id="obrisiCrtez" class="dugme">Novi crtež</button>
     <button id="zatvoriDnevnik" class="dugme">Zatvori</button>
   </div>
+  <details id="dnevnikDet" class="dnevnik-det">
+    <summary id="dnevnikNaslov">Dnevnik poteza</summary>
+    <p class="sitno">Svaki potez se čuva lokalno u ovom pregledaču (indeks + vežba) i ide profesoru uz crtež.</p>
+    <pre id="dnevnikTekst"></pre>
+  </details>
 </dialog>
 
 <dialog id="psvtDlg" class="dlg">
@@ -132,7 +137,7 @@
   </div>
 </dialog>
 
-<script src="cadlab.bundle.js"></script>
-<script src="app.js"></script>
+<script src="cadlab.bundle.js?v=dcdb0cb796"></script>
+<script src="app.js?v=dcdb0cb796"></script>
 </body>
 </html>

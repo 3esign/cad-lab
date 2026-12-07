@@ -12,7 +12,7 @@ Nema instalacije, naloga ni servera: studio je obična stranica, a crtež i dnev
 4. **Proveri** odmah pokazuje šta je tačno, šta fali i šta je višak.
 5. **Predaja → Pošalji profesoru** šalje crtež direktno profesoru, uz potvrdu prijema (broj i vreme). Prvi put se prijaviš dugmetom **Prijava** (`studio/ulaz.html`): učitaš sliku QR koda svog tima, istog kao za Urbani žurnal, i upišeš indeks. **Preuzmi .cadpack** čuva isti paket kao fajl, kao rezerva za mejl. **Na telefon** daje QR kod iste vežbe za tvoj indeks.
 
-**Prvi čas (V00):** probna vežba *Pločica sa ručkom* sa istim merama za sve, za telefon: `studio/?vezba=V00`, a koraci su u [studio/uputstva/Vezba_00_telefon.html](studio/uputstva/Vezba_00_telefon.html). Prolazi osnovne komande (LINE, UNDO, OFFSET, TRIM, CIRCLE, ARC, RECTANG, ERASE, Zum) i probu prijave, provere i slanja.
+**Prvi čas (V00):** probna vežba *Pločica sa ručkom* sa istim merama za sve, za telefon: `studio/?vezba=V00`, a koraci su u [studio/uputstva/Vezba_00_telefon.html](studio/uputstva/Vezba_00_telefon.html). Prolazi osnovne komande (LINE, UNDO, OFFSET, TRIM, CIRCLE, ARC, RECTANG, ERASE, Zum) i probu prijave, provere i slanja. Na telefonu se rastojanje za OFFSET bira dugmetom (5, 10, 15, 20, 25) ili se kuca; posle slanja dijalog **Predaja** pokazuje „✓ Primljeno“ sa brojem predaje.
 
 Još dve stvari u studiju:
 - **Nedelja 0**: kratak ulazni upitnik prostorne vizuelizacije (10 domaćih pitanja po uzoru na PSVT:R).

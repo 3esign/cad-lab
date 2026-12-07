@@ -281,6 +281,49 @@
       && !!A.nedelja0ZaPaket() && A.nedelja0ZaPaket().poziv === r2.poziv,
       { skor1: r1.ocena.skor, skor2: r2.ocena.skor, poziv2: r2.poziv, sacuvano: !!st });
     if (psvtPrethodno == null) localStorage.removeItem(A.psvtKljuc()); else localStorage.setItem(A.psvtKljuc(), psvtPrethodno);
+    // F37 (cas 07.12.2026): platno prati svoju visinu, OFFSET nudi rastojanja dugmadima, dijalog predaje ima potvrdu i sklopljen dnevnik
+    const el = (id) => document.getElementById(id);
+    const pl = el('platno'), istEl = el('istorija'), dprP = window.devicePixelRatio || 1;
+    const odnos = () => +(pl.clientHeight / (pl.height / dprP)).toFixed(3);
+    const visPre = pl.clientHeight;
+    istEl.style.height = '96px'; istEl.style.maxHeight = 'none';   // donji panel poraste, platno se smanji (kao kad stignu poruke i dugmad upita)
+    A.okvirCrtanja();
+    const visPosle = pl.clientHeight, odnosPosle = odnos();
+    istEl.style.height = ''; istEl.style.maxHeight = ''; A.okvirCrtanja();
+    ok('F37 platno: slika prati visinu platna kad donji panel poraste i kad se vrati (odnos 1, bez rastezanja)',
+      visPosle < visPre && odnosPosle === 1 && odnos() === 1, { visPre, visPosle, odnosPosle, odnosKraj: odnos() });
+    const resenje37 = S.ent, undo37 = S.undo;
+    S.ent = []; S.undo = []; izaberi('sloj', 'VIDLJIVE'); izaberi('pogled', 'nacrt');
+    A.predaj('REC'); A.predaj('0,0'); A.predaj('@40,20');
+    A.pokreni('OFFSET');
+    const dug1 = [...document.querySelectorAll('#opcije button')].map((b) => b.textContent);
+    A.tacka({ x: 20, y: 0 }, 'proba');   // dodir platna pre rastojanja: nista se ne menja
+    const cekaRastojanje = S.kom && S.kom.dist == null && S.ent.length === 4;
+    [...document.querySelectorAll('#opcije button')].find((b) => b.textContent === '10').click();
+    const izabrano = S.kom && S.kom.dist;
+    A.tacka({ x: 20, y: 0 }, 'proba'); A.tacka({ x: 20, y: 10 }, 'proba'); A.predaj('');
+    const naDeset = S.ent.some((e) => Math.abs(e.p1.y - 10) < 1e-9 && Math.abs(e.p2.y - 10) < 1e-9);
+    A.pokreni('OFFSET');
+    const prvo = document.querySelector('#opcije button');
+    const natpis = prvo.textContent; prvo.click();
+    const ponovljeno = S.kom && S.kom.dist; A.predaj('');
+    ok('F37 OFFSET: rastojanje se bira dugmetom (bez kucanja), a „↵ 10“ ponavlja poslednje',
+      dug1.length >= 5 && dug1.includes('10') && cekaRastojanje && izabrano === 10 && naDeset && natpis === '↵ 10' && ponovljeno === 10 && !S.kom,
+      { dug1, izabrano, naDeset, natpis, ponovljeno });
+    S.ent = resenje37; S.undo = undo37;
+    el('btnDnevnik').click();
+    const dl = el('dnevnikDlg'), det = el('dnevnikDet'), pv = el('potvrdaPrijema');
+    const sklopljen = dl.open && !det.open && el('dnevnikTekst').textContent === '' && /^Dnevnik poteza \(\d+\)$/.test(el('dnevnikNaslov').textContent);
+    const bezPotvrde = pv.hidden;   // nista nije poslato: nema potvrde
+    A.prikaziPotvrdu({ broj: 7, vezba: S.vezba, indeks: S.indeks, vreme: '2026-12-07T13:42:00.000Z', sha256: 'abcdef0123456789' });
+    const tekstPotvrde = pv.textContent;
+    const ispredDugmadi = !!(pv.compareDocumentPosition(el('posaljiProfesoru')) & Node.DOCUMENT_POSITION_FOLLOWING)
+      && !!(el('zatvoriDnevnik').compareDocumentPosition(det) & Node.DOCUMENT_POSITION_FOLLOWING);
+    const vidljiva = !pv.hidden;
+    pv.hidden = true; dl.close();
+    ok('F37 predaja: dnevnik je sklopljen, potvrda „✓ Primljeno“ sa brojem predaje stoji iznad dugmadi, a dnevnik ispod njih',
+      sklopljen && bezPotvrde && vidljiva && /✓ Primljeno/.test(tekstPotvrde) && /predaja br\. 7/.test(tekstPotvrde) && ispredDugmadi,
+      { sklopljen, bezPotvrde, vidljiva, tekstPotvrde, ispredDugmadi });
   } catch (e) { rez.greska = String(e && e.stack || e); }
   rez.prolazi = !rez.greska && rez.koraci.every((k) => k.ok);
   const pre = document.createElement('pre'); pre.id = 'proba-rezultat'; pre.textContent = JSON.stringify(rez); pre.hidden = true;

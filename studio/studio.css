@@ -7,6 +7,11 @@
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: var(--poz); color: var(--tekst); overflow: hidden; }
 body { display: flex; flex-direction: column; height: 100dvh; }
+/* Studio zauzima vidljivi deo strane. --vvh i --vvt upisuje app.js iz visualViewport: tastatura telefona
+   smanjuje vidljivi deo, a ne stranu, pa bi bez ovoga polje za kucanje i alati ostali ispod tastature. */
+body.studio { position: fixed; left: 0; right: 0; top: var(--vvt, 0px); height: var(--vvh, 100dvh); }
+/* dok se kuca u komandnu liniju na telefonu: zaglavlje i prekidaci se sklanjaju, ostaju platno, upit, unos i alati */
+body.tastatura .traka, body.tastatura .prekidaci { display: none; }
 button, input, select { font: inherit; color: inherit; }
 :focus-visible { outline: 2px solid var(--akcent); outline-offset: 2px; }
 .unos:focus-visible, .ime-uredjivac:focus-visible { outline-offset: -2px; }
@@ -47,17 +52,28 @@ button, input, select { font: inherit; color: inherit; }
 .grupa { display: inline-flex; gap: 2px; }
 .grupa[hidden] { display: none; }
 .alat.enter { background: #2d3b50; }
-.istorija { font: 12px ui-monospace, Consolas, monospace; color: var(--tiho); max-height: 3.6em; overflow: hidden; white-space: pre-line; }
+/* poruke: kad ne stanu sve, vidi se poslednja (najnovija), a starije se odsecaju odozgo */
+.istorija { font: 12px/1.25 ui-monospace, Consolas, monospace; color: var(--tiho); max-height: 3.75em; overflow: hidden; white-space: pre-line; display: flex; flex-direction: column; justify-content: flex-end; }
 .komandna { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .upit { font: 13px ui-monospace, Consolas, monospace; color: var(--zuto); }
 .opcije { display: inline-flex; gap: 4px; flex-wrap: wrap; }
+.opcije:empty { display: none; }
 .opcije button { background: none; border: 1px solid var(--zuto); color: var(--zuto); border-radius: 4px; padding: 1px 7px; font-size: 12px; cursor: pointer; min-height: 26px; }
 .unos { flex: 1; min-width: 160px; background: var(--poz); border: 1px solid var(--ivica); border-radius: 6px; padding: 6px 8px; font: 14px ui-monospace, Consolas, monospace; }
 
-.dlg { background: var(--panel); color: var(--tekst); border: 1px solid var(--ivica); border-radius: 10px; width: min(720px, 94vw); }
+.dlg { background: var(--panel); color: var(--tekst); border: 1px solid var(--ivica); border-radius: 10px; width: min(720px, 94vw); max-height: calc(var(--vvh, 100dvh) - 16px); overflow: auto; }
 .dlg::backdrop { background: rgba(0,0,0,.55); }
-.dlg pre { max-height: 50vh; overflow: auto; background: var(--poz); padding: 8px; font-size: 11px; white-space: pre-wrap; word-break: break-all; }
+.dlg h2 { margin: 0 0 10px; font-size: 19px; }
+.dlg pre { max-height: 40vh; overflow: auto; background: var(--poz); padding: 8px; font-size: 11px; white-space: pre-wrap; word-break: break-all; }
 .dlg-dugmad { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
+/* potvrda prijema: prvo sto student vidi u dijalogu predaje */
+.potvrda { border: 1px solid var(--dobro); background: rgba(76, 211, 138, .12); border-radius: 8px; padding: 10px 12px; margin: 0 0 10px; font-size: 14px; line-height: 1.4; }
+.potvrda[hidden] { display: none; }
+.potvrda strong { display: block; color: var(--dobro); font-size: 19px; margin-bottom: 2px; }
+.potvrda.ranije { border-color: var(--zuto); background: rgba(255, 209, 102, .08); }
+.potvrda.ranije strong { color: var(--zuto); font-size: 15px; }
+.dnevnik-det { margin-top: 12px; }
+.dnevnik-det summary { cursor: pointer; color: var(--tiho); font-size: 13px; padding: 4px 0; }
 .sitno { font-size: 13px; color: var(--tiho); }
 
 /* Telefon: zadatak kao gornji panel preko platna, kompaktan donji panel sa horizontalnim skrolom */
@@ -74,8 +90,19 @@ button, input, select { font: inherit; color: inherit; }
   .prekidaci .razmak { display: none; }
   .prek, .izbor, .alat, .grupa { flex: none; }
   .prek, .izbor, .alat { min-height: 36px; padding: 4px 8px; white-space: nowrap; }
-  .istorija { max-height: 2.2em; font-size: 11px; }
-  .unos { padding: 5px 7px; font-size: 13px; }
+  /* donji panel stalne visine: dva reda poruka uvek, upit u svom redu, dugmad upita u redu sa poljem za kucanje.
+     Platno tako ne menja visinu pri svakom koraku komande (menja je samo upit koji predje u drugi red). */
+  .istorija { height: 2.5em; max-height: none; font-size: 11px; }
+  .komandna { gap: 4px 6px; }
+  .upit { flex: 1 1 100%; font-size: 12.5px; line-height: 18px; }
+  .opcije { flex: 0 1 auto; max-width: 70%; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .opcije::-webkit-scrollbar { display: none; }
+  .opcije button { flex: none; min-height: 34px; min-width: 38px; padding: 2px 9px; font-size: 13px; white-space: nowrap; }
+  .unos { padding: 5px 7px; font-size: 13px; min-width: 96px; min-height: 36px; }
+  .dlg { padding: 14px; }
+  .dlg-dugmad { justify-content: stretch; }
+  .dlg-dugmad .dugme { min-height: 40px; flex: 1 1 auto; }
+  .dlg-dugmad .dugme.naglasak { flex: 1 1 100%; min-height: 46px; font-size: 16px; }
 }
 .telefon { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 6px 0; }
 .telefon svg { width: 168px; height: 168px; border-radius: 4px; flex: none; }
@@ -103,5 +130,6 @@ button, input, select { font: inherit; color: inherit; }
 /* prijava QR kodom tima (studio/ulaz.html) */
 a.dugme { text-decoration: none; display: inline-flex; align-items: center; color: var(--tekst); }
 .dugme.prijavljen { border-color: var(--dobro); color: var(--dobro); }
+#slanjeInfo:empty, #predajaInfo:empty { display: none; }
 #slanjeInfo.dobro { color: var(--dobro); }
 #slanjeInfo.lose { color: var(--lose); }

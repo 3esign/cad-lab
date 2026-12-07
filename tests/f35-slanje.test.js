@@ -94,7 +94,8 @@ test('f35: zicanje — bundle, studio i stranica ulaza', () => {
   // posaljiIzReda() cita LOKALNO sinhrono; deklaracija posle poziva = TDZ greska koju catch tiho proguta (red se nikad ne posalje)
   assert.ok(app.indexOf('const LOKALNO') > 0 && app.indexOf('const LOKALNO') < app.indexOf('posaljiIzReda();'), 'const LOKALNO mora biti pre poziva posaljiIzReda()');
   const ulaz = procitaj('studio/ulaz.html');
-  assert.ok(ulaz.includes('<script src="cadlab.bundle.js"></script>') && ulaz.includes('<script src="ulaz.js"></script>'));
+  // skripte nose oznaku verzije (?v=) od F37; tacnu vrednost proverava tests/f37-telefon-raspored.test.js
+  assert.ok(/<script src="cadlab\.bundle\.js(\?v=[\w.-]+)?"><\/script>/.test(ulaz) && /<script src="ulaz\.js(\?v=[\w.-]+)?"><\/script>/.test(ulaz));
   assert.ok(ulaz.includes('lang="sr-Latn"') && ulaz.includes('accept="image/*"'));
   const js = procitaj('studio/ulaz.js');
   assert.ok(js.includes('/api/procitaj-qr') && js.includes('SL.ulaz(') && js.includes('history.replaceState'), 'ulaz.js: QR sa servera, prijava, kod se brise iz adrese');
