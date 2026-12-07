@@ -40,12 +40,29 @@ function cistaAdresa(a) {
   return '';
 }
 
-/** Zapis indeksa (bez razmaka, mala slova): server pri slanju trazi isti zapis kao pri prijavi. */
+/** Zapis indeksa (bez razmaka, mala slova). */
 function kljucIndeksa(indeks) { return String(indeks || '').trim().toLowerCase().replace(/\s+/g, ''); }
-/** Isti student bez obzira na zapis ("91/2026" = "91/26"); isto pravilo kao kljucIndeksa u katalog/projekcije.js. */
-function istiStudent(a, b) {
-  const kan = (x) => { const k = kljucIndeksa(x), m = /^0*(\d{1,6})[/._-](?:20)?(\d{2})\p{L}{0,4}$/u.exec(k); return m ? m[1] + '/' + m[2] : k; };
-  return kan(a) === kan(b);
+/** Kljuc studenta: broj/godina bez obzira na zapis ("91/2026", "091/26", "91/26g" -> "91/26"); indeks bez tog oblika
+ *  ostaje doslovan. Isto pravilo kao kljucIndeksa u katalog/projekcije.js i kljucStudenta na serveru predaja. */
+function kljucStudenta(indeks) {
+  const k = kljucIndeksa(indeks), m = /^0*(\d{1,6})[/._-](?:20)?(\d{2})\p{L}{0,4}$/u.exec(k);
+  return m ? m[1] + '/' + m[2] : k;
+}
+/** Isti student bez obzira na zapis ("91/2026" = "91/26"). Server od F44 po istom pravilu poredi indeks paketa sa prijavom. */
+function istiStudent(a, b) { return kljucStudenta(a) === kljucStudenta(b); }
+
+/** Red za slanje je objekat { "<zapis indeksa>|<vezba>": {tekst, vezba, vreme, potpis} }. Paket ostaje pod zapisom pod
+ *  kojim je sacuvan, a pripada studentu bez obzira na zapis: posle ponovne prijave kao "91/2026" salje se i paket
+ *  sacuvan pod "91/26". */
+function indeksIzKljucaReda(kljuc) { const s = String(kljuc || ''), i = s.lastIndexOf('|'); return i < 0 ? s : s.slice(0, i); }
+/** Paketi jednog studenta u redu: [{kljuc, tekst, vezba, vreme, potpis}], najstariji prvi. */
+function stavkeStudenta(red, indeks) {
+  return Object.keys(red || {}).filter((k) => red[k] && red[k].tekst && istiStudent(indeksIzKljucaReda(k), indeks))
+    .map((k) => ({ kljuc: k, ...red[k] })).sort((a, b) => String(a.vreme || '').localeCompare(String(b.vreme || '')));
+}
+/** Kljucevi reda jednog studenta za jednu vezbu (pod svim zapisima indeksa). */
+function kljuceviStudenta(red, indeks, vezba) {
+  return Object.keys(red || {}).filter((k) => k.endsWith('|' + vezba) && istiStudent(indeksIzKljucaReda(k), indeks));
 }
 
 /** Adresa servera. `api` iz linka (?api=) vazi samo kad je Studio otvoren lokalno (proba). */
@@ -162,4 +179,4 @@ function tekstPotvrde(p) {
     (p.u_timu === false ? ' · indeks nije na spisku tima, profesor će proveriti' : '');
 }
 
-module.exports = { ENDPOINT_URL, KLJUC_PRIJAVE, KLJUC_POTVRDA, KLJUC_REDA, ROK_MS, ROK_ADRESE_MS, izvuciQr, cistaAdresa, kljucIndeksa, istiStudent, adresaServera, mreza, privremena, porukaCekanja, porukaIsteklePrijave, ulaz, posalji, posaljiRed, ja, tekstPotvrde };
+module.exports = { ENDPOINT_URL, KLJUC_PRIJAVE, KLJUC_POTVRDA, KLJUC_REDA, ROK_MS, ROK_ADRESE_MS, izvuciQr, cistaAdresa, kljucIndeksa, kljucStudenta, istiStudent, indeksIzKljucaReda, stavkeStudenta, kljuceviStudenta, adresaServera, mreza, privremena, porukaCekanja, porukaIsteklePrijave, ulaz, posalji, posaljiRed, ja, tekstPotvrde };

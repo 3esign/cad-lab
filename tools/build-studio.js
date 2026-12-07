@@ -7,7 +7,7 @@ const MODULI = ['core/geom.js', 'core/doc.js', 'core/snaps.js', 'core/commands.j
   'katalog/vezbe.js', 'katalog/vezbe-ravne.js', 'katalog/projekcije.js', 'katalog/grader.js', 'katalog/svg.js', 'studio/unos.js', 'studio/komande.js', 'core/kota.js', 'core/ose.js', 'katalog/kurikulum.js', 'katalog/psvt.js', 'katalog/upitnik.js', 'predaja/kote.js', 'predaja/cadpack.js', 'predaja/rasturene.js', 'predaja/acad.js', 'predaja/qr.js', 'predaja/slanje.js'];
 /** Fajlovi koje stranice ucitavaju i strane koje nose njihovu oznaku verzije. */
 const OZNACENI = ['studio/studio.css', 'studio/cadlab.bundle.js', 'studio/app.js', 'studio/ulaz.js'];
-const STRANE = ['studio/index.html', 'studio/ulaz.html'];
+const STRANE = ['studio/index.html', 'studio/ulaz.html', 'studio/uputstvo.html'];
 // za oznaku verzije kraj reda se svodi na LF: isti sadrzaj daje istu oznaku bez obzira na git autocrlf
 const citaj = (rel) => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
 

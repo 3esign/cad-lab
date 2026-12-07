@@ -465,6 +465,12 @@
     ok('F43: istekla prijava pri ručnom slanju — crtež čeka u redu i šalje se sam posle ponovne prijave (poruka)',
       /^Prijava je istekla. Crtež je sačuvan na ovom uređaju i čeka slanje: prijavi se ponovo i predaja se šalje sama/.test(p43[0]) && /nije mogao da se sačuva/.test(p43[1]) && !/šalje sama/.test(p43[1]),
       { p43 });
+    // F44: red se vodi po studentu (paket pod "91/26" pripada i prijavi "91/2026"); dijalog Uputstvo vodi na celu stranicu uputstva
+    const red44 = { '91/26|V01': { tekst: '{}', vezba: 'V01', vreme: '2026-12-07T21:00:00.000Z' }, '91/25|V01': { tekst: '{}', vezba: 'V01' } };
+    const st44 = SLp.stavkeStudenta(red44, '91/2026').map((x) => x.kljuc).join(), link44 = el('celoUputstvo');
+    ok('F44: paket u redu pripada studentu bez obzira na zapis indeksa; dugme „Celo uputstvo“ vodi na uputstvo.html',
+      st44 === '91/26|V01' && SLp.kljuceviStudenta(red44, '091/26', 'V01').join() === '91/26|V01' && SLp.stavkeStudenta(red44, '91').length === 0 && !!link44 && link44.getAttribute('href') === 'uputstvo.html' && link44.textContent === 'Celo uputstvo',
+      { st44, link: link44 && link44.getAttribute('href') });
   } catch (e) { rez.greska = String(e && e.stack || e); }
   rez.prolazi = !rez.greska && rez.koraci.every((k) => k.ok);
   const pre = document.createElement('pre'); pre.id = 'proba-rezultat'; pre.textContent = JSON.stringify(rez); pre.hidden = true;

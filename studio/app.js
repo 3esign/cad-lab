@@ -802,8 +802,16 @@
   }
   /** Da li potvrda sa ovim otiskom vazi za crtez kakav je sada (novi ili stari zapis otiska). */
   const istiPotpis = (p) => !!p && (p === potpisCrteza() || p === potpisCrtezaStari());
+  /** F44: otisci sadasnjeg crteza kakvi bi bili pod drugim zapisom indeksa istog studenta ("91/26" uz "91/2026" gore).
+   *  Paket koji je cekao pod tim zapisom nosi takav otisak; crtez je isti jer se cuva po broju/godini. */
+  function potpisiPodZapisom(zapis) {
+    if (!zapis || !SL.istiStudent(zapis, S.indeks)) return [];
+    const moj = S.indeks;
+    S.indeks = zapis;
+    try { return [potpisCrteza(), potpisCrtezaStari()]; } finally { S.indeks = moj; }
+  }
   /** Poslednja potvrda servera za ovaj indeks i ovu vezbu (ili null). */
-  const poslednjaPotvrda = () => citajJson(SL.KLJUC_POTVRDA, []).find((x) => x && x.vezba === S.vezba && SL.kljucIndeksa(x.indeks) === SL.kljucIndeksa(S.indeks)) || null;
+  const poslednjaPotvrda = () => citajJson(SL.KLJUC_POTVRDA, []).find((x) => x && x.vezba === S.vezba && SL.istiStudent(x.indeks, S.indeks)) || null;
   /** Potvrda prijema na vrhu dijaloga: zelena kad je bas ovaj crtez kod profesora, neutralna kad je crtez posle menjan.
    *  uzivo = odgovor servera iz upravo zavrsenog slanja (nosi i napomene servera). */
   function prikaziPotvrdu(uzivo) {
@@ -820,9 +828,11 @@
     el.hidden = false;
     if (uzivo && el.scrollIntoView) el.scrollIntoView({ block: 'nearest' });
   }
-  // red: najviše jedan paket po indeksu i vezbi (poslednji koji je student hteo da preda)
+  // red: najviše jedan paket po studentu i vezbi (poslednji koji je student hteo da preda). F44: student je broj/godina,
+  // pa paket sacuvan pod "91/26" pripada i prijavi "91/2026" (server prima isti indeks u drugom zapisu).
   function uRed(pr, p, potpis) {
     const red = citajJson(SL.KLJUC_REDA, {});
+    for (const k of SL.kljuceviStudenta(red, pr.indeks, S.vezba)) delete red[k];
     red[SL.kljucIndeksa(pr.indeks) + '|' + S.vezba] = { tekst: p.tekst, vezba: S.vezba, vreme: new Date().toISOString(), potpis };
     return upisi(SL.KLJUC_REDA, JSON.stringify(red));
   }
@@ -831,12 +841,10 @@
     delete red[kljucReda];
     if (Object.keys(red).length) upisi(SL.KLJUC_REDA, JSON.stringify(red)); else localStorage.removeItem(SL.KLJUC_REDA);
   }
-  /** Paketi u redu za prijavljenog studenta: [{kljuc, tekst, vezba, vreme, potpis}]. */
+  /** Paketi u redu za prijavljenog studenta (pod svim zapisima njegovog indeksa): [{kljuc, tekst, vezba, vreme, potpis}]. */
   function stavkeReda() {
-    const pr = prijavaStudija(), red = citajJson(SL.KLJUC_REDA, {});
-    if (!pr) return [];
-    const pocetak = SL.kljucIndeksa(pr.indeks) + '|';
-    return Object.keys(red).filter((k) => k.startsWith(pocetak) && red[k] && red[k].tekst).map((k) => ({ kljuc: k, ...red[k] }));
+    const pr = prijavaStudija();
+    return pr ? SL.stavkeStudenta(citajJson(SL.KLJUC_REDA, {}), pr.indeks) : [];
   }
   /** „Čeka slanje“ u dijalogu predaje i oznaka na dugmetu Predaja: student vidi da crtež nije otišao i da ne mora ništa da radi.
    *  Bez prijave (istekla dok je paket čekao) prikazuje se sve što čeka na ovom uređaju, uz poziv na ponovnu prijavu. */
@@ -848,13 +856,13 @@
     if (!stavke.length) { el.hidden = true; el.replaceChildren(); return; }
     const dva = (n) => String(n).padStart(2, '0');
     const kad = (v) => { const d = new Date(v); return isNaN(d) ? '' : ' · sačuvano ' + dva(d.getDate()) + '.' + dva(d.getMonth() + 1) + '. u ' + dva(d.getHours()) + ':' + dva(d.getMinutes()); };
-    const ova = stavke.find((x) => x.vezba === S.vezba && (!pr || SL.kljucIndeksa(pr.indeks) === SL.kljucIndeksa(S.indeks)));
+    const ova = stavke.find((x) => x.vezba === S.vezba && (!pr || SL.istiStudent(pr.indeks, S.indeks)));
     const naslov = document.createElement('strong'), tekst = document.createElement('span');
     naslov.textContent = '⏳ Čeka slanje';
     tekst.textContent = stavke.map((x) => x.vezba + kad(x.vreme)).join('; ') + '. ' +
       (pr ? 'Još nije kod profesora. Studio šalje sam čim veza proradi; možeš da nastaviš da radiš.'
         : 'Još nije kod profesora, a prijava je istekla: prijavi se ponovo QR kodom tima i predaja se šalje sama.') +
-      (ova && ova.potpis && ova.potpis !== potpisCrteza() ? ' Crtež si posle toga menjao: dodirni „Pošalji profesoru“ da čeka nova verzija.' : '');
+      (ova && ova.potpis && ova.potpis !== potpisCrteza() && !potpisiPodZapisom(SL.indeksIzKljucaReda(ova.kljuc)).includes(ova.potpis) ? ' Crtež si posle toga menjao: dodirni „Pošalji profesoru“ da čeka nova verzija.' : '');
     el.replaceChildren(naslov, tekst);
     el.hidden = false;
   }
@@ -872,8 +880,8 @@
     if (!S.indeks.trim() || SL.kljucIndeksa(S.indeks) === 'primer') { slanjeInfo('Pre slanja upiši svoj broj indeksa gore levo.', 'lose'); return; }
     const pr = prijavaStudija();
     if (!pr) { slanjeInfo('Studio na ovom uređaju nije prijavljen.', 'lose', true); return; }
-    // F41: isti student u drugom zapisu ("91/2026" gore, prijava "91/26"): studio preuzima zapis iz prijave, jer server
-    // pri slanju trazi isti zapis kao pri prijavi; zadatak i crtez su isti (kljuc je broj/godina)
+    // F41: isti student u drugom zapisu ("91/2026" gore, prijava "91/26"): studio preuzima zapis iz prijave, da paket i
+    // potvrda nose isti zapis; zadatak i crtez su isti (kljuc je broj/godina). Server od F44 prima i drugi zapis.
     if (SL.kljucIndeksa(pr.indeks) !== SL.kljucIndeksa(S.indeks) && SL.istiStudent(pr.indeks, S.indeks)) {
       S.indeks = pr.indeks; inIndeks.value = pr.indeks; upisi('cadlab.indeks', S.indeks); crtaj();
     }
@@ -896,7 +904,7 @@
     try {
       if (redUToku) await redUToku;   // stariji paket iz reda ne sme da stigne serveru posle ovog
       const pt = await SL.posalji(fetchStudija, await adresaPredaje(), pr.token, p.tekst);
-      upisiPotvrdu(pt, potpis); izReda(SL.kljucIndeksa(pr.indeks) + '|' + S.vezba); osveziRed();
+      upisiPotvrdu(pt, potpis); for (const k of SL.kljuceviStudenta(citajJson(SL.KLJUC_REDA, {}), pr.indeks, S.vezba)) izReda(k); osveziRed();
       zapisi('poslato', { broj: pt.broj, sha256: pt.sha256 });
       slanjeInfo('', ''); prikaziPotvrdu(pt);
       poruka(`Predaja br. ${pt.broj} je primljena.`);
@@ -934,8 +942,10 @@
           const st = stavke.find((x) => x.kljuc === ishod.kljuc);
           izReda(st.kljuc);
           if (!ishod.potvrda) { poruka('Predaja koja je čekala nije primljena: ' + ishod.greska.message); return; }
-          upisiPotvrdu(ishod.potvrda, st.potpis);
-          if (st.vezba === S.vezba && SL.kljucIndeksa(pr.indeks) === SL.kljucIndeksa(S.indeks)) zapisi('poslato', { broj: ishod.potvrda.broj, sha256: ishod.potvrda.sha256, izReda: true });
+          // paket je cekao pod drugim zapisom indeksa, a crtez nije menjan: potvrda dobija sadasnji otisak (inace bi pisalo "Crtež je menjan")
+          const nemenjan = st.vezba === S.vezba && potpisiPodZapisom(SL.indeksIzKljucaReda(st.kljuc)).includes(st.potpis);
+          upisiPotvrdu(ishod.potvrda, nemenjan ? potpisCrteza() : st.potpis);
+          if (st.vezba === S.vezba && SL.istiStudent(pr.indeks, S.indeks)) zapisi('poslato', { broj: ishod.potvrda.broj, sha256: ishod.potvrda.sha256, izReda: true });
           poruka('Predaja koja je čekala je poslata. ' + SL.tekstPotvrde(ishod.potvrda));
           if ($('slanjeInfo').classList.contains('ceka')) slanjeInfo('', '');
           if (dlg.open) prikaziPotvrdu();

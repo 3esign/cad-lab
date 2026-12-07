@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="sr-Latn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Uputstvo za cad-lab studio (Osnove računarstva, FGM): prijava QR kodom tima, crtanje, provera i predaja profesoru.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2314181f'/%3E%3Cpath d='M7 25V11h10v6h8v8z' fill='none' stroke='%234fb3ff' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E">
+<meta name="theme-color" content="#14181f">
+<title>Uputstvo · cad-lab studio</title>
+<link rel="stylesheet" href="studio.css?v=fb6e5deb37">
+<style>
+  html, body { overflow: auto; height: auto; min-height: 100%; }
+  body { display: block; }
+  .uput { max-width: 760px; margin: 0 auto; padding: 18px 16px 48px; line-height: 1.55; font-size: 15px; }
+  .uput h1 { font-size: 23px; margin: 6px 0 2px; }
+  .uput .podnaslov { color: var(--tiho); margin: 0 0 14px; font-size: 14px; }
+  .uput h2 { font-size: 18px; margin: 30px 0 8px; padding-bottom: 5px; border-bottom: 1px solid var(--ivica); scroll-margin-top: 10px; }
+  .uput h3 { font-size: 15px; margin: 16px 0 4px; }
+  .uput p { margin: 6px 0; }
+  .uput ol, .uput ul { margin: 6px 0; padding-left: 22px; }
+  .uput li { margin: 0 0 5px; }
+  .uput a { color: var(--akcent); }
+  .uput .dugme { min-height: 40px; padding: 6px 14px; text-decoration: none; display: inline-flex; align-items: center; color: var(--tekst); }
+  .uput .dugme.naglasak { color: #05121d; }
+  .red { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 10px 0; }
+  .sadrzaj { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 12px 0 0; padding: 10px 12px; background: var(--panel); border: 1px solid var(--ivica); border-radius: 10px; font-size: 14px; }
+  .karta { background: var(--panel); border: 1px solid var(--ivica); border-radius: 10px; padding: 12px 14px; margin: 10px 0; }
+  .vazno { border-left: 3px solid var(--zuto); background: rgba(255, 209, 102, .08); border-radius: 0 6px 6px 0; padding: 8px 12px; margin: 10px 0; }
+  code, kbd { font-family: ui-monospace, Consolas, monospace; background: var(--poz); border: 1px solid var(--ivica); border-radius: 4px; padding: 0 5px; white-space: nowrap; font-size: 13px; }
+  .tabela-okvir { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; }
+  th, td { text-align: left; vertical-align: top; padding: 6px 8px; border-bottom: 1px solid var(--ivica); }
+  th { color: var(--tiho); font-weight: 600; }
+  .crveno { color: var(--lose); font-weight: 600; }
+  .narandzasto { color: #ff9f1c; font-weight: 600; }
+  .zeleno { color: var(--dobro); font-weight: 600; }
+  .zuto { color: var(--zuto); font-weight: 600; }
+  .sitno { color: var(--tiho); font-size: 13px; }
+  details.pitanje { border-bottom: 1px solid var(--ivica); padding: 8px 0; }
+  details.pitanje summary { cursor: pointer; font-weight: 600; }
+  details.pitanje p { margin: 6px 0 2px; }
+  @media print {
+    html, body { background: #fff !important; color: #000 !important; }
+    .uput { max-width: none; padding: 0; font-size: 12px; }
+    .uput a { color: #000; }
+    .karta, .sadrzaj, .vazno, code, kbd { background: #fff !important; border-color: #999; }
+    .red, .sadrzaj { display: none; }
+    details.pitanje > * { display: block; }
+    h2 { break-after: avoid; } li, tr, details { break-inside: avoid; }
+  }
+</style>
+</head>
+<body>
+<main class="uput">
+  <h1>Uputstvo za cad-lab studio</h1>
+  <p class="podnaslov">Osnove računarstva · FGM Beograd. Studio je vežbaonica tehničkog crtanja sa AutoCAD komandama. Radi u pregledaču na telefonu i na laptopu, bez instalacije.</p>
+  <div class="red">
+    <a class="dugme naglasak" href="ulaz.html">Prijava i ulaz</a>
+    <a class="dugme" href="./">Otvori studio bez prijave</a>
+  </div>
+  <nav class="sadrzaj" aria-label="Sadržaj">
+    <a href="#brzo">Brzi početak</a>
+    <a href="#prijava">Prijava</a>
+    <a href="#indeks">Indeks</a>
+    <a href="#ekran">Ekran</a>
+    <a href="#crtanje">Crtanje</a>
+    <a href="#pogledi">Pogledi i slojevi</a>
+    <a href="#provera">Proveri</a>
+    <a href="#predaja">Predaja</a>
+    <a href="#pitanja">Kad nešto ne radi</a>
+    <a href="#privatnost">Šta se šalje</a>
+  </nav>
+
+  <h2 id="brzo">Brzi početak</h2>
+  <ol>
+    <li>Otvori <a href="ulaz.html">stranicu ulaza</a>, učitaj sliku QR koda svog tima i upiši indeks (na primer <code>125/26</code>).</li>
+    <li>U Studiju izaberi vežbu pored indeksa. Zadatak i mere su u panelu <b>Zadatak</b>.</li>
+    <li>Nacrtaj zadatak. Pre crtanja izaberi pogled u kome crtaš.</li>
+    <li>Dodirni <b>Proveri</b> i popravi ono što je označeno.</li>
+    <li>Dodirni <b>Predaja → Pošalji profesoru</b> i sačekaj <span class="zeleno">✓ Primljeno</span>.</li>
+  </ol>
+  <p class="sitno">Za samo vežbanje prijava nije potrebna. Prijava služi da predaja stigne profesoru.</p>
+
+  <h2 id="prijava">Prijava QR kodom tima</h2>
+  <ol>
+    <li>Na <a href="ulaz.html">stranici ulaza</a> dodirni <b>Učitaj sliku QR koda</b>. To je isti QR kod kojim tvoj tim ulazi u Urbani žurnal. Može fotografija, snimak ekrana ili slika iz galerije.</li>
+    <li>Kad stranica napiše da je QR kod tima prepoznat, upiši svoj broj indeksa i dodirni <b>Uđi u studio</b>.</li>
+    <li>U Studiju gore desno piše tvoj tim i „prijavljen“. Prijava ostaje u tom pregledaču na tom uređaju.</li>
+  </ol>
+  <div class="karta">
+    <b>Ako slika QR koda ne prolazi:</b> na stranici ulaza otvori „Nemam sliku, imam link iz QR koda“. Skeniraj QR kamerom telefona, kopiraj link koji se pojavi i nalepi ga u polje, pa dodirni <b>Primeni</b>.
+  </div>
+  <p>Na zajedničkom računaru se posle rada odjavi: dugme sa oznakom tima gore desno vodi na stranicu ulaza, a tamo je <b>Odjavi se na ovom uređaju</b>.</p>
+
+  <h2 id="indeks">Broj indeksa</h2>
+  <ul>
+    <li>Upiši indeks kao <b>broj/godina</b>, na primer <code>125/26</code>. Bez imena.</li>
+    <li><b>Od indeksa zavise mere tvog zadatka.</b> Svaki student ima svoje mere.</li>
+    <li><code>125/2026</code> i <code>0125/26</code> se vode kao <code>125/26</code>: isti zadatak, isti crtež, iste predaje.</li>
+    <li>Bez godine (<code>125</code>) ili sa drugom godinom dobijaš drugi zadatak i prazan crtež. Uvek upiši godinu upisa.</li>
+    <li>Tuđi indeks znači tuđe mere: rad se vodi na onoga čiji je indeks upisan.</li>
+  </ul>
+
+  <h2 id="ekran">Šta je gde na ekranu</h2>
+  <div class="tabela-okvir">
+  <table>
+    <tr><th>Deo</th><th>Čemu služi</th></tr>
+    <tr><td><b>Indeks</b> i <b>Vežba</b> (gore)</td><td>Tvoj indeks i izbor vežbe. Svaka vežba ima svoj crtež.</td></tr>
+    <tr><td><b>Zadatak</b></td><td>Prikazuje ili sakriva panel sa zadatkom i merama.</td></tr>
+    <tr><td><b>Proveri</b></td><td>Ocenjuje crtež i na platnu označava greške.</td></tr>
+    <tr><td><b>Predaja</b></td><td>Slanje profesoru, potvrda prijema, preuzimanje fajla, dnevnik poteza.</td></tr>
+    <tr><td><b>Prijava</b></td><td>Vodi na stranicu ulaza. Kad si prijavljen, na dugmetu piše tim.</td></tr>
+    <tr><td>Platno (sredina)</td><td>Ovde crtaš. Sve mere su u milimetrima.</td></tr>
+    <tr><td><b>OSNAP</b>, <b>ORTHO</b>, <b>GRID</b></td><td>Hvatanje tačaka na postojećim linijama, crtanje samo vodoravno i uspravno, mreža.</td></tr>
+    <tr><td>Pogled i sloj</td><td>Kom pogledu i kom sloju pripada ono što sada crtaš.</td></tr>
+    <tr><td>Komandna linija</td><td>Ovde kucaš komande i brojeve, kao u AutoCAD-u. Iznad nje je istorija, a pored upita su opcije komande.</td></tr>
+    <tr><td>Dugmad alata (dole)</td><td>Iste komande na dodir: Linija, Offset, Trim, Briši, ↶, Zum E, ↵, Esc.</td></tr>
+  </table>
+  </div>
+
+  <h2 id="crtanje">Kako se crta</h2>
+  <p>Komandu pokreneš dugmetom alata ili slovom u komandnoj liniji, pa <kbd>↵</kbd>. Posle toga čitaš upit u komandnoj liniji: on kaže šta Studio sledeće očekuje.</p>
+  <h3>Tačke i mere</h3>
+  <ul>
+    <li><code>0,0</code> je tačka merena od nule.</li>
+    <li><code>@100,0</code> je 100 mm desno od poslednje tačke. <code>@0,60</code> je 60 mm naviše.</li>
+    <li><code>@40&lt;30</code> je 40 mm pod uglom od 30°.</li>
+    <li>Tačku možeš i da dodirneš na platnu. Uz uključen OSNAP dodir hvata kraj, sredinu ili presek linije.</li>
+  </ul>
+  <h3>Tasteri</h3>
+  <ul>
+    <li><kbd>↵</kbd> ili razmak potvrđuje unos. <kbd>↵</kbd> kad nema komande ponavlja poslednju komandu.</li>
+    <li><kbd>Esc</kbd> prekida komandu. <kbd>↶</kbd> (ili <code>U</code> <kbd>↵</kbd>) vraća jedan korak unazad.</li>
+    <li>Na tastaturi laptopa <kbd>F3</kbd> uključuje i isključuje OSNAP, a <kbd>F8</kbd> ORTHO.</li>
+  </ul>
+  <h3>Telefon</h3>
+  <ul>
+    <li>Dva prsta: zum i pomeranje crteža. <b>Zum E</b> vraća ceo crtež na ekran.</li>
+    <li>Prst zadržan na platnu otvara lupu, da tačno pogodiš tačku.</li>
+    <li>Ako dodir ne pogodi ono što hoćeš, zumiraj ili privremeno isključi OSNAP.</li>
+  </ul>
+  <h3>Komande</h3>
+  <div class="tabela-okvir">
+  <table>
+    <tr><th>Kucaš</th><th>Dugme</th><th>Šta radi</th></tr>
+    <tr><td><code>L</code></td><td>Linija</td><td>Linija od tačke do tačke. <code>C</code> zatvara oblik do prve tačke.</td></tr>
+    <tr><td><code>REC</code></td><td>Pravoug.</td><td>Pravougaonik iz dva suprotna ugla.</td></tr>
+    <tr><td><code>C</code></td><td>Krug</td><td>Centar, pa poluprečnik. Za prečnik prvo <code>D</code>.</td></tr>
+    <tr><td><code>A</code></td><td>Luk</td><td>Luk kroz tri tačke, ili iz centra.</td></tr>
+    <tr><td><code>XL</code></td><td>Pomoćna</td><td>Pomoćna prava bez kraja. Ne ocenjuje se.</td></tr>
+    <tr><td><code>O</code></td><td>Offset</td><td>Paralelna linija na zadatom rastojanju.</td></tr>
+    <tr><td><code>TR</code></td><td>Trim</td><td>Odseca deo linije do preseka.</td></tr>
+    <tr><td><code>F</code> · <code>CHA</code></td><td>Zaobli · Zakosi</td><td>Zaobljen ili zakošen ugao dve linije.</td></tr>
+    <tr><td><code>E</code></td><td>Briši</td><td>Briše objekat koji dodirneš, ili sve u prozoru.</td></tr>
+    <tr><td><code>M</code> · <code>CO</code></td><td>Pomeri · Kopiraj</td><td>Pomera ili kopira izabrane objekte.</td></tr>
+    <tr><td><code>MI</code> · <code>AR</code></td><td>Ogledalo · Niz</td><td>Preslikava oko ose ili pravi niz kopija.</td></tr>
+    <tr><td><code>CM</code> · <code>CL</code></td><td>Centar · Osa</td><td>Ose kruga i osa između dve paralelne ivice, na sloju Ose.</td></tr>
+    <tr><td><code>DLI</code> · <code>DDI</code> · <code>DRA</code></td><td>Kota · Kota Ø · Kota R</td><td>Dužinska kota, kota prečnika i kota poluprečnika.</td></tr>
+    <tr><td><code>U</code></td><td>↶</td><td>Vraća jedan korak unazad.</td></tr>
+    <tr><td><code>Z</code></td><td>Zum E</td><td>Ceo crtež na ekran.</td></tr>
+  </table>
+  </div>
+  <p>Prvi put kreni od <a href="uputstva/Vezba_00_telefon.html">Vežbe 00</a>: korak po korak prolazi osnovne komande na jednoj pločici.</p>
+
+  <h2 id="pogledi">Tri pogleda i slojevi</h2>
+  <p>Zadatak je telo prikazano u tri pogleda. Svaki pogled crtaš posebno:</p>
+  <ul>
+    <li><b>Prednji izgled</b>: pogled spreda.</li>
+    <li><b>Osnova</b>: pogled odozgo. Crta se ispod prednjeg izgleda.</li>
+    <li><b>Bočni izgled</b>: pogled s leva. Crta se desno od prednjeg izgleda.</li>
+  </ul>
+  <div class="vazno"><b>Pre crtanja izaberi pogled</b> dugmetom dole. Svaka linija pripada pogledu koji je u tom trenutku izabran. Ako sve nacrtaš pod jednim pogledom, druga dva ostaju prazna i provera ih ne priznaje.</div>
+  <p>Slojevi:</p>
+  <ul>
+    <li><b>Vidljive</b>: ivice koje se u tom pogledu vide.</li>
+    <li><b>Nevidljive</b>: ivice zaklonjene telom (isprekidana linija).</li>
+    <li><b>Ose</b>: ose valjaka i rupa (crta-tačka). Prelaze konturu 2–5 mm.</li>
+  </ul>
+
+  <h2 id="provera">Proveri</h2>
+  <ul>
+    <li><b>Proveri</b> daje poene do 100 i za svaki pogled kaže da li je tačan.</li>
+    <li><span class="crveno">Crveno</span> na platnu je ono što nedostaje. <span class="narandzasto">Narandžasto</span> je višak.</li>
+    <li>Pogled se poredi bez obzira na to gde si ga nacrtao na platnu. Važne su mere, pogled i sloj.</li>
+    <li>Čim izmeniš crtež, oznake nestaju. Dodirni <b>Proveri</b> ponovo da vidiš novo stanje.</li>
+    <li>Proveravati možeš koliko god puta hoćeš. Profesoru ide samo ono što pošalješ.</li>
+  </ul>
+
+  <h2 id="predaja">Predaja profesoru</h2>
+  <ol>
+    <li>Dodirni <b>Predaja</b>, pa <b>Pošalji profesoru</b>.</li>
+    <li>Sačekaj <span class="zeleno">✓ Primljeno</span> sa brojem predaje i vremenom. To je potvrda da je crtež kod profesora.</li>
+    <li>Možeš slati više puta. Važi poslednja predaja.</li>
+  </ol>
+  <div class="tabela-okvir">
+  <table>
+    <tr><th>Vidiš</th><th>Šta znači</th><th>Šta radiš</th></tr>
+    <tr><td><span class="zeleno">✓ Primljeno</span></td><td>Crtež je kod profesora.</td><td>Ništa. Ne moraš da šalješ ponovo.</td></tr>
+    <tr><td><span class="zuto">⏳ Čeka slanje</span></td><td>Nema interneta ili server profesora trenutno ne radi. Crtež je sačuvan na uređaju.</td><td>Ništa. Studio šalje sam čim veza proradi. Ostavi Studio otvoren ili ga otvori kasnije na istom uređaju.</td></tr>
+    <tr><td>„Prijava je istekla“</td><td>Crtež je sačuvan i čeka.</td><td>Prijavi se ponovo QR kodom tima. Predaja posle toga ode sama.</td></tr>
+    <tr><td>„Crtež je menjan posle poslednje predaje“</td><td>Kod profesora je starija verzija.</td><td>Pošalji ponovo ako hoćeš da dobije novu.</td></tr>
+  </table>
+  </div>
+  <p><b>Rezerva:</b> <b>Preuzmi .cadpack</b> čuva isti paket kao fajl. Ako slanje nikako ne prolazi, pošalji taj fajl profesoru mejlom.</p>
+  <div class="vazno">Crtež se čuva <b>u pregledaču na uređaju na kome crtaš</b>. Na drugom telefonu ili računaru ga nema. Privatni (inkognito) prozor i brisanje podataka sajta brišu i crtež i predaju koja čeka slanje. Zato pošalji rad pre nego što zatvoriš privatni prozor.</div>
+
+  <h2 id="pitanja">Kad nešto ne radi</h2>
+  <details class="pitanje"><summary>Stranica ne prepoznaje sliku QR koda</summary>
+    <p>Slikaj QR izbliza, bez odsjaja, tako da ceo kod bude u kadru. Ako ni to ne prođe, skeniraj ga kamerom telefona i nalepi link u polje „Nemam sliku, imam link iz QR koda“.</p></details>
+  <details class="pitanje"><summary>Otvorio sam Studio i crtež je prazan</summary>
+    <p>Proveri da li gore piše tvoj indeks sa godinom i ista vežba kao ranije. Proveri i da li si na istom uređaju i u istom pregledaču u kome si crtao. Crtež sa drugog uređaja se ne prenosi.</p></details>
+  <details class="pitanje"><summary>Proveri kaže da je pogled prazan, a ja sam ga nacrtao</summary>
+    <p>Linije su verovatno nacrtane dok je bio izabran drugi pogled. Izaberi pravi pogled dugmetom dole i nacrtaj ga ponovo; ono što je višak u pogrešnom pogledu obriši.</p></details>
+  <details class="pitanje"><summary>Proveri pokazuje višak, a crtež izgleda tačno</summary>
+    <p>Obriši pomoćne i dvostruke linije i sve što nije deo zadatka. Proveri i sloj: nevidljiva ivica na sloju Vidljive računa se kao greška.</p></details>
+  <details class="pitanje"><summary>Piše da je Studio prijavljen za drugi indeks</summary>
+    <p>Gore je upisan indeks koji nije onaj iz prijave. Vrati svoj indeks ili se prijavi ponovo na stranici ulaza.</p></details>
+  <details class="pitanje"><summary>Tastatura telefona pokriva crtež</summary>
+    <p>Koristi dugmad alata i dugme <b>↵</b> umesto tastature gde god može. Položen telefon daje šire platno.</p></details>
+  <details class="pitanje"><summary>Stranica izgleda staro ili se ponaša čudno</summary>
+    <p>Osveži stranicu. Crtež ostaje sačuvan.</p></details>
+  <p>Ako ništa od ovoga ne pomaže, javi se profesoru i pošalji snimak ekrana na kome se vide indeks, vežba i poruka.</p>
+
+  <h2 id="privatnost">Šta se šalje</h2>
+  <p>Pri prijavi se šalju tim i indeks. Kad dodirneš „Pošalji profesoru“, šalje se tvoj crtež sa dnevnikom poteza. Ništa se ne šalje dok to ne dodirneš. QR kod tima se ne čuva: u pregledaču ostaje samo znak prijave.</p>
+
+  <div class="red">
+    <a class="dugme naglasak" href="ulaz.html">Prijava i ulaz</a>
+    <a class="dugme" href="./">Otvori studio</a>
+    <a class="dugme" href="uputstva/Vezba_00_telefon.html">Vežba 00, korak po korak</a>
+  </div>
+</main>
+</body>
+</html>
