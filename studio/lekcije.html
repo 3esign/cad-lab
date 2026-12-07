@@ -236,7 +236,7 @@
     <li><b>Kote:</b> ukucaj <code>DIMSCALE</code> <kbd>↵</kbd> <code>10</code> <kbd>↵</kbd> pre kotiranja. Isto se podešava u <code>DIMSTYLE</code> → Modify → kartica <b>Fit</b> → „Use overall scale of“. Kotni brojevi tada pišu centimetre (800, 500, 90), kako se osnove i kotiraju.</li>
     <li><b>Isprekidane linije:</b> za štampu iz Modela ukucaj <code>LTSCALE</code> <kbd>↵</kbd> <code>5</code> <kbd>↵</kbd> (pola faktora). Crtica linije <code>HIDDEN</code> je tada na papiru duga oko 3 mm, a razmak 1,6 mm. Sa <code>LTSCALE</code> <code>1</code> crtice su 0,6 mm i linija izgleda skoro puna. Na Layout-u važi drugi broj: <a href="#layout">korak 9</a>.</li>
   </ul>
-  <div class="vazno"><b>Zamka sa centimetrima:</b> za 1:100 se u AutoCAD-u bira <b>1:10</b> (ili kuca „1 mm = 10 units“). AutoCAD računa papir u milimetrima, a tvoja jedinica je 10 mm. Ako u listi izabereš 1:100, zid od 5 m izlazi dug 5 mm. Brojeve za bilo koju kombinaciju daje <a href="#kalkulator">kalkulator</a>.</div>
+  <div class="vazno"><b>Zamka sa centimetrima:</b> za 1:100 se u AutoCAD-u bira <b>1:10</b> (ili kuca „1 mm = 10 units“). AutoCAD računa papir u milimetrima, a tvoja jedinica je 10 mm. Ako u listi izabereš 1:100, zid od 5 m izlazi dug 5 mm umesto 50 mm: dobio si 1:1000. Zašto je tako, piše u odeljku <a href="#lista">Lista razmera</a>. Brojeve za bilo koju kombinaciju daje <a href="#kalkulator">kalkulator</a>.</div>
 
   <h2 id="stampa"><span class="oznaka-lekcije">3</span>Štampa</h2>
   <p>Postoje dva puta. Brzi put štampa pravo iz Modela i dovoljan je za A4 u ponedeljak. Pravi put ide preko Layout-a, sa okvirom i zaglavljem, i njime se radi konačni A3.</p>
@@ -293,7 +293,7 @@
   <div class="tabela-okvir">
   <table id="tabelaZabune">
     <tr><th>Mesto</th><th>Šta stvarno radi</th><th>Izmereno</th></tr>
-    <tr><td><b>Lista razmera</b><br><span class="sitno">Plot i viewport</span></td><td>Stavka „1:100“ znači „1 mm papira = 100 jedinica crteža“. Tačna je samo za crtež u milimetrima. Za crtež u centimetrima biraš <b>1:10</b>.</td><td>Stavka 1:100: zid od 5 m izlazi <b>5 mm</b>. Stavka 1:10: <b>50 mm</b>.</td></tr>
+    <tr><td><b>Lista razmera</b><br><span class="sitno">Plot i viewport</span></td><td>Stavka „1:100“ znači „1 mm papira = 100 jedinica crteža“. Tačna je samo za crtež u milimetrima. Za crtež u centimetrima biraš <b>1:10</b>. <a href="#lista">Zašto?</a></td><td>Crtež u cm, stavka 1:100: zid od 5 m izlazi <b>5 mm</b> umesto 50 mm. Stavka 1:10: <b>50 mm</b>, kako treba.</td></tr>
     <tr><td><b>UNITS</b><br><span class="sitno">Insertion scale</span></td><td>Opisuje jedinicu. Ne menja crtež i ne menja štampu. Radi samo kad ubacuješ blok iz drugog crteža. Ne ostavljaj Unitless.</td><td>Millimeters, Centimeters ili Meters: linija ostaje 500, na papiru 50 mm. Blok iz crteža u mm: vrata 900 postaju 90.</td></tr>
     <tr><td><b>Precision</b><br><span class="sitno">u dijalogu UNITS</span></td><td>Samo zaokružuje prikaz. Crtež ostaje netačan ako si promašio tačku.</td><td>Sa Precision 0 linija od 499.6 piše kao 500, a 90.5 kao 91.</td></tr>
     <tr><td><b>Komanda SCALE</b></td><td>Stvarno uvećava ili umanjuje nacrtano. Nije razmera crteža. Služi za popravku crteža nacrtanog u pogrešnoj jedinici.</td><td>Faktor 0.1 pretvara 8000 u 800.</td></tr>
@@ -302,6 +302,22 @@
     <tr><td><b>Štampa Layout-a</b></td><td>Layout se uvek štampa 1:1. Razmeru nosi viewport, ne dijalog štampe. Tekst zaglavlja na Layout-u piše se u pravim milimetrima (<code>2.5</code>).</td><td>Viewport <code>1/10xp</code> i štampa 1:1: zid od 5 m je 50 mm.</td></tr>
   </table>
   </div>
+
+  <h3 id="lista">Lista razmera: zašto za 1:100 biraš 1:10</h3>
+  <p>Prava razmera ne zavisi od AutoCAD-a: zid od 5 m u razmeri 1:100 na papiru je uvek <b>5 cm (50 mm)</b>. Stavka u listi razmera je nešto drugo. Ona ne zna za metre. „1:100“ u listi znači <b>1 mm papira = 100 jedinica crteža</b>, kolika god da je tvoja jedinica.</p>
+  <div class="tabela-okvir">
+  <table id="tabelaLista">
+    <tr><th>Crtaš u</th><th>Zid od 5 m je</th><th>Stavka „1:100“ daje</th><th>Stvarna razmera</th><th>Za pravih 1:100 biraš</th></tr>
+    <tr><td>mm</td><td>5000 jedinica</td><td>5000 ÷ 100 = 50 mm</td><td>1:100, tačno</td><td>stavku 1:100</td></tr>
+    <tr class="istaknut"><td><b>cm</b></td><td>500 jedinica</td><td>500 ÷ 100 = <b>5 mm</b></td><td>1:1000, deset puta premalo</td><td><b>stavku 1:10</b></td></tr>
+  </table>
+  </div>
+  <p>Lista je tačna samo kad je 1 jedinica = 1 mm. Mi crtamo u centimetrima, pa je svaka stavka pomerena deset puta: stavka 1:5 je na papiru 1:50, stavka <b>1:10 je 1:100</b>, stavka 1:20 je 1:200.</p>
+  <ul>
+    <li><b>Račun za stavku 1:10:</b> 1 mm papira = 10 jedinica = 10 cm = 100 mm stvarnosti. To je 1:100, pa zid od 500 jedinica izlazi 500 ÷ 10 = <b>50 mm</b>.</li>
+    <li><b>Isto bez liste:</b> u dijalogu Plot upišeš <code>1</code> mm = <code>10</code> units, a u viewportu kucaš <code>ZOOM</code> <kbd>↵</kbd> <code>1/10xp</code>. Svuda je to isti broj: <a href="#faktor">faktor</a>.</li>
+  </ul>
+  <p class="sitno">Oba reda tabele su izmerena u AutoCAD-u 2025, u PDF-u koji napravi štampa iz Modela sa „1 mm = 100 units“ (to je stavka 1:100): crtež u mm (zid 5000) daje 50,0 mm, crtež u cm (zid 500) daje 5,0 mm.</p>
   <p><b>Lista razmera ima samo 17 stavki:</b> 1:1, 1:2, 1:4, 1:5, 1:8, 1:10, 1:16, 1:20, 1:30, 1:40, 1:50, 1:100, 2:1, 4:1, 8:1, 10:1 i 100:1. Kad tvoje razmere u njoj nema (na primer 1:200 za crtež u milimetrima), ne tražiš je: u dijalogu Plot upišeš brojeve u polja ispod liste, a u viewportu kucaš <code>ZOOM</code> <kbd>↵</kbd> i broj sa <code>xp</code>.</p>
 
   <h2 id="kalkulator">Kalkulator razmere</h2>
