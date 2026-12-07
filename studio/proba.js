@@ -347,6 +347,31 @@
     ok('F38 provera: razlika na platnu (nedostaje + višak), mere pogleda, zatvaranje ostavlja čip, Sakrij gasi oznake',
       imaNd && imaVk && imaMere && imaLeg && cipVidljiv && cipUgasio && tacnoBezOznaka,
       { imaNd, imaVk, imaMere, imaLeg, cipVidljiv, cipUgasio, tacnoBezOznaka });
+    // F39: oznake vaze samo za provereni crtez. Pravi tok studenta: visak -> Proveri -> U (crtez opet vredi 100).
+    //      Zatvorena kartica: oznake i cip nestaju uz poruku. Otvorena kartica: ostaje, ali kaze da je crtez menjan.
+    const visak39 = () => { A.predaj('L'); A.predaj('2,2'); A.predaj('9,7'); A.predaj(''); };
+    const n39 = S.ent.length;
+    visak39();
+    el('btnProveri').click(); ocEl.click();
+    const pre39 = S.ent.length === n39 + 1 && !!A.razlika() && !cipEl.hidden && ocEl.hidden;
+    A.ponisti();
+    const posleU = S.ent.length === n39 && !A.razlika() && cipEl.hidden && A.oceni().poeni === 100;
+    const porukaU = /oznake provere su uklonjene/.test(el('istorija').textContent);
+    visak39();
+    el('btnProveri').click();
+    const otvorena = !ocEl.hidden && !!A.razlika() && !!ocEl.querySelector('.ocena-legenda') && !ocEl.querySelector('.ocena-zastarela');
+    A.ponisti();
+    const zastarela = !ocEl.hidden && !A.razlika() && cipEl.hidden && !!ocEl.querySelector('.ocena-zastarela')
+      && !ocEl.querySelector('.ocena-legenda') && !!ocEl.querySelector('.poeni.stara');
+    visak39();   // druga izmena ne dodaje drugo obavestenje
+    const jednoObavestenje = ocEl.querySelectorAll('.ocena-zastarela').length === 1;
+    A.ponisti();
+    el('btnProveri').click();
+    const sveza = S.ent.length === n39 && !ocEl.querySelector('.ocena-zastarela') && !ocEl.querySelector('.poeni.stara') && !A.razlika() && /100 \/ 100/.test(ocEl.textContent);
+    ocEl.hidden = true;
+    ok('F39 zastarele oznake: izmena crteža (komanda, U) briše oznake i čip; otvorena kartica kaže da je crtež menjan; nova provera je čista',
+      pre39 && posleU && porukaU && otvorena && zastarela && jednoObavestenje && sveza,
+      { pre39, posleU, porukaU, otvorena, zastarela, jednoObavestenje, sveza });
     const psvtPre38 = localStorage.getItem(A.psvtKljuc());
     localStorage.removeItem(A.psvtKljuc());
     const potpisBez = A.potpisCrteza();

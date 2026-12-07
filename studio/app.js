@@ -415,7 +415,7 @@
 
   // ------------------------------------------------------------ komande (tabela i motor: studio/komande.js)
   const M = K.motor(S, {
-    zapisi, poruka, sacuvaj: sacuvajCrtez,
+    zapisi, poruka, sacuvaj: () => { sacuvajCrtez(); crtezIzmenjen(); },
     zum: (v) => (v === 'V' ? zumVezba() : zumSve()),
     tolerancija: () => 14 / S.view.s,
   });
@@ -566,6 +566,25 @@
     $('ocena').hidden = true;
     osveziOznakeCip();
     crtaj();
+  }
+  /** F39: ocena i oznake važe samo za crtež koji je proveren. Prva izmena (komanda ili U) uklanja oznake sa platna;
+   *  otvorena kartica ostaje, ali kaže da je crtež posle nje menjan. Poziva se iz motora komandi posle svakog upisa crteža. */
+  function crtezIzmenjen() {
+    const el = $('ocena'), imaOznaka = !!S.proveraRazlika;
+    const svezaKartica = !el.hidden && !el.querySelector('.ocena-zastarela');
+    if (!imaOznaka && !svezaKartica) return;
+    S.proveraRazlika = null;
+    if (svezaKartica) {
+      const leg = el.querySelector('.ocena-legenda'), glava = el.querySelector('.ocena-glava'), poeni = el.querySelector('.poeni');
+      if (leg) leg.remove();
+      if (poeni) poeni.classList.add('stara');
+      const n = document.createElement('div'); n.className = 'ocena-zastarela';
+      n.textContent = 'Crtež je izmenjen posle ove provere. Klikni Proveri za novu ocenu.';
+      if (glava) glava.after(n); else el.prepend(n);
+    } else if (imaOznaka && el.hidden) {
+      poruka('Crtež je izmenjen: oznake provere su uklonjene.');
+    }
+    osveziOznakeCip();
   }
   $('btnProveri').onclick = () => {
     const r = G.oceni(S.ocekivano, predato());
@@ -861,7 +880,7 @@
   inIndeks.value = S.indeks; selV.value = S.vezba;
   velicina(); ucitajVezbu(); osveziUpit(); osveziPrijavu(); posaljiIzReda();
   // ulaz za automatske provere (headless): window.cadlabStudio
-  window.cadlabStudio = { S, VERZIJA, vidljivo, potpisCrteza, prikaziPotvrdu, zumOkvir, zumSve, ocistiProveru, razlika: () => S.proveraRazlika, predaj, tacka, pokreni, predato, paket, kljuc, okvirCrtanja, zaglavlje: () => zaglavljeStudija(), pregled: (p) => M.pregled(p, okvirPogleda(S.view, W() / 2, H() / 2, W(), H())), prozor: (p) => M.prozor(p), oceni: () => G.oceni(S.ocekivano, predato()), oceniKote: () => PK.oceniKoteStudija(S.ent, S.vezba, S.indeks), upisiIme, otvoriUredjivac, poljeNaEkranu, poljeZaglavljaNa, psvtKljuc: kljucPsvt, psvtStanje, psvtOceni, nedelja0ZaPaket, posaljiProfesoru, prijavaStudija };
+  window.cadlabStudio = { S, VERZIJA, vidljivo, potpisCrteza, prikaziPotvrdu, zumOkvir, zumSve, ocistiProveru, crtezIzmenjen, ponisti, razlika: () => S.proveraRazlika, predaj, tacka, pokreni, predato, paket, kljuc, okvirCrtanja, zaglavlje: () => zaglavljeStudija(), pregled: (p) => M.pregled(p, okvirPogleda(S.view, W() / 2, H() / 2, W(), H())), prozor: (p) => M.prozor(p), oceni: () => G.oceni(S.ocekivano, predato()), oceniKote: () => PK.oceniKoteStudija(S.ent, S.vezba, S.indeks), upisiIme, otvoriUredjivac, poljeNaEkranu, poljeZaglavljaNa, psvtKljuc: kljucPsvt, psvtStanje, psvtOceni, nedelja0ZaPaket, posaljiProfesoru, prijavaStudija };
   // samoproba sama otkuca resenje vezbe: ucitava se samo lokalno (fajl ili localhost), nikad sa javne adrese
   if (LOKALNO && /[?&]proba=1/.test(location.search)) { const sc = document.createElement('script'); sc.src = 'proba.js'; document.body.appendChild(sc); }
 })();
