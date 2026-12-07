@@ -110,8 +110,8 @@ test('cadpack-proveri --html: crveno na gornjoj ivici nacrta pokvarenog V01, tac
     const html = fs.readFileSync(out, 'utf8');
     const kartice = html.split('<article').slice(1);
     assert.equal(kartice.length, 2);
-    assert.match(kartice[0], /<line x1="50" y1="-125" x2="90" y2="-125" class="nd"><title>nacrt · vidljive · nedostaje 40\.0 mm<\/title><\/line>/);
-    assert.match(kartice[0], /nedostaje 40\.0 mm \(nacrt\)/);
+    assert.match(kartice[0], /<line x1="50" y1="-125" x2="90" y2="-125" class="nd"><title>Prednji izgled · vidljive · nedostaje 40\.0 mm<\/title><\/line>/);
+    assert.match(kartice[0], /nedostaje 40\.0 mm \(Prednji izgled\)/);
     assert.doesNotMatch(kartice[1], /class="(nd|vk)"/);
     assert.match(html, /class="leg"/);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }

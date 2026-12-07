@@ -901,7 +901,14 @@
       slanjeInfo('', ''); prikaziPotvrdu(pt);
       poruka(`Predaja br. ${pt.broj} je primljena.`);
     } catch (e) {
-      if (e.kod === 'NEVAZECA_PRIJAVA') { localStorage.removeItem(SL.KLJUC_PRIJAVE); osveziPrijavu(); slanjeInfo(e.message, 'lose', true); }
+      if (e.kod === 'NEVAZECA_PRIJAVA') {
+        // F43: prijava je istekla usred rucnog slanja: paket ide u red (kao kod smetnje veze) i salje se sam posle ponovne prijave
+        const cuva = uRed(pr, p, potpis);
+        zapisi('ceka-slanje', { razlog: e.kod, sacuvano: !!cuva });
+        localStorage.removeItem(SL.KLJUC_PRIJAVE); osveziPrijavu();
+        slanjeInfo(SL.porukaIsteklePrijave(!!cuva), cuva ? 'ceka' : 'lose', true);
+        osveziRed();
+      }
       else if (SL.privremena(e)) {
         // F42: nema veze ili server ne radi: paket ide u red, a studio ga salje sam (dogadjaj online, povratak na karticu, sat)
         const cuva = uRed(pr, p, potpis);

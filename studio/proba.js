@@ -460,6 +460,11 @@
     ok('F42: predaja koja čeka slanje se vidi u dijalogu i na dugmetu Predaja (i kad je crtež posle menjan ili prijava istekla); poruka je na srpskom',
       vidi42 && menjan42 && bezPrijave42 && prazno42 && srpski42 && SLp.privremena({ kod: 'MREZA' }) && !SLp.privremena({ kod: 'DRUGI_INDEKS', status: 409 }),
       { vidi42, menjan42, bezPrijave42, prazno42, srpski42, tekst: ck42.textContent });
+    // F43: rucno slanje sa isteklom prijavom: poruka kaze da crtez ceka i da se salje sam posle prijave (modul slanja u paketu studija)
+    const p43 = [SLp.porukaIsteklePrijave(), SLp.porukaIsteklePrijave(false)];
+    ok('F43: istekla prijava pri ručnom slanju — crtež čeka u redu i šalje se sam posle ponovne prijave (poruka)',
+      /^Prijava je istekla. Crtež je sačuvan na ovom uređaju i čeka slanje: prijavi se ponovo i predaja se šalje sama/.test(p43[0]) && /nije mogao da se sačuva/.test(p43[1]) && !/šalje sama/.test(p43[1]),
+      { p43 });
   } catch (e) { rez.greska = String(e && e.stack || e); }
   rez.prolazi = !rez.greska && rez.koraci.every((k) => k.ok);
   const pre = document.createElement('pre'); pre.id = 'proba-rezultat'; pre.textContent = JSON.stringify(rez); pre.hidden = true;

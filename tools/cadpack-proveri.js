@@ -30,6 +30,15 @@ const DWG = require('../predaja/dwg');
 const L = require('../predaja/dnevnik-log');
 const SL = require('../predaja/slicnost');
 const MN = require('../predaja/mode-nedolije');
+const P = require('../katalog/projekcije');
+// F43: izvestaj profesora pise iste nazive pogleda kao Studio (Prednji izgled / Osnova / Bočni izgled).
+// Kljucevi nacrt/tlocrt/bokocrt ostaju u crtezima, paketima i u --json izlazu (masinski zapis).
+const POGLEDI = ['nacrt', 'tlocrt', 'bokocrt'];
+const nazivPogleda = (p) => P.NAZIVI_POGLEDA[p] || p;
+/** Poruke ocenjivaca DXF/DWG predaja nose kljuceve pogleda; u izvestaju idu nazivi. */
+const saNazivima = (poruka) => String(poruka)
+  .replace('(nacrt, tlocrt, bokocrt)', '(' + POGLEDI.map(nazivPogleda).join(', ') + ')')
+  .replace('(tlocrt ispod nacrta, bokocrt desno od nacrta)', '(Osnova ispod Prednjeg izgleda, Bočni izgled desno od Prednjeg izgleda)');
 
 const arg = process.argv.slice(2);
 const opt = (ime) => { const i = arg.indexOf(ime); return i >= 0 ? arg.splice(i, 2)[1] : null; };
@@ -90,7 +99,7 @@ else {
     'pokr %': r.ocena && r.ocena.pokrivenost != null ? Math.round(r.ocena.pokrivenost * 100) : '-',
     'visak mm': r.ocena && r.ocena.visak != null ? Math.round(r.ocena.visak) : '-',
     kote: r.kote ? r.kote.poeni : '-',
-    pogledi: r.ocena ? ['nacrt', 'tlocrt', 'bokocrt'].map((p) => (r.ocena.pogledi[p] ? '✓' : '✗')).join('') : '-',
+    'pogledi P·O·B': r.ocena ? POGLEDI.map((p) => (r.ocena.pogledi[p] ? '✓' : '✗')).join('') : '-',
     min: r.dnevnik ? r.dnevnik.trajanje_min : '-', provera: r.dnevnik ? r.dnevnik.provera : '-',
     poreklo: r.poreklo ? DWG.opisPorekla(r.poreklo) : '-',
     log: r.logDnevnik ? L.opisLogDnevnika(r.logDnevnik) : '-',
@@ -98,7 +107,8 @@ else {
     modus: r.modusPaketa ? r.modusPaketa.modus : (r.slicnostSa.length ? r.slicnostSa[0].modus : '-'),
     status: r.ispravan ? (r.upozorenja.length ? 'ok*' : 'ok') : 'GRESKA',
   })));
-  for (const r of rezultati) for (const g of [...r.greske.map((x) => 'GRESKA ' + x), ...r.upozorenja.map((x) => 'upozorenje ' + x)]) console.log(`${r.fajl}: ${g}`);
+  console.log('pogledi P·O·B = ' + POGLEDI.map(nazivPogleda).join(' · '));
+  for (const r of rezultati) for (const g of [...r.greske.map((x) => 'GRESKA ' + saNazivima(x)), ...r.upozorenja.map((x) => 'upozorenje ' + saNazivima(x))]) console.log(`${r.fajl}: ${g}`);
   if (bezSlicnosti) console.log('Sumnjivi parovi: preskoceno (--bez-slicnosti)');
   else if (parovi.length) {
     console.log(`Sumnjivi parovi (sličnost ≥ ${pragSlicnosti}) — na pregledu profesora, ocena ostaje ista:`);
@@ -109,24 +119,25 @@ else {
 
 // ------------------------------------------------------------ CSV (Excel: ; i BOM)
 if (csvIzlaz) {
-  const zag = ['fajl', 'indeks', 'vezba', 'poeni', 'kote', 'tacno', 'nacrt', 'tlocrt', 'bokocrt', 'linija', 'trajanje_min', 'provera', 'undo', 'sesija', 'ispravan', 'greske', 'upozorenja', 'poreklo_tdcreate', 'poreklo_datum', 'poreklo_fingerprint', 'poreklo_logfileon', 'poreklo_greske', 'log_komande', 'log_jedinstvene', 'log_top', 'log_ima_crtanje', 'sumnjiv_sa', 'modus_parova', 'modus_paketa', 'pokrivenost', 'visak_mm', 'prazni_pogledi'];
+  const zag = ['fajl', 'indeks', 'vezba', 'poeni', 'kote', 'tacno', 'prednji_izgled', 'osnova', 'bocni_izgled', 'linija', 'trajanje_min', 'provera', 'undo', 'sesija', 'ispravan', 'greske', 'upozorenja', 'poreklo_tdcreate', 'poreklo_datum', 'poreklo_fingerprint', 'poreklo_logfileon', 'poreklo_greske', 'log_komande', 'log_jedinstvene', 'log_top', 'log_ima_crtanje', 'sumnjiv_sa', 'modus_parova', 'modus_paketa', 'pokrivenost', 'visak_mm', 'prazni_pogledi'];
   const q = (v) => { const s = v == null ? '' : String(v); return /[;"\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
   const redovi = rezultati.map((r) => [r.fajl, r.indeks, r.vezba, r.ocena && r.ocena.poeni, r.kote && r.kote.poeni, r.ocena && r.ocena.tacno,
-    ...['nacrt', 'tlocrt', 'bokocrt'].map((p) => r.ocena && r.ocena.pogledi[p]), r.ocena && r.ocena.linija,
+    ...POGLEDI.map((p) => r.ocena && r.ocena.pogledi[p]), r.ocena && r.ocena.linija,
     r.dnevnik && r.dnevnik.trajanje_min, r.dnevnik && r.dnevnik.provera, r.dnevnik && r.dnevnik.undo, r.dnevnik && r.dnevnik.sesija,
-    r.ispravan, r.greske.join(' | '), r.upozorenja.join(' | '),
+    r.ispravan, r.greske.map(saNazivima).join(' | '), r.upozorenja.map(saNazivima).join(' | '),
     r.poreklo && r.poreklo.tdcreate, r.poreklo && DWG.tdcreateDatum(r.poreklo.tdcreate), r.poreklo && r.poreklo.fingerprint, r.poreklo && r.poreklo.logfileon, r.poreklo && r.poreklo.greske.join(' | '),
     r.logDnevnik && r.logDnevnik.komande, r.logDnevnik && r.logDnevnik.jedinstvene, r.logDnevnik && r.logDnevnik.top.map(([i, n]) => i + 'x' + n).join(','), r.logDnevnik && r.logDnevnik.imaCrtanje,
     (r.slicnostSa || []).map((s) => s.fajl + ' ' + s.slicnost).join(' | '),
     (r.slicnostSa || []).map((s) => s.fajl + '·' + s.slicnost + '·' + (s.modus || '-')).join(' | '),
     r.modusPaketa ? MN.opisModusa(r.modusPaketa) : '',
     // nove kolone idu na kraj, da postojece tabele ostanu citljive
-    r.ocena && r.ocena.pokrivenost, r.ocena && r.ocena.visak, r.ocena && r.ocena.razlika ? r.ocena.razlika.prazni.join(' ') : ''].map(q).join(';'));
+    r.ocena && r.ocena.pokrivenost, r.ocena && r.ocena.visak, r.ocena && r.ocena.razlika ? r.ocena.razlika.prazni.map(nazivPogleda).join(', ') : ''].map(q).join(';'));
   fs.writeFileSync(csvIzlaz, '﻿' + [zag.join(';'), ...redovi].join('\r\n') + '\r\n');
   console.log('CSV:', path.resolve(csvIzlaz));
 }
 
 // ------------------------------------------------------------ HTML pregled
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
 const N = (v) => (Number.isFinite(+v) ? +v : NaN);
 const PI2 = 2 * Math.PI;
 /** Ugaoni raspon komada luka iz ocenjivaca (stepeni, CCW; "do" sme biti manji od "od" kad prelazi 0). */
@@ -166,32 +177,31 @@ function slicica(sve, razlika) {
   }).join('');
   // razlika ide posle crteza, da bude preko njega
   const raz = kom.map((k) => {
-    const atr = ` class="${k.vrsta === 'nedostaje' ? 'nd' : 'vk'}"><title>${k.pogled} · ${k.tip} · ${k.vrsta === 'nedostaje' ? 'nedostaje' : 'višak'} ${duzinaKomada(k).toFixed(1)} mm</title>`;
+    const atr = ` class="${k.vrsta === 'nedostaje' ? 'nd' : 'vk'}"><title>${esc(nazivPogleda(k.pogled))} · ${k.tip} · ${k.vrsta === 'nedostaje' ? 'nedostaje' : 'višak'} ${duzinaKomada(k).toFixed(1)} mm</title>`;
     if (!('cx' in k)) return `<line x1="${N(k.x1)}" y1="${-N(k.y1)}" x2="${N(k.x2)}" y2="${-N(k.y2)}"${atr}</line>`;
     const s = svgLuk(N(k.cx), N(k.cy), N(k.r), N(k.od) * Math.PI / 180, rasponKomada(k) * Math.PI / 180, atr);
     return s + (s.startsWith('<circle') ? '</circle>' : '</path>');
   }).join('');
   return `<svg class="sl" viewBox="${a - m} ${-d - m} ${c - a + 2 * m} ${d - b + 2 * m}">${lin}${raz}</svg>`;
 }
-/** Jedna recenica razlike za karticu: "nedostaje 40.0 mm (nacrt) · visak 4.2 mm (tlocrt) · ceo pogled nedostaje: bokocrt". */
+/** Jedna recenica razlike za karticu: "nedostaje 40.0 mm (Prednji izgled) · visak 4.2 mm (Osnova) · ceo pogled nedostaje: Bočni izgled". */
 function opisRazlike(razlika) {
   if (!razlika) return '';
   const zbir = (vrsta) => {
     const po = {};
     for (const k of razlika.komadi.filter((x) => x.vrsta === vrsta)) po[k.pogled] = (po[k.pogled] || 0) + duzinaKomada(k);
     const s = Object.values(po).reduce((t, v) => t + v, 0);
-    return s ? `${s.toFixed(1)} mm (${Object.keys(po).join(', ')})` : '';
+    return s ? `${s.toFixed(1)} mm (${Object.keys(po).map(nazivPogleda).join(', ')})` : '';
   };
   const nd = zbir('nedostaje'), vk = zbir('visak');
   return [nd && `<span class="tnd">nedostaje ${nd}</span>`, vk && `<span class="tvk">višak ${vk}</span>`,
-    razlika.prazni.length && `<span class="tnd">ceo pogled nedostaje: ${razlika.prazni.join(', ')}</span>`].filter(Boolean).join(' · ');
+    razlika.prazni.length && `<span class="tnd">ceo pogled nedostaje: ${razlika.prazni.map(nazivPogleda).join(', ')}</span>`].filter(Boolean).join(' · ');
 }
-const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
 if (htmlIzlaz) {
   const kartice = rezultati.map((r) => {
     const o = r.ocena || {}, dn = r.dnevnik || {};
-    const pog = ['nacrt', 'tlocrt', 'bokocrt'].map((p) => `<span class="${o.pogledi && o.pogledi[p] ? 'da' : 'ne'}">${p}</span>`).join(' ');
-    const poruke = [...r.greske.map((g) => `<li class="gr">${esc(g)}</li>`), ...r.upozorenja.map((g) => `<li>${esc(g)}</li>`)].join('');
+    const pog = POGLEDI.map((p) => `<span class="${o.pogledi && o.pogledi[p] ? 'da' : 'ne'}">${nazivPogleda(p)}</span>`).join(' ');
+    const poruke = [...r.greske.map((g) => `<li class="gr">${esc(saNazivima(g))}</li>`), ...r.upozorenja.map((g) => `<li>${esc(saNazivima(g))}</li>`)].join('');
     return `<article class="${r.ispravan ? '' : 'los'}${r.slicnostSa && r.slicnostSa.length ? ' sus' : ''}"><header><b>${esc(r.indeks || r.fajl)}</b> · ${esc(r.vezba)}<span class="p">${o.poeni == null ? '–' : o.poeni}</span></header>
 ${slicica(r.ent, o.razlika)}<p>${pog}</p>${opisRazlike(o.razlika) ? `<p class="s">${opisRazlike(o.razlika)}</p>` : ''}<p class="s">${r.izvor === 'dwg' ? `${o.linija || 0} linija · ${r.kote ? `kote ${r.kote.poeni} (${r.kote.kota}) · ` : ''}AutoCAD DWG (DXF preko accoreconsole), bez dnevnika rada` : r.izvor === 'dxf' ? `${o.linija || 0} linija · ${r.kote ? `kote ${r.kote.poeni} (${r.kote.kota}) · ` : ''}AutoCAD DXF, bez dnevnika rada` : `${o.linija || 0} linija · ${dn.trajanje_min || 0} min · ${dn.provera || 0} provera · ${dn.undo || 0} poništavanja`}</p>${r.poreklo ? '<p class="s">poreklo .dwg: ' + esc(DWG.opisPorekla(r.poreklo)) + '</p>' : ''}${r.logDnevnik ? '<p class="s">dnevnik .log: ' + esc(L.opisLogDnevnika(r.logDnevnik)) + '</p>' : ''}${r.slicnostSa && r.slicnostSa.length ? '<p class="s" style="color:#9a4d00">sumnjiv par: ' + esc(r.slicnostSa.map((s) => s.fajl + ' (' + s.slicnost + (s.modus ? ', ' + s.modus : '') + ')').join(', ')) + '</p>' : ''}${r.modusPaketa ? '<p class="s" style="color:#b3261e">modus: ' + esc(r.modusPaketa.opis) + '</p>' : ''}${poruke ? `<ul>${poruke}</ul>` : ''}</article>`;
   }).join('\n');

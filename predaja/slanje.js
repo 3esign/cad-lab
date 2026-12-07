@@ -107,6 +107,13 @@ function porukaCekanja(naMrezi, sacuvano = true) {
     : uzrok + ' Crtež nije mogao da se sačuva za kasnije slanje. Preuzmi .cadpack i pošalji ga mejlom.';
 }
 
+/** Poruka studentu kad server pri rucnom slanju javi da je prijava istekla. sacuvano: paket je u redu i salje se sam posle prijave. */
+function porukaIsteklePrijave(sacuvano = true) {
+  return sacuvano
+    ? 'Prijava je istekla. Crtež je sačuvan na ovom uređaju i čeka slanje: prijavi se ponovo i predaja se šalje sama, ne moraš je slati ponovo.'
+    : 'Prijava je istekla, a crtež nije mogao da se sačuva za kasnije slanje. Prijavi se ponovo, pa dodirni „Pošalji profesoru“.';
+}
+
 /** Salje pakete iz reda jedan po jedan: stavke = [{kljuc, tekst}]. Posle svake stavke zove naIshod:
  *  {kljuc, potvrda} (primljeno, stavka izlazi iz reda) ili {kljuc, greska} (server je odbio paket, stavka izlazi iz reda).
  *  Privremena smetnja i istekla prijava prekidaju slanje: ta i preostale stavke OSTAJU u redu. Vraca {prekid: greska|null}. */
@@ -155,4 +162,4 @@ function tekstPotvrde(p) {
     (p.u_timu === false ? ' · indeks nije na spisku tima, profesor će proveriti' : '');
 }
 
-module.exports = { ENDPOINT_URL, KLJUC_PRIJAVE, KLJUC_POTVRDA, KLJUC_REDA, ROK_MS, ROK_ADRESE_MS, izvuciQr, cistaAdresa, kljucIndeksa, istiStudent, adresaServera, mreza, privremena, porukaCekanja, ulaz, posalji, posaljiRed, ja, tekstPotvrde };
+module.exports = { ENDPOINT_URL, KLJUC_PRIJAVE, KLJUC_POTVRDA, KLJUC_REDA, ROK_MS, ROK_ADRESE_MS, izvuciQr, cistaAdresa, kljucIndeksa, istiStudent, adresaServera, mreza, privremena, porukaCekanja, porukaIsteklePrijave, ulaz, posalji, posaljiRed, ja, tekstPotvrde };
