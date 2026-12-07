@@ -50,7 +50,7 @@ function zamenaTeksta(tekst) {
   const t = String(tekst || '');
   if (!t.trim()) return null;
   const cist = t.replace(/\\[A-Za-z][^;\\]*;/g, '').replace(/[{}]/g, '');
-  const precnik = /%%c|Ø|\\U\+2205/i.test(cist);
+  const precnik = /%%c|Ø|∅|\\U\+2205/i.test(cist);   // ∅ = \U+2205 posle citanja DXF-a (core/dxf.js izUnicodeKoda)
   if (t.includes('<>')) return precnik ? { broj: null, precnik: true, tekst: t } : null;
   const m = cist.replace(/%%[cdp]/gi, ' ').match(/-?\d+(?:[.,]\d+)?/);
   return { broj: m ? parseFloat(m[0].replace(',', '.')) : null, precnik, tekst: t };

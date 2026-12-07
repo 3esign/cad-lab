@@ -372,6 +372,42 @@
     ok('F39 zastarele oznake: izmena crteža (komanda, U) briše oznake i čip; otvorena kartica kaže da je crtež menjan; nova provera je čista',
       pre39 && posleU && porukaU && otvorena && zastarela && jednoObavestenje && sveza,
       { pre39, posleU, porukaU, otvorena, zastarela, jednoObavestenje, sveza });
+    // F40: (1) potvrda sa starim otiskom (bez nedelje 0; studio 07.12.2026 od 16:24 do 19:54) vazi za nemenjan crtez,
+    //          a stvarna izmena crteza se i dalje vidi;
+    //      (2) kad kartica ocene prekrije vise od petine platna, crtez sa oznakama staje u slobodan deo platna,
+    //          inace se pogled ne dira;
+    //      (3) objasnjenje u kartici je <details> i njegovo otvaranje ne zatvara karticu.
+    const SLp = window.cadlab.require('predaja/slanje.js');
+    const potvrdePre40 = localStorage.getItem(SLp.KLJUC_POTVRDA);
+    localStorage.setItem(SLp.KLJUC_POTVRDA, JSON.stringify([{ broj: 9, vezba: S.vezba, indeks: S.indeks, vreme: '2026-12-07T16:00:00.000Z', sha256: 'abcdef0123456789', potpis: A.potpisCrtezaStari() }]));
+    A.prikaziPotvrdu();
+    const stariVazi = !pv.hidden && /✓ Primljeno/.test(pv.textContent) && A.potpisCrtezaStari() !== A.potpisCrteza();
+    visak39();
+    A.prikaziPotvrdu();
+    const izmenaSeVidi = /Crtež je menjan/.test(pv.textContent);
+    A.ponisti();
+    if (potvrdePre40 == null) localStorage.removeItem(SLp.KLJUC_POTVRDA); else localStorage.setItem(SLp.KLJUC_POTVRDA, potvrdePre40);
+    pv.hidden = true;
+    visak39();
+    Object.assign(S.view, { s: 1, vx: 500, vy: 500 });   // crtez je daleko van ekrana
+    const pogledPre40 = JSON.stringify(S.view);
+    el('btnProveri').click(); A.okvirCrtanja();
+    const pw40 = pl.clientWidth, ph40 = pl.clientHeight;
+    const prekriva = ocEl.offsetWidth * ocEl.offsetHeight >= 0.2 * pw40 * ph40, preko = ocEl.offsetWidth >= 0.7 * pw40;
+    const E40 = (p) => ({ x: pw40 / 2 + (p.x - S.view.vx) * S.view.s, y: ph40 / 2 - (p.y - S.view.vy) * S.view.s });
+    const slobodno = (q) => q.x >= 0 && q.y >= 0 && q.x <= pw40 && q.y <= ph40 && (preko ? q.y >= ocEl.offsetTop + ocEl.offsetHeight : q.x <= ocEl.offsetLeft);
+    const kom40 = (A.razlika() || { komadi: [] }).komadi;
+    const sveVidljivo = kom40.length > 0 && kom40.every((k) => 'cx' in k || (slobodno(E40({ x: k.x1, y: k.y1 })) && slobodno(E40({ x: k.x2, y: k.y2 }))));
+    const uklapanje = prekriva ? sveVidljivo : JSON.stringify(S.view) === pogledPre40;
+    const nap40 = ocEl.querySelector('details.ocena-napomena');
+    const imaNapomenu = !!nap40 && /poredi/.test(nap40.textContent);
+    if (nap40) nap40.querySelector('summary').click();
+    const ostajeOtvorena = !ocEl.hidden;
+    A.ponisti(); ocEl.hidden = true;
+    Object.assign(S.view, view38);
+    ok('F40: stari otisak predaje važi za nemenjan crtež; kartica ocene ne krije oznake (crtež staje u slobodan deo platna); objašnjenje ne zatvara karticu',
+      stariVazi && izmenaSeVidi && uklapanje && imaNapomenu && ostajeOtvorena,
+      { stariVazi, izmenaSeVidi, prekriva, preko, sveVidljivo, uklapanje, imaNapomenu, ostajeOtvorena, platno: [pw40, ph40], kartica: [ocEl.offsetWidth, ocEl.offsetHeight] });
     const psvtPre38 = localStorage.getItem(A.psvtKljuc());
     localStorage.removeItem(A.psvtKljuc());
     const potpisBez = A.potpisCrteza();

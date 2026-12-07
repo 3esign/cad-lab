@@ -23,9 +23,16 @@ const KOTA = require('./kota');
 
 /* ------------------------------------------------------------------ WRITE */
 
+/** R12 DXF je ASCII: slovo van ASCII (š, ć, č, ž, đ...) ide kao \U+XXXX, kako ga AutoCAD pise i cita u DXF-u
+ *  pre 2007 (do 08.12.2026 pisano je "?", pa je "Špadijer" u zaglavlju postajao "?padijer"). Kontrolni znak ostaje "?". */
 function dxfEscape(s) {
-  return String(s).replace(/\r?\n/g, ' ').replace(/[^\x20-\x7E]/g, '?');
+  return String(s).replace(/\r?\n/g, ' ').replace(/[^\x20-\x7E]/g, (c) => {
+    const k = c.charCodeAt(0);
+    return k < 0x20 || k === 0x7F ? '?' : '\\U+' + k.toString(16).toUpperCase().padStart(4, '0');
+  });
 }
+/** Tekst iz DXF-a: \U+XXXX -> slovo (obrnuto od dxfEscape; isto pise i AutoCAD u R12 DXF-u). */
+const izUnicodeKoda = (t) => String(t).replace(/\\U\+([0-9A-Fa-f]{4})/g, (_, h) => String.fromCharCode(parseInt(h, 16)));
 
 /** Pair helper: {code, value} */
 const P = (code, value) => ({ code, value });
@@ -549,7 +556,7 @@ function parseDxfDoc(text) {
       case 210: ocs().x = broj(value); break;
       case 220: ocs().y = broj(value); break;
       case 230: ocs().z = broj(value); break;
-      case 1: cur.text = value; break;
+      case 1: cur.text = izUnicodeKoda(value); break;
       default: break;
     }
   }

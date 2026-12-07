@@ -42,6 +42,10 @@ button, input, select { font: inherit; color: inherit; }
 .ocena-legenda { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 6px 0 4px; padding-top: 5px; border-top: 1px solid var(--ivica); font-size: 12px; color: var(--tekst); }
 .ocena-legenda span { display: inline-flex; align-items: center; gap: 5px; }
 .ocena-legenda .dugme { margin-left: auto; font-size: 12px; }
+/* objasnjenje poredjenja: otvoreno na laptopu, sklopljeno na telefonu (app.js MALI_EKRAN) */
+.ocena-napomena { margin-top: 4px; }
+.ocena-napomena summary { cursor: pointer; font-size: 12px; color: var(--tiho); padding: 2px 0; }
+.ocena-napomena[open] summary { display: none; }
 .leg-nd, .leg-vk { display: inline-block; width: 18px; height: 0; vertical-align: middle; }
 .leg-nd { border-top: 3px dashed #ff4d4d; }
 .leg-vk { border-top: 3px solid #ff9f1c; }
@@ -97,8 +101,10 @@ button, input, select { font: inherit; color: inherit; }
   .traka .dugme { min-height: 30px; padding: 3px 8px; font-size: 13px; }
   .koordinate { top: 6px; left: 6px; bottom: auto; font-size: 11px; }
   .oznake-cip { top: 6px; right: 6px; min-height: 24px; padding: 0 7px; font-size: 11px; }
-  .ocena { left: 6px; right: 6px; top: 28px; max-width: none; max-height: 55%; font-size: 12.5px; padding: 6px 8px; }
+  .ocena { left: 6px; right: 6px; top: 28px; max-width: none; max-height: 45%; font-size: 12.5px; padding: 5px 8px; }
   .ocena .poeni { font-size: 18px; }
+  .ocena-napomena[open] summary { display: list-item; }
+  .ocena-legenda { margin: 4px 0 2px; padding-top: 4px; }
   .prekidaci, .alati { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
   .prekidaci::-webkit-scrollbar, .alati::-webkit-scrollbar { display: none; }
   .prekidaci .razmak { display: none; }
@@ -117,6 +123,38 @@ button, input, select { font: inherit; color: inherit; }
   .dlg-dugmad { justify-content: stretch; }
   .dlg-dugmad .dugme { min-height: 40px; flex: 1 1 auto; }
   .dlg-dugmad .dugme.naglasak { flex: 1 1 100%; min-height: 46px; font-size: 16px; }
+}
+/* Polozen telefon (nizak ekran): zaglavlje i svaki red donjeg panela staju u po jedan red, da platnu ostane visina
+   (cas 07.12.2026: na 667x375 platno je bilo visoko 121 px). Vazi i za siri polozen telefon (npr. 844x390),
+   koji ne ulazi u pravilo za uzak ekran iznad; zato se ovde ponavlja sve sto je potrebno. */
+@media (max-height: 500px) {
+  .traka { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; padding: 2px 6px; gap: 4px 6px; }
+  .traka::-webkit-scrollbar { display: none; }
+  .traka > * { flex: none; }
+  .logo { display: none; }
+  .polje { font-size: 13px; }
+  .polje select { flex: none; max-width: 170px; overflow: hidden; text-overflow: ellipsis; }
+  .traka .dugme { min-height: 30px; padding: 2px 8px; font-size: 13px; white-space: nowrap; }
+  .donje { padding: 2px 6px calc(2px + env(safe-area-inset-bottom)); gap: 2px; }
+  .prekidaci, .alati { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .prekidaci::-webkit-scrollbar, .alati::-webkit-scrollbar { display: none; }
+  .prekidaci .razmak { display: none; }
+  .prek, .izbor, .alat, .grupa { flex: none; }
+  .prek, .izbor, .alat { min-height: 32px; padding: 2px 8px; white-space: nowrap; }
+  .istorija { height: 1.25em; max-height: none; font-size: 11px; }
+  .komandna { flex-wrap: nowrap; gap: 4px 6px; }
+  .upit { flex: 0 1 auto; max-width: 48%; font-size: 12.5px; line-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .opcije { flex: 0 1 auto; max-width: 50%; gap: 3px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .opcije::-webkit-scrollbar { display: none; }
+  .opcije button { flex: none; min-height: 30px; min-width: 32px; padding: 2px 6px; font-size: 13px; white-space: nowrap; }
+  .unos { flex: 1 1 96px; min-width: 96px; min-height: 32px; padding: 3px 7px; font-size: 13px; }
+  /* zadatak i kartica ocene stoje desno preko platna, pune visine: polozen ekran ima sirinu, a nema visinu */
+  .zadatak { position: absolute; left: auto; right: 0; top: 0; bottom: 0; width: min(46%, 380px); max-width: none; max-height: none; border-left: 2px solid var(--akcent); border-bottom: 0; z-index: 4; }
+  .koordinate { top: 6px; left: 6px; bottom: auto; font-size: 11px; }
+  .oznake-cip { top: 6px; right: 6px; min-height: 24px; padding: 0 7px; font-size: 11px; }
+  .ocena { left: auto; right: 6px; top: 6px; max-width: min(290px, 44%); max-height: calc(100% - 12px); font-size: 12.5px; padding: 5px 8px; }
+  .ocena .poeni { font-size: 18px; }
+  .ocena-napomena[open] summary { display: list-item; }
 }
 .telefon { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 6px 0; }
 .telefon svg { width: 168px; height: 168px; border-radius: 4px; flex: none; }

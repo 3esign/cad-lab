@@ -1081,9 +1081,16 @@ const KOTA = require('./kota');
 
 /* ------------------------------------------------------------------ WRITE */
 
+/** R12 DXF je ASCII: slovo van ASCII (š, ć, č, ž, đ...) ide kao \U+XXXX, kako ga AutoCAD pise i cita u DXF-u
+ *  pre 2007 (do 08.12.2026 pisano je "?", pa je "Špadijer" u zaglavlju postajao "?padijer"). Kontrolni znak ostaje "?". */
 function dxfEscape(s) {
-  return String(s).replace(/\r?\n/g, ' ').replace(/[^\x20-\x7E]/g, '?');
+  return String(s).replace(/\r?\n/g, ' ').replace(/[^\x20-\x7E]/g, (c) => {
+    const k = c.charCodeAt(0);
+    return k < 0x20 || k === 0x7F ? '?' : '\\U+' + k.toString(16).toUpperCase().padStart(4, '0');
+  });
 }
+/** Tekst iz DXF-a: \U+XXXX -> slovo (obrnuto od dxfEscape; isto pise i AutoCAD u R12 DXF-u). */
+const izUnicodeKoda = (t) => String(t).replace(/\\U\+([0-9A-Fa-f]{4})/g, (_, h) => String.fromCharCode(parseInt(h, 16)));
 
 /** Pair helper: {code, value} */
 const P = (code, value) => ({ code, value });
@@ -1607,7 +1614,7 @@ function parseDxfDoc(text) {
       case 210: ocs().x = broj(value); break;
       case 220: ocs().y = broj(value); break;
       case 230: ocs().z = broj(value); break;
-      case 1: cur.text = value; break;
+      case 1: cur.text = izUnicodeKoda(value); break;
       default: break;
     }
   }
@@ -4361,7 +4368,7 @@ function zamenaTeksta(tekst) {
   const t = String(tekst || '');
   if (!t.trim()) return null;
   const cist = t.replace(/\\[A-Za-z][^;\\]*;/g, '').replace(/[{}]/g, '');
-  const precnik = /%%c|Ø|\\U\+2205/i.test(cist);
+  const precnik = /%%c|Ø|∅|\\U\+2205/i.test(cist);   // ∅ = \U+2205 posle citanja DXF-a (core/dxf.js izUnicodeKoda)
   if (t.includes('<>')) return precnik ? { broj: null, precnik: true, tekst: t } : null;
   const m = cist.replace(/%%[cdp]/gi, ' ').match(/-?\d+(?:[.,]\d+)?/);
   return { broj: m ? parseFloat(m[0].replace(',', '.')) : null, precnik, tekst: t };
@@ -4942,14 +4949,18 @@ function proveri(tekst) {
   } catch (e) { greske.push('crtez.dxf nije citljiv: ' + e.message); }
   // zaglavlje je izvor indeksa/vezbe, ne crtez: proverava se samo saglasnost (F21) — atributi u DXF-u
   // moraju odgovarati manifestu, a crtez.json (kad ga nosi, od F21) atributima u DXF-u
+  // Paket iz studija pre 08.12.2026 nosi slova van ASCII kao "?" (stari R12 pisac): "Natasa ?padijer" je isti
+  // tekst kao "Natasa Špadijer" i nije greska studenta (cas 07.12.2026: 16 od 64 predaja).
+  const staroAscii = (t) => String(t).replace(/[^\x20-\x7E]/g, '?');
+  const istoPolje = (dxf, izvor) => dxf === izvor || dxf === staroAscii(izvor);
   if (zagDxf) {
-    if (m.indeks && zagDxf.INDEKS !== undefined && zagDxf.INDEKS !== String(m.indeks)) greske.push(`zaglavlje: atribut INDEKS u crtez.dxf je "${zagDxf.INDEKS}", a manifest kaze "${m.indeks}"`);
-    if (m.vezba && zagDxf.VEZBA !== undefined && zagDxf.VEZBA !== String(m.vezba)) greske.push(`zaglavlje: atribut VEZBA u crtez.dxf je "${zagDxf.VEZBA}", a manifest kaze "${m.vezba}"`);
+    if (m.indeks && zagDxf.INDEKS !== undefined && !istoPolje(zagDxf.INDEKS, String(m.indeks))) greske.push(`zaglavlje: atribut INDEKS u crtez.dxf je "${zagDxf.INDEKS}", a manifest kaze "${m.indeks}"`);
+    if (m.vezba && zagDxf.VEZBA !== undefined && !istoPolje(zagDxf.VEZBA, String(m.vezba))) greske.push(`zaglavlje: atribut VEZBA u crtez.dxf je "${zagDxf.VEZBA}", a manifest kaze "${m.vezba}"`);
   }
   if (zagJson) {
     if (!zagDxf) greske.push('crtez.json ima zaglavlje, a crtez.dxf nema blok ZAGLAVLJE sa atributima');
     else for (const p of zagJson.polja) {
-      if (p && p.oznaka && zagDxf[p.oznaka] !== undefined && zagDxf[p.oznaka] !== String(p.vrednost || '')) {
+      if (p && p.oznaka && zagDxf[p.oznaka] !== undefined && !istoPolje(zagDxf[p.oznaka], String(p.vrednost || ''))) {
         greske.push(`zaglavlje: atribut ${p.oznaka} u crtez.dxf je "${zagDxf[p.oznaka]}", u crtez.json "${p.vrednost || ''}"`);
       }
     }

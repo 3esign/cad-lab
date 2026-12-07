@@ -352,14 +352,18 @@ function proveri(tekst) {
   } catch (e) { greske.push('crtez.dxf nije citljiv: ' + e.message); }
   // zaglavlje je izvor indeksa/vezbe, ne crtez: proverava se samo saglasnost (F21) — atributi u DXF-u
   // moraju odgovarati manifestu, a crtez.json (kad ga nosi, od F21) atributima u DXF-u
+  // Paket iz studija pre 08.12.2026 nosi slova van ASCII kao "?" (stari R12 pisac): "Natasa ?padijer" je isti
+  // tekst kao "Natasa Špadijer" i nije greska studenta (cas 07.12.2026: 16 od 64 predaja).
+  const staroAscii = (t) => String(t).replace(/[^\x20-\x7E]/g, '?');
+  const istoPolje = (dxf, izvor) => dxf === izvor || dxf === staroAscii(izvor);
   if (zagDxf) {
-    if (m.indeks && zagDxf.INDEKS !== undefined && zagDxf.INDEKS !== String(m.indeks)) greske.push(`zaglavlje: atribut INDEKS u crtez.dxf je "${zagDxf.INDEKS}", a manifest kaze "${m.indeks}"`);
-    if (m.vezba && zagDxf.VEZBA !== undefined && zagDxf.VEZBA !== String(m.vezba)) greske.push(`zaglavlje: atribut VEZBA u crtez.dxf je "${zagDxf.VEZBA}", a manifest kaze "${m.vezba}"`);
+    if (m.indeks && zagDxf.INDEKS !== undefined && !istoPolje(zagDxf.INDEKS, String(m.indeks))) greske.push(`zaglavlje: atribut INDEKS u crtez.dxf je "${zagDxf.INDEKS}", a manifest kaze "${m.indeks}"`);
+    if (m.vezba && zagDxf.VEZBA !== undefined && !istoPolje(zagDxf.VEZBA, String(m.vezba))) greske.push(`zaglavlje: atribut VEZBA u crtez.dxf je "${zagDxf.VEZBA}", a manifest kaze "${m.vezba}"`);
   }
   if (zagJson) {
     if (!zagDxf) greske.push('crtez.json ima zaglavlje, a crtez.dxf nema blok ZAGLAVLJE sa atributima');
     else for (const p of zagJson.polja) {
-      if (p && p.oznaka && zagDxf[p.oznaka] !== undefined && zagDxf[p.oznaka] !== String(p.vrednost || '')) {
+      if (p && p.oznaka && zagDxf[p.oznaka] !== undefined && !istoPolje(zagDxf[p.oznaka], String(p.vrednost || ''))) {
         greske.push(`zaglavlje: atribut ${p.oznaka} u crtez.dxf je "${zagDxf[p.oznaka]}", u crtez.json "${p.vrednost || ''}"`);
       }
     }

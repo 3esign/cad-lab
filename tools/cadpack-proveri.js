@@ -85,7 +85,11 @@ for (const r of rezultati) {
 if (kaoJson) { console.log(JSON.stringify(rezultati.map(({ ent, ...r }) => r), null, 1)); }
 else {
   console.table(rezultati.map((r) => ({
-    fajl: r.fajl, indeks: r.indeks, vezba: r.vezba, poeni: r.ocena ? r.ocena.poeni : '-', kote: r.kote ? r.kote.poeni : '-',
+    fajl: r.fajl, indeks: r.indeks, vezba: r.vezba, poeni: r.ocena ? r.ocena.poeni : '-',
+    // poeni = pokrivenost - kazna za visak: 0 poena uz pokrivenost 23 % i 900 mm viska nije isto sto i prazan crtez
+    'pokr %': r.ocena && r.ocena.pokrivenost != null ? Math.round(r.ocena.pokrivenost * 100) : '-',
+    'visak mm': r.ocena && r.ocena.visak != null ? Math.round(r.ocena.visak) : '-',
+    kote: r.kote ? r.kote.poeni : '-',
     pogledi: r.ocena ? ['nacrt', 'tlocrt', 'bokocrt'].map((p) => (r.ocena.pogledi[p] ? '✓' : '✗')).join('') : '-',
     min: r.dnevnik ? r.dnevnik.trajanje_min : '-', provera: r.dnevnik ? r.dnevnik.provera : '-',
     poreklo: r.poreklo ? DWG.opisPorekla(r.poreklo) : '-',
@@ -105,7 +109,7 @@ else {
 
 // ------------------------------------------------------------ CSV (Excel: ; i BOM)
 if (csvIzlaz) {
-  const zag = ['fajl', 'indeks', 'vezba', 'poeni', 'kote', 'tacno', 'nacrt', 'tlocrt', 'bokocrt', 'linija', 'trajanje_min', 'provera', 'undo', 'sesija', 'ispravan', 'greske', 'upozorenja', 'poreklo_tdcreate', 'poreklo_datum', 'poreklo_fingerprint', 'poreklo_logfileon', 'poreklo_greske', 'log_komande', 'log_jedinstvene', 'log_top', 'log_ima_crtanje', 'sumnjiv_sa', 'modus_parova', 'modus_paketa'];
+  const zag = ['fajl', 'indeks', 'vezba', 'poeni', 'kote', 'tacno', 'nacrt', 'tlocrt', 'bokocrt', 'linija', 'trajanje_min', 'provera', 'undo', 'sesija', 'ispravan', 'greske', 'upozorenja', 'poreklo_tdcreate', 'poreklo_datum', 'poreklo_fingerprint', 'poreklo_logfileon', 'poreklo_greske', 'log_komande', 'log_jedinstvene', 'log_top', 'log_ima_crtanje', 'sumnjiv_sa', 'modus_parova', 'modus_paketa', 'pokrivenost', 'visak_mm', 'prazni_pogledi'];
   const q = (v) => { const s = v == null ? '' : String(v); return /[;"\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
   const redovi = rezultati.map((r) => [r.fajl, r.indeks, r.vezba, r.ocena && r.ocena.poeni, r.kote && r.kote.poeni, r.ocena && r.ocena.tacno,
     ...['nacrt', 'tlocrt', 'bokocrt'].map((p) => r.ocena && r.ocena.pogledi[p]), r.ocena && r.ocena.linija,
@@ -115,7 +119,9 @@ if (csvIzlaz) {
     r.logDnevnik && r.logDnevnik.komande, r.logDnevnik && r.logDnevnik.jedinstvene, r.logDnevnik && r.logDnevnik.top.map(([i, n]) => i + 'x' + n).join(','), r.logDnevnik && r.logDnevnik.imaCrtanje,
     (r.slicnostSa || []).map((s) => s.fajl + ' ' + s.slicnost).join(' | '),
     (r.slicnostSa || []).map((s) => s.fajl + '·' + s.slicnost + '·' + (s.modus || '-')).join(' | '),
-    r.modusPaketa ? MN.opisModusa(r.modusPaketa) : ''].map(q).join(';'));
+    r.modusPaketa ? MN.opisModusa(r.modusPaketa) : '',
+    // nove kolone idu na kraj, da postojece tabele ostanu citljive
+    r.ocena && r.ocena.pokrivenost, r.ocena && r.ocena.visak, r.ocena && r.ocena.razlika ? r.ocena.razlika.prazni.join(' ') : ''].map(q).join(';'));
   fs.writeFileSync(csvIzlaz, '﻿' + [zag.join(';'), ...redovi].join('\r\n') + '\r\n');
   console.log('CSV:', path.resolve(csvIzlaz));
 }
