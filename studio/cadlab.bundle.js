@@ -2474,6 +2474,16 @@ function okvirMin(segs, lukovi) {
   if (!segs.length) for (const l of lukovi || []) for (const p of tackeLuka(l)) { mx = Math.min(mx, p.x); my = Math.min(my, p.y); }
   return { x: isFinite(mx) ? mx : 0, y: isFinite(my) ? my : 0 };
 }
+/** Spoljne mere pogleda (sirina i visina u mm): vidljive i nevidljive linije i lukovi; ose ne ulaze (slobodan prepust). */
+function merePogleda(pogled) {
+  if (!pogled) return null;
+  let minx = Infinity, miny = Infinity, maxx = -Infinity, maxy = -Infinity;
+  const dodaj = (x, y) => { if (x < minx) minx = x; if (y < miny) miny = y; if (x > maxx) maxx = x; if (y > maxy) maxy = y; };
+  for (const s of [...(pogled.vidljive || []), ...(pogled.nevidljive || [])]) { dodaj(s.x1, s.y1); dodaj(s.x2, s.y2); }
+  for (const l of sviLukovi(pogled)) for (const p of tackeLuka(l)) dodaj(p.x, p.y);
+  if (!isFinite(minx)) return null;
+  return { sirina: +(maxx - minx).toFixed(1), visina: +(maxy - miny).toFixed(1) };
+}
 const pomeri = (segs, o) => segs.map((s) => ({ x1: s.x1 - o.x, y1: s.y1 - o.y, x2: s.x2 - o.x, y2: s.y2 - o.y }));
 const pomeriLukove = (lukovi, o) => (lukovi || []).map((l) => ({ ...l, cx: l.cx - o.x, cy: l.cy - o.y }));
 const lukoviTipa = (pogled, tip) => (pogled && pogled.lukovi && pogled.lukovi[tip]) || [];
@@ -2506,6 +2516,7 @@ function oceni(ocekivano, predato) {
     // pomak: donji levi ugao PREDATOG pogleda; komad + pomak = mesto na crtezu studenta (pregled razlike)
     r.pomak = { x: o.x, y: o.y };
     r.prazan = !TIPOVI.some((tip) => (p[tip] || []).length || lukoviTipa(p, tip).length);
+    r.mere = { ocekivano: merePogleda(e), predato: merePogleda(p) };
     pogledi[ime] = r;
   }
   const pokrivenost = ukupno ? pogodjeno / ukupno : 1;
@@ -2538,7 +2549,7 @@ function razlikaNaCrtezu(rez) {
   return { komadi, prazni };
 }
 
-module.exports = { oceni, razlikaNaCrtezu, normalizuj, nepokriveno, normalizujLukove, nepokrivenoLukovi, TOL, OSA_SLOBODNO, TIPOVI };
+module.exports = { oceni, razlikaNaCrtezu, merePogleda, normalizuj, nepokriveno, normalizujLukove, nepokrivenoLukovi, TOL, OSA_SLOBODNO, TIPOVI };
 
 };
   defs["katalog/svg.js"] = function (module, exports, require) {

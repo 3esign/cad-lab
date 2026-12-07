@@ -41,6 +41,7 @@
     kursor: { x: 0, y: 0 }, ekran: { x: 0, y: 0 }, snap: null, imaKursor: false,
     kom: null, poslednjaKom: null, lupa: null,
     ocekivano: null, telo: null, v: null,
+    proveraRazlika: null,
   };
   const W = () => platno.clientWidth, H = () => platno.clientHeight;
 
@@ -119,7 +120,7 @@
     if (v.uputstvo) { const a = document.createElement('a'); a.href = v.uputstvo; a.target = '_blank'; a.rel = 'noopener'; a.textContent = ' Koraci vežbe →'; $('zadatakCilj').appendChild(a); }
     $('zadatakSvg').innerHTML = v.ravna ? RV.svgRavne(v) : SVG.listZadatka(v, S.telo, { indeks: S.indeks });
     upisi('cadlab.indeks', S.indeks); upisi('cadlab.vezba', S.vezba);
-    preseliStariKljuc(); ucitajCrtez(); prekiniKom(); $('ocena').hidden = true;
+    preseliStariKljuc(); ucitajCrtez(); prekiniKom(); ocistiProveru();
     zumVezba();
     zapisi('vezba', { parametri: par, studio: VERZIJA });
     poruka(v.ravna ? `Vežba ${v.id} (${v.naziv}) za indeks ${S.indeks}. Crtaj pločicu korak po korak; mere su u zadatku.`
@@ -130,9 +131,14 @@
   const uEkran = (p, V = S.view, ox = W() / 2, oy = H() / 2) => ({ x: ox + (p.x - V.vx) * V.s, y: oy - (p.y - V.vy) * V.s });
   const uSvet = (q) => ({ x: S.view.vx + (q.x - W() / 2) / S.view.s, y: S.view.vy - (q.y - H() / 2) / S.view.s });
 
+  let cekaZum = null;
   function zumOkvir(minx, miny, maxx, maxy) {
     const w = Math.max(maxx - minx, 10), h = Math.max(maxy - miny, 10);
-    S.view.s = Math.min(W() / (w * 1.25), H() / (h * 1.25));
+    const pw = W(), ph = H();
+    // u polozenom telefonu sa tastaturom platno moze pasti na 0 px: ne postavljaj s = 0, vec odlozi dok se ne otvori
+    if (pw < 20 || ph < 20) { cekaZum = [minx, miny, maxx, maxy]; return; }
+    cekaZum = null;
+    S.view.s = Math.max(0.05, Math.min(200, Math.min(pw / (w * 1.25), ph / (h * 1.25))));
     S.view.vx = (minx + maxx) / 2; S.view.vy = (miny + maxy) / 2;
     crtaj();
   }
@@ -215,10 +221,16 @@
     const dpr = window.devicePixelRatio || 1, w = W(), h = H();
     if (!w || !h) return;   // platno trenutno nije prikazano
     // gornja ivica crteza ostaje na mestu kad platno promeni visinu (crtez ne skace pri svakom upitu)
-    if (mera.h && h !== mera.h) S.view.vy -= (h - mera.h) / (2 * S.view.s);
+    if (mera.h && h !== mera.h && S.view.s > 0) S.view.vy -= (h - mera.h) / (2 * S.view.s);
     mera = { w, h, dpr };
     platno.width = Math.round(w * dpr); platno.height = Math.round(h * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (cekaZum && w >= 20 && h >= 20) {
+      const [minx, miny, maxx, maxy] = cekaZum; cekaZum = null;
+      const zw = Math.max(maxx - minx, 10), zh = Math.max(maxy - miny, 10);
+      S.view.s = Math.max(0.05, Math.min(200, Math.min(w / (zw * 1.25), h / (zh * 1.25))));
+      S.view.vx = (minx + maxx) / 2; S.view.vy = (miny + maxy) / 2;
+    }
   }
   /** Deo sveta (mm) koji se vidi na platnu: odseca beskonacne prave i mrezu. */
   const okvirPogleda = (V, ox, oy, w, h) => ({ minx: V.vx - ox / V.s, maxx: V.vx + (w - ox) / V.s, miny: V.vy - (h - oy) / V.s, maxy: V.vy + oy / V.s });
@@ -282,6 +294,36 @@
         ctx.fillText(p.natpis, q0.x + 1.5 * V.s, q0.y);
         ctx.fillText(p.vrednost, q0.x + zg.kolona * V.s, q0.y);
       }
+    }
+    // vizuelni prikaz razlike iz "Proveri": narandzasto = visak, crveno isprekidano = nedostaje
+    if (S.proveraRazlika && S.proveraRazlika.komadi.length) {
+      ctx.save();
+      ctx.lineCap = 'round';
+      for (const vrsta of ['visak', 'nedostaje']) {
+        const lista = S.proveraRazlika.komadi.filter((x) => x.vrsta === vrsta);
+        if (!lista.length) continue;
+        const nd = vrsta === 'nedostaje';
+        ctx.strokeStyle = nd ? '#ff4d4d' : '#ff9f1c';
+        ctx.lineWidth = (nd ? 2.6 : 3.2) * debljina;
+        ctx.globalAlpha = nd ? 0.95 : 0.88;
+        ctx.setLineDash(nd ? [7 * debljina, 4 * debljina] : []);
+        for (const item of lista) {
+          if ('cx' in item) {
+            const c = E({ x: item.cx, y: item.cy }), rPx = item.r * V.s;
+            if (!(rPx > 0.5)) continue;
+            let ras = item.do - item.od;
+            while (ras <= 0) ras += 360;
+            ctx.beginPath();
+            if (ras >= 359.99) ctx.arc(c.x, c.y, rPx, 0, Math.PI * 2);
+            else ctx.arc(c.x, c.y, rPx, -item.od * Math.PI / 180, -item.do * Math.PI / 180, true);
+            ctx.stroke();
+          } else {
+            const a = E({ x: item.x1, y: item.y1 }), b = E({ x: item.x2, y: item.y2 });
+            ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+          }
+        }
+      }
+      ctx.restore();
     }
     // gumena linija komande
     const k = S.kom, cur = tackaKursora();
@@ -513,22 +555,54 @@
 
   // ------------------------------------------------------------ auto-provera
   function predato() { return PK.predatoIzEntiteta(S.ent); }
+  const fmtMera = (v) => (Math.abs(v - Math.round(v)) < 0.05 ? String(Math.round(v)) : String(+v.toFixed(1)));
+  const tekstMera = (m) => `${fmtMera(m.sirina)}×${fmtMera(m.visina)}`;
+  function osveziOznakeCip() {
+    const ima = !!(S.proveraRazlika && S.proveraRazlika.komadi.length);
+    $('sakrijOznake').hidden = !ima || !$('ocena').hidden;
+  }
+  function ocistiProveru() {
+    S.proveraRazlika = null;
+    $('ocena').hidden = true;
+    osveziOznakeCip();
+    crtaj();
+  }
   $('btnProveri').onclick = () => {
     const r = G.oceni(S.ocekivano, predato());
+    const raz = G.razlikaNaCrtezu(r);
+    S.proveraRazlika = raz.komadi.length ? raz : null;
     const red = (ime, nat) => {
       const q = r.pogledi[ime];
+      if (q.tacno) return `<div class="ok">✓ ${nat}</div>`;
+      const mo = q.mere && q.mere.ocekivano, mp = q.mere && q.mere.predato;
+      if (q.prazan) return `<div class="ne">✗ ${nat} — nije nacrtan${mo ? ` (očekivano ${tekstMera(mo)} mm)` : ''}</div>`;
       const nd = G.TIPOVI.reduce((n, t) => n + q[t].nedostaje.length, 0), sv = G.TIPOVI.reduce((n, t) => n + q[t].suvisno.length, 0);
-      return `<div class="${q.tacno ? 'ok' : 'ne'}">${q.tacno ? '✓' : '✗'} ${nat}${q.tacno ? '' : ` — nedostaje ${nd}, višak ${sv}`}</div>`;
+      let mereHtml = '';
+      if (mo && mp) {
+        const razl = Math.abs(mp.sirina - mo.sirina) > 0.05 || Math.abs(mp.visina - mo.visina) > 0.05;
+        mereHtml = `<div class="ocena-mere${razl ? ' razlika' : ''}">tvoj ${tekstMera(mp)} mm · očekivano ${tekstMera(mo)} mm</div>`;
+      }
+      return `<div class="ne">✗ ${nat} — nedostaje ${nd}, višak ${sv}</div>${mereHtml}`;
     };
+    const imaNd = raz.komadi.some((k) => k.vrsta === 'nedostaje'), imaVk = raz.komadi.some((k) => k.vrsta === 'visak');
+    const legenda = raz.komadi.length
+      ? `<div class="ocena-legenda">${imaNd ? '<span><i class="leg-nd"></i>nedostaje</span>' : ''}${imaVk ? '<span><i class="leg-vk"></i>višak</span>' : ''}<button type="button" class="dugme malo" data-sakrij-oznake>Sakrij oznake</button></div>` : '';
     const kt = PK.oceniKoteStudija(S.ent, S.vezba, S.indeks);
     const kote = kt ? `<div class="${kt.poeni === 100 ? 'ok' : 'ne'}">${kt.poeni === 100 ? '✓' : '✗'} Kote: ${kt.poeni} / 100 (${kt.kota})</div>`
       + kt.greske.concat(kt.preporuke.map((p) => 'preporuka: ' + p)).map((g) => `<div class="sitno">${g.replace(/[<>&]/g, (z) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' })[z])}</div>`).join('') : '';
     const el = $('ocena');
-    el.innerHTML = `<div class="ocena-glava"><div class="poeni ${r.tacno ? 'ok' : ''}">${r.poeni} / 100</div><button type="button" class="dugme malo ocena-zatvori" aria-label="Zatvori ocenu">×</button></div>${S.v && S.v.ravna ? red('nacrt', 'Crtež') + '<div class="sitno">Crtež se poredi bez obzira gde je nacrtan. Obriši sve što nije deo pločice (npr. pravougaonik iz vežbe brisanja).</div>' : red('nacrt', 'Nacrt') + red('tlocrt', 'Tlocrt') + red('bokocrt', 'Bokocrt') + kote + '<div class="sitno">Pogled se poredi bez obzira gde je nacrtan; nevidljive ivice idu na sloj Nevidljive, ose na sloj Ose (prelaze konturu 2–5 mm). Kote (DLI) se hvataju OSNAP-om za ivice i ocenjuju posebno.</div>'}`;
+    el.innerHTML = `<div class="ocena-glava"><div class="poeni ${r.tacno ? 'ok' : ''}">${r.poeni} / 100</div><button type="button" class="dugme malo ocena-zatvori" aria-label="Zatvori ocenu">×</button></div>${S.v && S.v.ravna ? red('nacrt', 'Crtež') + legenda + '<div class="sitno">Crtež se poredi bez obzira gde je nacrtan. Obriši sve što nije deo pločice (npr. pravougaonik iz vežbe brisanja).</div>' : red('nacrt', 'Nacrt') + red('tlocrt', 'Tlocrt') + red('bokocrt', 'Bokocrt') + legenda + kote + '<div class="sitno">Pogled se poredi bez obzira gde je nacrtan; nevidljive ivice idu na sloj Nevidljive, ose na sloj Ose (prelaze konturu 2–5 mm). Kote (DLI) se hvataju OSNAP-om za ivice i ocenjuju posebno.</div>'}`;
     el.hidden = false;
+    osveziOznakeCip();
+    crtaj();
     zapisi('proveri', { poeni: r.poeni, tacno: r.tacno, pokrivenost: r.pokrivenost, visak: r.visak, entiteta: S.ent.length, ...(kt ? { kote: kt.poeni, kota: kt.kota } : {}) });
   };
-  $('ocena').onclick = () => { $('ocena').hidden = true; };
+  $('ocena').onclick = (ev) => {
+    if (ev.target && ev.target.closest && ev.target.closest('[data-sakrij-oznake]')) { ocistiProveru(); return; }
+    $('ocena').hidden = true;
+    osveziOznakeCip();
+  };
+  $('sakrijOznake').onclick = ocistiProveru;
 
   // ------------------------------------------------------------ dnevnik dijalog
   const dlg = $('dnevnikDlg');
@@ -613,6 +687,7 @@
   $('predajPaket').onclick = () => {
     if (!S.indeks.trim() || S.indeks.trim().toLowerCase() === 'primer') { poruka('Pre predaje upiši svoj broj indeksa gore levo.'); dlg.close(); inIndeks.focus(); return; }
     const p = paket();
+    osveziDnevnik();
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([p.tekst], { type: 'application/json' }));
     a.download = p.ime; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     const o = p.paket.manifest.ocena_studija;
@@ -641,10 +716,10 @@
     lista.unshift({ broj: pt.broj, vezba: pt.vezba, indeks: pt.indeks, vreme: pt.vreme, sha256: pt.sha256, ...(potpis ? { potpis } : {}) });
     upisi(SL.KLJUC_POTVRDA, JSON.stringify(lista.slice(0, 50)));
   }
-  /** Otisak crteza u ovom pregledacu (vezba, indeks, ime, objekti): isti crtez daje isti otisak. Sluzi samo za poruku
-   *  "ovaj crtez je vec primljen"; dokaz prijema je sha256 koji vraca server. */
+  /** Otisak crteza i paketa u ovom pregledacu (vezba, indeks, ime, objekti, nedelja 0): isti sadrzaj daje isti otisak.
+   *  Sluzi samo za poruku "ovaj crtez je vec primljen"; dokaz prijema je sha256 koji vraca server. */
   function potpisCrteza() {
-    const s = JSON.stringify([S.vezba, SL.kljucIndeksa(S.indeks), S.ime, S.ent]);
+    const s = JSON.stringify([S.vezba, SL.kljucIndeksa(S.indeks), S.ime, S.ent, nedelja0ZaPaket()]);
     let h = 5381;
     for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0;
     return h.toString(36) + '.' + s.length;
@@ -710,7 +785,7 @@
         const cuva = uRed(pr, p, potpis);
         slanjeInfo(e.message + (cuva ? ' Crtež čeka u ovom pregledaču i šalje se sam kad otvoriš studio, a server bude dostupan. Rezerva: Preuzmi .cadpack i pošalji ga mejlom.' : ' Preuzmi .cadpack i pošalji ga mejlom.'), 'lose');
       } else slanjeInfo(e.message, 'lose');
-    } finally { saljem = false; $('posaljiProfesoru').disabled = false; }
+    } finally { saljem = false; $('posaljiProfesoru').disabled = false; osveziDnevnik(); }
   }
   $('posaljiProfesoru').onclick = posaljiProfesoru;
   /** Paketi koji nisu otišli (server nedostupan) šalju se pri otvaranju studija; poruka ide na platno. */
@@ -750,7 +825,7 @@
     polje.hidden = false;
     zapisi('na-telefon', { url });
   };
-  $('obrisiCrtez').onclick = () => { M.snimak(); S.ent = []; M.posle('novi-crtez', {}); crtaj(); dlg.close(); };
+  $('obrisiCrtez').onclick = () => { M.snimak(); S.ent = []; M.posle('novi-crtez', {}); ocistiProveru(); dlg.close(); };
 
   // ------------------------------------------------------------ start
   /** Platno se ponovo meri cim mu se velicina promeni, ma sta bio uzrok; crta se odmah, u istom okviru (bez treptaja). */
@@ -786,7 +861,7 @@
   inIndeks.value = S.indeks; selV.value = S.vezba;
   velicina(); ucitajVezbu(); osveziUpit(); osveziPrijavu(); posaljiIzReda();
   // ulaz za automatske provere (headless): window.cadlabStudio
-  window.cadlabStudio = { S, VERZIJA, vidljivo, potpisCrteza, prikaziPotvrdu, predaj, tacka, pokreni, predato, paket, kljuc, okvirCrtanja, zaglavlje: () => zaglavljeStudija(), pregled: (p) => M.pregled(p, okvirPogleda(S.view, W() / 2, H() / 2, W(), H())), prozor: (p) => M.prozor(p), oceni: () => G.oceni(S.ocekivano, predato()), oceniKote: () => PK.oceniKoteStudija(S.ent, S.vezba, S.indeks), upisiIme, otvoriUredjivac, poljeNaEkranu, poljeZaglavljaNa, psvtKljuc: kljucPsvt, psvtStanje, psvtOceni, nedelja0ZaPaket, posaljiProfesoru, prijavaStudija };
+  window.cadlabStudio = { S, VERZIJA, vidljivo, potpisCrteza, prikaziPotvrdu, zumOkvir, zumSve, ocistiProveru, razlika: () => S.proveraRazlika, predaj, tacka, pokreni, predato, paket, kljuc, okvirCrtanja, zaglavlje: () => zaglavljeStudija(), pregled: (p) => M.pregled(p, okvirPogleda(S.view, W() / 2, H() / 2, W(), H())), prozor: (p) => M.prozor(p), oceni: () => G.oceni(S.ocekivano, predato()), oceniKote: () => PK.oceniKoteStudija(S.ent, S.vezba, S.indeks), upisiIme, otvoriUredjivac, poljeNaEkranu, poljeZaglavljaNa, psvtKljuc: kljucPsvt, psvtStanje, psvtOceni, nedelja0ZaPaket, posaljiProfesoru, prijavaStudija };
   // samoproba sama otkuca resenje vezbe: ucitava se samo lokalno (fajl ili localhost), nikad sa javne adrese
   if (LOKALNO && /[?&]proba=1/.test(location.search)) { const sc = document.createElement('script'); sc.src = 'proba.js'; document.body.appendChild(sc); }
 })();

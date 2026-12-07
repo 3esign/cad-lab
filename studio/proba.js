@@ -324,6 +324,46 @@
     ok('F37 predaja: dnevnik je sklopljen, potvrda „✓ Primljeno“ sa brojem predaje stoji iznad dugmadi, a dnevnik ispod njih',
       sklopljen && bezPotvrde && vidljiva && /✓ Primljeno/.test(tekstPotvrde) && /predaja br\. 7/.test(tekstPotvrde) && ispredDugmadi,
       { sklopljen, bezPotvrde, vidljiva, tekstPotvrde, ispredDugmadi });
+    // F38: vizuelni prikaz razlike i mera u "Proveri", potpisCrteza sa Nedeljom 0 i zastita zumOkvir pri H=0
+    const ent38 = S.ent.slice(), view38 = { ...S.view };
+    const idxLin = S.ent.findIndex((e) => e.type === 'LINE' && e.pogled === 'nacrt' && e.layer === 'VIDLJIVE');
+    if (idxLin >= 0) S.ent.splice(idxLin, 1);
+    S.ent.push({ id: 'F38V', type: 'LINE', layer: 'VIDLJIVE', pogled: 'nacrt', p1: { x: 2, y: 2 }, p2: { x: 9, y: 7 } });
+    el('btnProveri').click();
+    A.okvirCrtanja();
+    const raz38 = A.razlika(), ocEl = el('ocena'), cipEl = el('sakrijOznake');
+    const imaNd = !!(raz38 && raz38.komadi.some((k) => k.vrsta === 'nedostaje'));
+    const imaVk = !!(raz38 && raz38.komadi.some((k) => k.vrsta === 'visak'));
+    const imaMere = /tvoj \d/.test(ocEl.textContent) && /očekivano \d/.test(ocEl.textContent);
+    const imaLeg = !!ocEl.querySelector('[data-sakrij-oznake]') && cipEl.hidden;
+    ocEl.click();   // zatvara karticu, oznake ostaju i cip se pokazuje
+    const cipVidljiv = ocEl.hidden && !cipEl.hidden && !!A.razlika();
+    cipEl.click();  // brise oznake i sakriva cip
+    const cipUgasio = !A.razlika() && cipEl.hidden;
+    S.ent = ent38;
+    el('btnProveri').click();
+    const tacnoBezOznaka = !A.razlika() && cipEl.hidden;
+    ocEl.hidden = true;
+    ok('F38 provera: razlika na platnu (nedostaje + višak), mere pogleda, zatvaranje ostavlja čip, Sakrij gasi oznake',
+      imaNd && imaVk && imaMere && imaLeg && cipVidljiv && cipUgasio && tacnoBezOznaka,
+      { imaNd, imaVk, imaMere, imaLeg, cipVidljiv, cipUgasio, tacnoBezOznaka });
+    const psvtPre38 = localStorage.getItem(A.psvtKljuc());
+    localStorage.removeItem(A.psvtKljuc());
+    const potpisBez = A.potpisCrteza();
+    A.psvtOceni(UPp.PITANJA.map((q) => q.tacan));
+    const potpisSa = A.potpisCrteza();
+    if (psvtPre38 == null) localStorage.removeItem(A.psvtKljuc()); else localStorage.setItem(A.psvtKljuc(), psvtPre38);
+    pl.style.height = '0px';
+    const visNula = pl.clientHeight;
+    A.zumOkvir(0, 0, 50, 50);
+    const sPriNuli = S.view.s;
+    pl.style.height = '';
+    A.okvirCrtanja();
+    const sPosle = S.view.s;
+    Object.assign(S.view, view38); A.okvirCrtanja();
+    ok('F38 sitnice: potpisCrteza prati Nedelju 0; zumOkvir ne postavlja s=0 kad je platno nulte visine',
+      potpisBez !== potpisSa && visNula === 0 && sPriNuli > 0 && isFinite(sPriNuli) && sPosle > 0 && isFinite(sPosle),
+      { potpisBez, potpisSa, visNula, sPriNuli, sPosle });
   } catch (e) { rez.greska = String(e && e.stack || e); }
   rez.prolazi = !rez.greska && rez.koraci.every((k) => k.ok);
   const pre = document.createElement('pre'); pre.id = 'proba-rezultat'; pre.textContent = JSON.stringify(rez); pre.hidden = true;

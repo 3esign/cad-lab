@@ -18,8 +18,8 @@ button, input, select { font: inherit; color: inherit; }
 
 .traka { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; padding: 6px 10px; background: var(--panel); border-bottom: 1px solid var(--ivica); }
 .logo { color: var(--akcent); letter-spacing: .02em; }
-.polje { display: flex; gap: 6px; align-items: center; font-size: 14px; color: var(--tiho); }
-.polje input, .polje select { background: var(--poz); border: 1px solid var(--ivica); border-radius: 6px; padding: 4px 6px; color: var(--tekst); }
+.polje { display: flex; gap: 6px; align-items: center; font-size: 14px; color: var(--tiho); max-width: 100%; min-width: 0; }
+.polje input, .polje select { background: var(--poz); border: 1px solid var(--ivica); border-radius: 6px; padding: 4px 6px; color: var(--tekst); max-width: 100%; min-width: 0; }
 .dugme { background: #263041; border: 1px solid var(--ivica); border-radius: 6px; padding: 5px 10px; cursor: pointer; min-height: 32px; }
 .dugme[aria-pressed="true"] { border-color: var(--akcent); }
 .dugme.naglasak { background: var(--akcent); color: #05121d; border-color: var(--akcent); font-weight: 600; }
@@ -35,6 +35,16 @@ button, input, select { font: inherit; color: inherit; }
 .ocena-zatvori { flex: none; }
 .ime-uredjivac { position: absolute; z-index: 3; background: var(--poz); color: var(--zuto); border: 1px solid var(--akcent); border-radius: 3px; padding: 0 3px; outline: none; }
 .ocena .ok { color: var(--dobro); } .ocena .ne { color: var(--lose); }
+.ocena-mere { font-size: 12px; color: var(--tiho); margin: 0 0 3px 14px; }
+.ocena-mere.razlika { color: var(--zuto); font-weight: 600; }
+.ocena-legenda { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 6px 0 4px; padding-top: 5px; border-top: 1px solid var(--ivica); font-size: 12px; color: var(--tekst); }
+.ocena-legenda span { display: inline-flex; align-items: center; gap: 5px; }
+.ocena-legenda .dugme { margin-left: auto; font-size: 12px; }
+.leg-nd, .leg-vk { display: inline-block; width: 18px; height: 0; vertical-align: middle; }
+.leg-nd { border-top: 3px dashed #ff4d4d; }
+.leg-vk { border-top: 3px solid #ff9f1c; }
+.oznake-cip { position: absolute; right: 8px; top: 8px; z-index: 3; background: rgba(28,34,44,.92); border-color: #ff4d4d; color: var(--tekst); font-size: 12px; }
+.oznake-cip[hidden] { display: none; }
 
 .zadatak { width: 38%; max-width: 520px; background: #f7f7f2; color: #1a1a1a; border-left: 1px solid var(--ivica); display: flex; flex-direction: column; overflow: auto; }
 .zadatak[hidden] { display: none; }
@@ -80,9 +90,11 @@ button, input, select { font: inherit; color: inherit; }
 @media (max-width: 760px) {
   .zadatak { position: absolute; left: 0; right: 0; top: 0; width: auto; max-width: none; max-height: 46%; border-left: 0; border-bottom: 2px solid var(--akcent); z-index: 4; }
   .traka { padding: 4px 6px; gap: 4px 6px; }
-  .polje { font-size: 13px; }
+  .polje { font-size: 13px; max-width: 100%; }
+  .polje select { flex: 1 1 auto; max-width: calc(100vw - 68px); overflow: hidden; text-overflow: ellipsis; }
   .traka .dugme { min-height: 30px; padding: 3px 8px; font-size: 13px; }
   .koordinate { top: 6px; left: 6px; bottom: auto; font-size: 11px; }
+  .oznake-cip { top: 6px; right: 6px; min-height: 24px; padding: 0 7px; font-size: 11px; }
   .ocena { left: 6px; right: 6px; top: 28px; max-width: none; max-height: 55%; font-size: 12.5px; padding: 6px 8px; }
   .ocena .poeni { font-size: 18px; }
   .prekidaci, .alati { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
@@ -95,9 +107,9 @@ button, input, select { font: inherit; color: inherit; }
   .istorija { height: 2.5em; max-height: none; font-size: 11px; }
   .komandna { gap: 4px 6px; }
   .upit { flex: 1 1 100%; font-size: 12.5px; line-height: 18px; }
-  .opcije { flex: 0 1 auto; max-width: 70%; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .opcije { flex: 0 1 auto; max-width: 100%; gap: 3px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
   .opcije::-webkit-scrollbar { display: none; }
-  .opcije button { flex: none; min-height: 34px; min-width: 38px; padding: 2px 9px; font-size: 13px; white-space: nowrap; }
+  .opcije button { flex: none; min-height: 34px; min-width: 32px; padding: 2px 6px; font-size: 13px; white-space: nowrap; }
   .unos { padding: 5px 7px; font-size: 13px; min-width: 96px; min-height: 36px; }
   .dlg { padding: 14px; }
   .dlg-dugmad { justify-content: stretch; }
