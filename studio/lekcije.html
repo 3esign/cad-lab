@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="sr-Latn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Lekcije za AutoCAD (Osnove računarstva, FGM): jedinice crteža, razmera i priprema za štampu, sa kalkulatorom razmere i samoproverom.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2314181f'/%3E%3Cpath d='M7 25V11h10v6h8v8z' fill='none' stroke='%234fb3ff' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E">
+<meta name="theme-color" content="#14181f">
+<title>Lekcije: jedinice, razmera, štampa · cad-lab studio</title>
+<link rel="stylesheet" href="studio.css?v=2deb03d27e">
+<style>
+  html, body { overflow: auto; height: auto; min-height: 100%; }
+  body { display: block; }
+  .uput { max-width: 780px; margin: 0 auto; padding: 18px 16px 48px; line-height: 1.55; font-size: 15px; }
+  .uput h1 { font-size: 23px; margin: 6px 0 2px; }
+  .uput .podnaslov { color: var(--tiho); margin: 0 0 14px; font-size: 14px; }
+  .uput h2 { font-size: 19px; margin: 34px 0 8px; padding-bottom: 5px; border-bottom: 1px solid var(--ivica); scroll-margin-top: 10px; }
+  .uput h3 { font-size: 15px; margin: 18px 0 4px; }
+  .uput p { margin: 6px 0; }
+  .uput ol, .uput ul { margin: 6px 0; padding-left: 22px; }
+  .uput li { margin: 0 0 5px; }
+  .uput a { color: var(--akcent); }
+  .uput .dugme { min-height: 40px; padding: 6px 14px; }
+  .uput a.dugme { text-decoration: none; display: inline-flex; align-items: center; color: var(--tekst); }
+  .uput a.dugme.naglasak { color: #05121d; }
+  .red { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 10px 0; }
+  .sadrzaj { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 12px 0 0; padding: 10px 12px; background: var(--panel); border: 1px solid var(--ivica); border-radius: 10px; font-size: 14px; }
+  .karta { background: var(--panel); border: 1px solid var(--ivica); border-radius: 10px; padding: 12px 14px; margin: 10px 0; }
+  .vazno { border-left: 3px solid var(--zuto); background: rgba(255, 209, 102, .08); border-radius: 0 6px 6px 0; padding: 8px 12px; margin: 10px 0; }
+  .zadatak-nedelje { border-left: 3px solid var(--akcent); background: rgba(79, 179, 255, .08); border-radius: 0 6px 6px 0; padding: 8px 12px; margin: 12px 0; }
+  code, kbd { font-family: ui-monospace, Consolas, monospace; background: var(--poz); border: 1px solid var(--ivica); border-radius: 4px; padding: 0 5px; white-space: nowrap; font-size: 13px; }
+  .tabela-okvir { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; }
+  th, td { text-align: left; vertical-align: top; padding: 6px 8px; border-bottom: 1px solid var(--ivica); }
+  th { color: var(--tiho); font-weight: 600; }
+  tr.istaknut td { background: rgba(79, 179, 255, .09); }
+  .sitno { color: var(--tiho); font-size: 13px; }
+  .oznaka-lekcije { display: inline-grid; place-items: center; min-width: 24px; height: 24px; border-radius: 50%; background: var(--akcent); color: #05121d; font-size: 14px; font-weight: 700; margin-right: 8px; }
+  /* kalkulator */
+  .kalk-polja { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px 12px; }
+  .kalk-polja label { display: flex; flex-direction: column; gap: 3px; font-size: 13px; color: var(--tiho); }
+  .kalk-polja select, .kalk-polja input { background: var(--poz); border: 1px solid var(--ivica); border-radius: 6px; padding: 8px 8px; color: var(--tekst); font-size: 16px; min-width: 0; width: 100%; }
+  table.ishod { margin-top: 10px; }
+  table.ishod th { width: 38%; color: var(--tekst); font-weight: 500; }
+  .vrednost { font-size: 16px; }
+  .vrednost code { font-size: 15px; }
+  #kSlika svg { display: block; width: 100%; max-width: 520px; height: auto; margin: 10px auto 4px; }
+  .status { font-size: 14px; min-height: 1.5em; margin: 8px 0 0; }
+  .status.dobro, .zasto.dobro { color: var(--dobro); }
+  .status.lose, .zasto.lose { color: var(--lose); }
+  /* samoprovera */
+  .pitanje-kviz { border: 1px solid var(--ivica); border-radius: 10px; margin: 10px 0; padding: 8px 12px 10px; min-width: 0; }
+  .pitanje-kviz legend { font-weight: 600; padding: 0 4px; }
+  .pitanje-kviz .broj { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #263041; color: var(--tekst); font-size: 12px; margin-right: 6px; }
+  .odgovori { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+  .uput .odgovor { text-align: left; min-height: 42px; white-space: normal; }
+  .odgovor.tacno { border-color: var(--dobro); background: rgba(76, 211, 138, .14); }
+  .odgovor.netacno { border-color: var(--lose); background: rgba(255, 107, 107, .12); }
+  .zasto { font-size: 14px; margin: 8px 0 0; }
+  @media print {
+    html, body { background: #fff !important; color: #000 !important; }
+    .uput { max-width: none; padding: 0; font-size: 12px; }
+    .uput a { color: #000; }
+    .karta, .sadrzaj, .vazno, .zadatak-nedelje, code, kbd { background: #fff !important; border-color: #999; color: #000; }
+    .red, .sadrzaj, #kalkulator-deo, #samoprovera-deo { display: none; }
+    th, table.ishod th { color: #000; }
+    h2 { break-after: avoid; } li, tr { break-inside: avoid; }
+  }
+</style>
+</head>
+<body>
+<main class="uput">
+  <h1>Jedinice, razmera i štampa u AutoCAD-u</h1>
+  <p class="podnaslov">Osnove računarstva · FGM Beograd. Tri kratke lekcije za projekat vikendice: kako se bira jedinica, šta znači 1:100 i kako crtež stiže na papir u tačnoj razmeri. Koraci su za AutoCAD 2025 na engleskom.</p>
+  <div class="red">
+    <a class="dugme naglasak" href="#kalkulator">Kalkulator razmere</a>
+    <a class="dugme" href="#samoprovera">Samoprovera</a>
+    <a class="dugme" href="uputstvo.html">Uputstvo za Studio</a>
+  </div>
+  <nav class="sadrzaj" aria-label="Sadržaj">
+    <a href="#jedinice">1. Jedinice</a>
+    <a href="#razmera">2. Razmera</a>
+    <a href="#stampa">3. Štampa</a>
+    <a href="#kalkulator">Kalkulator</a>
+    <a href="#greske">Česte greške</a>
+    <a href="#samoprovera">Samoprovera</a>
+  </nav>
+
+  <div class="zadatak-nedelje" id="zadatak">
+    <b>Zadatak za ponedeljak:</b> odštampan A4 sa tri varijante osnove vikendice od oko 40 m², nacrtane u AutoCAD-u, u razmeri <b>1:100</b>.
+    Najkraći put: crtaj u <b>centimetrima</b> (lekcija 1), pa štampaj po <a href="#brzi-put">brzom putu iz Modela</a> (lekcija 3). Konačni A3 ide preko <a href="#layout">Layout-a</a>.
+  </div>
+
+  <h2 id="jedinice"><span class="oznaka-lekcije">1</span>Jedinice</h2>
+  <p>AutoCAD ne zna za milimetre ni metre. On pamti samo <b>brojeve</b>: linija dužine 500 je 500 „jedinica“. Šta je jedna jedinica, odlučuješ ti, i toga se držiš u celom crtežu.</p>
+  <ul>
+    <li><b>Crta se uvek 1:1.</b> Zid od 8 m crtaš kao 8 m, ne kao umanjenu sliku. Razmera dolazi tek pri štampi.</li>
+    <li><b>Vikendicu crtamo u centimetrima.</b> 1 jedinica = 1 cm. Zid od 8 m kucaš kao <code>800</code>, vrata od 90 cm kao <code>90</code>, zid debljine 25 cm kao <code>25</code>.</li>
+    <li>Mašinski delovi u Studiju (vežbe V00–V17) su u <b>milimetrima</b>. To je drugi crtež i druga jedinica: ne mešaj ih.</li>
+  </ul>
+  <div class="tabela-okvir">
+  <table>
+    <tr><th>Crtaš u</th><th>Zid 8 m kucaš</th><th>Vrata 90 cm kucaš</th><th>Gde se koristi</th></tr>
+    <tr><td>mm</td><td><code>8000</code></td><td><code>900</code></td><td>mašinstvo, detalji, izvođački crteži</td></tr>
+    <tr class="istaknut"><td><b>cm</b></td><td><code>800</code></td><td><code>90</code></td><td><b>arhitektonske osnove kod nas: naš projekat</b></td></tr>
+    <tr><td>m</td><td><code>8</code></td><td><code>0.9</code></td><td>situacije, geodezija, urbanizam</td></tr>
+  </table>
+  </div>
+
+  <h3>Novi crtež: tri stvari na početku</h3>
+  <ol>
+    <li><b>Šablon.</b> <code>New</code> → izaberi <code>acadiso.dwt</code>. To je metrički šablon. <code>acad.dwt</code> je za inče: kote i tekst u njemu imaju pogrešne veličine.</li>
+    <li><b>Jedinice.</b> Ukucaj <code>UNITS</code> <kbd>↵</kbd>. U delu <b>Length</b> stavi <b>Type: Decimal</b> i <b>Precision: 0</b> (ceo centimetar). U delu <b>Insertion scale</b>, „Units to scale inserted content“, izaberi <b>Centimeters</b>.</li>
+    <li><b>Proba.</b> Nacrtaj jedna vrata ili jedan zid i izmeri ih: <code>DI</code> <kbd>↵</kbd> (DIST), pa klikni dva kraja. Ako za vrata od 90 cm piše <code>Distance = 90</code>, crtaš u centimetrima.</li>
+  </ol>
+  <div class="vazno"><b>UNITS ne preračunava crtež.</b> Taj dijalog samo opisuje jedinicu (i služi kad ubacuješ blokove iz drugih crteža). Brojevi u crtežu ostaju isti. Zato se jedinica bira <b>pre</b> crtanja.</div>
+
+  <h3>Nacrtao sam u pogrešnoj jedinici</h3>
+  <p>Izmeri nešto čiju meru znaš. Ako vrata od 90 cm mere 900, crtao si u milimetrima; ako mere 0.9, u metrima. Popravka je jedna komanda:</p>
+  <ol>
+    <li><code>SCALE</code> <kbd>↵</kbd> → <code>ALL</code> <kbd>↵</kbd> <kbd>↵</kbd> (izabere ceo crtež).</li>
+    <li>Base point: <code>0,0</code> <kbd>↵</kbd>.</li>
+    <li>Scale factor: <code>0.1</code> ako si crtao u mm, <code>100</code> ako si crtao u m. <kbd>↵</kbd></li>
+    <li><code>Z</code> <kbd>↵</kbd> <code>E</code> <kbd>↵</kbd> (Zoom Extents), pa izmeri ponovo.</li>
+  </ol>
+  <p class="sitno">U AutoCAD-u se decimale kucaju sa tačkom (<code>0.9</code>). Zarez razdvaja X i Y koordinatu (<code>800,500</code>).</p>
+
+  <h2 id="razmera"><span class="oznaka-lekcije">2</span>Razmera</h2>
+  <p>Razmera <b>1:100</b> znači da je na papiru sve 100 puta manje nego u stvarnosti: <b>1 cm na papiru je 1 m u stvarnosti</b>. Razmera je odnos crteža i papira, pa se zadaje tek kad crtež ide na papir. U Modelu i dalje crtaš 1:1.</p>
+  <div class="tabela-okvir">
+  <table>
+    <tr><th>Razmera</th><th>1 m u stvarnosti</th><th>Vikendica 8 × 5 m na papiru</th><th>Za šta</th></tr>
+    <tr><td>1:50</td><td>20 mm</td><td>160 × 100 mm</td><td>osnova sa nameštajem, konačni list</td></tr>
+    <tr class="istaknut"><td><b>1:100</b></td><td><b>10 mm</b></td><td><b>80 × 50 mm</b></td><td><b>idejna osnova: naš zadatak</b></td></tr>
+    <tr><td>1:200</td><td>5 mm</td><td>40 × 25 mm</td><td>manje detalja, više objekata</td></tr>
+    <tr><td>1:500</td><td>2 mm</td><td>16 × 10 mm</td><td>situacija na parceli</td></tr>
+  </table>
+  </div>
+  <h3>Šta staje na list</h3>
+  <ul>
+    <li><b>A4</b> je 210 × 297 mm. U 1:100 na njega staje oko 27 × 19 m stvarnog prostora (sa marginom 1 cm). Tri osnove od 8 × 5 m sa kotama staju na položen A4.</li>
+    <li><b>A3</b> je 297 × 420 mm, dva A4 jedan pored drugog. U 1:100 staje oko 40 × 27 m, u 1:50 oko 20 × 14 m.</li>
+  </ul>
+  <h3>Tekst i kote</h3>
+  <p>Na papiru tekst i kotni brojevi treba da budu visoki oko <b>2,5 mm</b> (naslovi 3,5 do 5 mm). Pošto u Modelu crtaš 1:1, tekst mora da bude onoliko veći koliko će ga štampa umanjiti.</p>
+  <div class="tabela-okvir">
+  <table>
+    <tr><th>Crtež u</th><th>Štampa 1:100: 1 mm =</th><th>Tekst u Modelu za 2,5 mm</th><th>Kote: DIMSCALE</th><th>Viewport na Layout-u</th></tr>
+    <tr><td>mm</td><td>100 jedinica</td><td><code>250</code></td><td><code>100</code></td><td>1:100</td></tr>
+    <tr class="istaknut"><td><b>cm</b></td><td><b>10 jedinica</b></td><td><code>25</code></td><td><code>10</code></td><td><b>1:10</b></td></tr>
+    <tr><td>m</td><td>0.1 jedinice</td><td><code>0.25</code></td><td><code>0.1</code></td><td>10:1</td></tr>
+  </table>
+  </div>
+  <ul>
+    <li><b>Tekst:</b> <code>TEXT</code> ili <code>MTEXT</code>, pa za visinu upiši <code>25</code>.</li>
+    <li><b>Kote:</b> ukucaj <code>DIMSCALE</code> <kbd>↵</kbd> <code>10</code> <kbd>↵</kbd> pre kotiranja. Isto se podešava u <code>DIMSTYLE</code> → Modify → kartica <b>Fit</b> → „Use overall scale of“. Kotni brojevi tada pišu centimetre (800, 500, 90), kako se osnove i kotiraju.</li>
+    <li><b>Isprekidane linije:</b> ako se isprekidana linija vidi kao puna, ukucaj <code>LTSCALE</code> <kbd>↵</kbd> <code>10</code> <kbd>↵</kbd>.</li>
+  </ul>
+  <div class="vazno"><b>Zamka sa centimetrima:</b> za 1:100 se u AutoCAD-u bira <b>1:10</b> (ili kuca „1 mm = 10 units“). AutoCAD računa papir u milimetrima, a tvoja jedinica je 10 mm. Brojeve za bilo koju kombinaciju daje <a href="#kalkulator">kalkulator</a>.</div>
+
+  <h2 id="stampa"><span class="oznaka-lekcije">3</span>Štampa</h2>
+  <p>Postoje dva puta. Brzi put štampa pravo iz Modela i dovoljan je za A4 u ponedeljak. Pravi put ide preko Layout-a, sa okvirom i zaglavljem, i njime se radi konačni A3.</p>
+
+  <h3 id="brzi-put">Brzi put: iz Modela u PDF (A4, 1:100, crtež u cm)</h3>
+  <ol>
+    <li><b>Okvir lista.</b> U Modelu nacrtaj pravougaonik veličine lista u razmeri: <code>REC</code> <kbd>↵</kbd> <code>0,0</code> <kbd>↵</kbd> <code>2970,2100</code> <kbd>↵</kbd>. To je položen A4 u 1:100 (297 × 210 mm, puta 10). Tri osnove sa kotama složi unutar njega, bar 100 jedinica (1 cm na papiru) od ivice.</li>
+    <li><kbd>Ctrl</kbd>+<kbd>P</kbd> (komanda <code>PLOT</code>).</li>
+    <li><b>Printer/plotter → Name:</b> <code>DWG To PDF.pc3</code>.</li>
+    <li><b>Paper size:</b> <code>ISO full bleed A4 (297.00 x 210.00 MM)</code>.</li>
+    <li><b>Plot area → What to plot:</b> <code>Window</code>, pa klikni dva suprotna ugla okvira (uključi OSNAP da uhvati uglove).</li>
+    <li><b>Plot offset:</b> štikliraj <b>Center the plot</b>.</li>
+    <li><b>Plot scale:</b> isključi <b>Fit to paper</b>. U polja ispod liste Scale upiši <code>1</code> mm = <code>10</code> units.</li>
+    <li><b>Plot style table (pen assignments):</b> <code>monochrome.ctb</code>, da sve linije izađu crne. <b>Drawing orientation:</b> Landscape. Ako ne vidiš taj desni deo dijaloga, klikni strelicu <b>&gt;</b> u donjem desnom uglu.</li>
+    <li><b>Preview…</b> Pogledaj da li je sve na listu, pa <kbd>Esc</kbd> i <b>OK</b>. Sačuvaj PDF.</li>
+    <li><b>Štampanje PDF-a:</b> u programu iz kog štampaš izaberi <b>Actual size</b> / <b>Stvarna veličina</b> / <b>100%</b>. Nikako „Fit“, „Shrink“ ili „Uklopi u stranu“: to smanji crtež i razmera više nije 1:100.</li>
+    <li><b>Lenjir.</b> Izmeri na papiru zid čiju dužinu znaš. Zid od 5 m mora da meri tačno <b>50 mm</b>.</li>
+  </ol>
+  <p class="sitno">Ovaj put je proveren u AutoCAD-u 2025: crtež u centimetrima, „1 mm = 10 units“, zid od 500 jedinica u PDF-u meri 50,0 mm. Ako štampaš pravo na štampač umesto u PDF, biraš njega i papir A4; štampač ima margine, pa ono što je uz samu ivicu okvira ne izlazi.</p>
+
+  <h3 id="layout">Pravi put: Layout sa okvirom i zaglavljem (konačni A3)</h3>
+  <p>Layout je slika lista papira. Na njemu je <b>1 jedinica = 1 mm</b>, bez obzira na jedinicu crteža u Modelu. Crtež se na list gleda kroz „prozor“ (viewport) kome se zadaje razmera.</p>
+  <ol>
+    <li>Klikni karticu <b>Layout1</b> dole levo.</li>
+    <li>Desni klik na tu karticu → <b>Page Setup Manager…</b> → <b>Modify…</b> Podesi: plotter <code>DWG To PDF.pc3</code>, papir <code>ISO full bleed A3 (420.00 x 297.00 MM)</code>, What to plot: <code>Layout</code>, Scale <code>1:1</code>, <code>monochrome.ctb</code>, Landscape. <b>OK</b>, <b>Close</b>.</li>
+    <li>Obriši viewport koji je AutoCAD sam napravio: klikni njegov okvir i <kbd>Delete</kbd>.</li>
+    <li>Nacrtaj okvir lista i zaglavlje pravo na Layout-u, u milimetrima. Na primer okvir <code>REC</code> <kbd>↵</kbd> <code>20,10</code> <kbd>↵</kbd> <code>410,287</code> <kbd>↵</kbd>. Tekst zaglavlja je ovde visine <code>2.5</code> do <code>5</code>.</li>
+    <li>Napravi viewport: <code>MV</code> <kbd>↵</kbd> (MVIEW), pa klikni dva suprotna ugla prostora za crtež.</li>
+    <li>Zadaj razmeru: dvoklik <b>unutar</b> viewporta, pa <code>Z</code> <kbd>↵</kbd> <code>1/10xp</code> <kbd>↵</kbd>. To je 1:100 za crtež u cm. Isto dobijaš ako klikneš okvir viewporta i u statusnoj traci dole izabereš razmeru <b>1:10</b>.</li>
+    <li>Pomeri crtež na mesto (drži točkić miša i vuci; točkić <b>ne okreći</b>, jer menja razmeru). Dvoklik <b>van</b> viewporta vraća te na list.</li>
+    <li>Zaključaj razmeru: klikni okvir viewporta → <kbd>Ctrl</kbd>+<kbd>1</kbd> (Properties) → <b>Display locked: Yes</b>.</li>
+    <li><kbd>Ctrl</kbd>+<kbd>P</kbd>: sve je već podešeno (Layout, 1:1). <b>Preview…</b>, pa <b>OK</b>.</li>
+  </ol>
+  <p class="sitno">I ovaj put je proveren u AutoCAD-u 2025: viewport <code>1/10xp</code>, štampa Layout-a 1:1 na A3, zid od 500 jedinica meri 50,0 mm.</p>
+  <div class="karta">
+    <b>Više razmera na jednom listu.</b> Svaki viewport ima svoju razmeru. Osnova u 1:100 (<code>1/10xp</code>) i detalj u 1:50 (<code>1/5xp</code>) mogu na isti A3. To je glavni razlog zašto se konačni list radi preko Layout-a.
+  </div>
+
+  <h2 id="kalkulator">Kalkulator razmere</h2>
+  <div id="kalkulator-deo">
+  <p>Izaberi jedinicu crteža, razmeru i papir. Kalkulator daje brojeve koje kucaš u AutoCAD i pokazuje list sa osnovama u toj razmeri.</p>
+  <noscript><p class="vazno">Kalkulator i samoprovera rade samo sa uključenim JavaScript-om. Lekcije i tabele iznad važe i bez njega.</p></noscript>
+  <div class="karta" id="kalkulator">
+    <div class="kalk-polja">
+      <label>Crtam u
+        <select id="kJedinica"><option value="mm">milimetrima (mm)</option><option value="cm" selected>centimetrima (cm)</option><option value="m">metrima (m)</option></select></label>
+      <label>Razmera
+        <select id="kRazmera"><option value="20">1:20</option><option value="25">1:25</option><option value="50">1:50</option><option value="100" selected>1:100</option><option value="200">1:200</option><option value="500">1:500</option></select></label>
+      <label>Papir
+        <select id="kPapir"><option value="A4" selected>A4</option><option value="A3">A3</option></select></label>
+      <label>Položaj lista
+        <select id="kPolozaj"><option value="polozen" selected>položen (Landscape)</option><option value="uspravan">uspravan (Portrait)</option></select></label>
+      <label>Širina osnove (m)
+        <input id="kSirina" type="text" inputmode="decimal" value="8" autocomplete="off"></label>
+      <label>Dubina osnove (m)
+        <input id="kDubina" type="text" inputmode="decimal" value="5" autocomplete="off"></label>
+      <label>Broj varijanti na listu
+        <select id="kKomada"><option>1</option><option>2</option><option selected>3</option><option>4</option><option>6</option></select></label>
+    </div>
+    <div id="kIshod" class="tabela-okvir" aria-live="polite"></div>
+    <div id="kSlika"></div>
+    <p id="kStaje" class="status" aria-live="polite"></p>
+    <p id="kProvera" class="sitno"></p>
+  </div>
+  </div>
+
+  <h2 id="greske">Česte greške</h2>
+  <div class="tabela-okvir">
+  <table>
+    <tr><th>Vidiš</th><th>Uzrok</th><th>Popravka</th></tr>
+    <tr><td>Crtež je na papiru deset puta manji</td><td>Crtež je u cm, a u štampi stoji 1:100 (1 mm = 100 units).</td><td>Za cm se kuca 1 mm = <code>10</code> units.</td></tr>
+    <tr><td>Na listu je samo ugao kuće</td><td>Crtež je u mm, a štampa 1 mm = 10 units; ili je What to plot ostao na Display.</td><td>Proveri jedinicu merenjem (<code>DI</code>). Za Plot area izaberi Window i klikni uglove okvira.</td></tr>
+    <tr><td>Zid od 5 m meri 47 ili 48 mm</td><td>Program za štampu PDF-a je smanjio stranu.</td><td>Štampaj kao Actual size / 100%.</td></tr>
+    <tr><td>Razmera „otprilike“ dobra</td><td>Ostalo je uključeno Fit to paper.</td><td>Isključi Fit to paper i upiši razmeru.</td></tr>
+    <tr><td>Tekst i kote su tačkice</td><td>Visina teksta 2.5 u Modelu, a crtež se umanjuje.</td><td>Tekst <code>25</code>, <code>DIMSCALE</code> <code>10</code> (za cm i 1:100).</td></tr>
+    <tr><td>Linije su u boji ili blede</td><td>Nije izabrana tabela stilova štampe.</td><td>Plot style table: <code>monochrome.ctb</code>.</td></tr>
+    <tr><td>Kote pokazuju 8000 umesto 800</td><td>Crtež je u mm.</td><td><code>SCALE</code>, ceo crtež, faktor <code>0.1</code>.</td></tr>
+    <tr><td>Na Layout-u se razmera sama promenila</td><td>Okretan je točkić miša unutar viewporta.</td><td>Ponovo <code>Z</code> <code>1/10xp</code>, pa Display locked: Yes.</td></tr>
+  </table>
+  </div>
+
+  <h2 id="samoprovera">Samoprovera</h2>
+  <div id="samoprovera-deo">
+  <p>Deset pitanja. Odgovor i objašnjenje vidiš odmah. Ništa se ne šalje profesoru i ne ulazi u ocenu.</p>
+  <div id="kviz"></div>
+  <div class="red">
+    <button id="kvizPonovo" class="dugme" type="button">Počni ponovo</button>
+    <span id="kvizZbir" class="sitno" aria-live="polite"></span>
+  </div>
+  </div>
+
+  <div class="red">
+    <a class="dugme naglasak" href="ulaz.html">Prijava i ulaz u Studio</a>
+    <a class="dugme" href="uputstvo.html">Uputstvo za Studio</a>
+    <a class="dugme" href="uputstva/Uputstvo_Autodesk_2025_Union_Nikola_Tesla_FGM.html">Kako do AutoCAD-a 2025</a>
+  </div>
+</main>
+<script src="razmera.js?v=2deb03d27e"></script>
+<script src="lekcije.js?v=2deb03d27e"></script>
+</body>
+</html>
