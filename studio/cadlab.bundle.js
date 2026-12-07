@@ -1678,7 +1678,7 @@ const VEZBE = [
   },
   {
     id: 'V03', nivo: 1, naziv: 'Stepenik pozadi',
-    cilj: 'Prva nevidljiva ivica: sloj NEVIDLJIVE sa tipom linije HIDDEN u nacrtu.',
+    cilj: 'Prva nevidljiva ivica: sloj NEVIDLJIVE sa tipom linije HIDDEN u prednjem izgledu.',
     komande: ['LAYER', 'LINETYPE', 'LINE'],
     parametri: { a: [40, 80, 5], b: [15, 30, 5], c: [15, 30, 5], d: [10, 25, 5], e: [10, 25, 5] },
     telo: { dx: ['a'], dy: ['b', 'c'], dz: ['d', 'e'], slojevi: [['#', '#'], ['#', '.']] },
@@ -1713,7 +1713,7 @@ const VEZBE = [
   },
   {
     id: 'V08', nivo: 3, naziv: 'Ploca sa prolaznim otvorom',
-    cilj: 'Otvor odozgo do dna: vidljiv u tlocrtu, nevidljiv u nacrtu i bokocrtu.',
+    cilj: 'Otvor odozgo do dna: vidljiv u osnovi, nevidljiv u prednjem i bocnom izgledu.',
     komande: ['RECTANG', 'OFFSET', 'LAYER', 'LINETYPE'],
     parametri: { a: [10, 25, 5], b: [15, 35, 5], c: [10, 20, 5], d: [15, 30, 5], h: [10, 30, 5] },
     telo: { dx: ['a', 'b', 'a'], dy: ['c', 'd', 'c'], dz: ['h'], slojevi: [['###', '#.#', '###']] },
@@ -1734,7 +1734,7 @@ const VEZBE = [
   },
   {
     id: 'V11', nivo: 4, naziv: 'Viljuska',
-    cilj: 'Krakovi iza visokog prednjeg dela: nevidljive ivice u nacrtu, vidljive u tlocrtu.',
+    cilj: 'Krakovi iza visokog prednjeg dela: nevidljive ivice u prednjem izgledu, vidljive u osnovi.',
     komande: ['LINE', 'OFFSET', 'TRIM', 'MIRROR', 'LAYER'],
     parametri: { p: [10, 20, 5], g: [15, 30, 5], l1: [15, 25, 5], l2: [25, 50, 5], h1: [10, 20, 5], h2: [10, 25, 5] },
     telo: { dx: ['p', 'g', 'p'], dy: ['l1', 'l2'], dz: ['h1', 'h2'], slojevi: [['###', '#.#'], ['###', '...']] },
@@ -1748,7 +1748,7 @@ const VEZBE = [
   },
   {
     id: 'V17', nivo: 3, naziv: 'Ploca sa zakosenim uglovima',
-    cilj: 'CHAMFER 45 stepeni na dva prednja ugla pravougaonika u tlocrtu; kosa ravan daje pravu ivicu, pa nacrt dobija dve uspravne linije, a bokocrt jednu.',
+    cilj: 'CHAMFER 45 stepeni na dva prednja ugla pravougaonika u osnovi; kosa ravan daje pravu ivicu, pa prednji izgled dobija dve uspravne linije, a bocni izgled jednu.',
     komande: ['RECTANG', 'CHAMFER', 'LINE', 'OSNAP'],
     parametri: { a: [50, 90, 10], b: [30, 60, 10], h: [10, 25, 5], c: [5, 15, 5] },
     telo: { dx: ['a'], dy: ['b'], dz: ['h'], slojevi: [['#']],
@@ -1758,7 +1758,7 @@ const VEZBE = [
   // Svaki valjak i rupa imaju osu (pogled.ose, sloj OSE) koju student crta crta-tackom.
   {
     id: 'V13', nivo: 5, naziv: 'Ploca sa rupom',
-    cilj: 'Prolazna rupa: krug u tlocrtu (CIRCLE, centar + poluprecnik), konturne izvodnice rupe kao nevidljive linije u nacrtu i bokocrtu; osa rupe na sloju OSE (krst u tlocrtu).',
+    cilj: 'Prolazna rupa: krug u osnovi (CIRCLE, centar + poluprecnik), konturne izvodnice rupe kao nevidljive linije u prednjem i bocnom izgledu; osa rupe na sloju OSE (krst u osnovi).',
     komande: ['RECTANG', 'CIRCLE', 'LAYER', 'LINETYPE'],
     parametri: { a: [50, 90, 10], b: [30, 60, 10], h: [10, 25, 5], d: [10, 20, 5] },
     telo: { dx: ['a'], dy: ['b'], dz: ['h'], slojevi: [['#']],
@@ -1766,7 +1766,7 @@ const VEZBE = [
   },
   {
     id: 'V14', nivo: 5, naziv: 'Postolje sa valjkom',
-    cilj: 'Valjak na postolju: krug u tlocrtu, pravougaonik valjka na postolju u nacrtu i bokocrtu; centar kruga se hvata OSNAP-om (MID, CEN); osa valjka na sloju OSE u sva tri pogleda.',
+    cilj: 'Valjak na postolju: krug u osnovi, pravougaonik valjka na postolju u prednjem i bocnom izgledu; centar kruga se hvata OSNAP-om (MID, CEN); osa valjka na sloju OSE u sva tri pogleda.',
     komande: ['LINE', 'CIRCLE', 'OSNAP', 'OFFSET', 'LAYER'],
     parametri: { a: [50, 80, 10], b: [40, 60, 10], h1: [10, 20, 5], d: [20, 30, 5], h2: [15, 35, 5] },
     telo: { dx: ['a'], dy: ['b'], dz: ['h1'], slojevi: [['#']],
@@ -1774,7 +1774,7 @@ const VEZBE = [
   },
   {
     id: 'V15', nivo: 5, naziv: 'Caura',
-    cilj: 'Valjak sa prolaznom rupom: tlocrt su dva koncentricna kruga bez ijedne linije, rupa je nevidljiva u nacrtu i bokocrtu; valjak i rupa dele jednu osu (sloj OSE).',
+    cilj: 'Valjak sa prolaznom rupom: osnova su dva koncentricna kruga bez ijedne linije, rupa je nevidljiva u prednjem i bocnom izgledu; valjak i rupa dele jednu osu (sloj OSE).',
     komande: ['CIRCLE', 'LINE', 'LAYER', 'OSNAP'],
     parametri: { D: [40, 60, 10], d: [10, 25, 5], h: [20, 50, 5] },
     telo: { dx: [], dy: [], dz: [], slojevi: [],
@@ -1783,7 +1783,7 @@ const VEZBE = [
   },
   {
     id: 'V16', nivo: 5, naziv: 'Ploca sa zaobljenim uglovima i rupama',
-    cilj: 'FILLET R na sva cetiri ugla u tlocrtu, rupe u centrima zaobljenja (OSNAP CEN); zaobljenje u nacrtu i bokocrtu nema linije (tangentan prelaz), rupe su nevidljive sa osama na sloju OSE.',
+    cilj: 'FILLET R na sva cetiri ugla u osnovi, rupe u centrima zaobljenja (OSNAP CEN); zaobljenje u prednjem i bocnom izgledu nema linije (tangentan prelaz), rupe su nevidljive sa osama na sloju OSE.',
     komande: ['RECTANG', 'FILLET', 'CIRCLE', 'OSNAP', 'LAYER', 'LINETYPE'],
     parametri: { a: [60, 100, 10], b: [40, 70, 10], h: [10, 20, 5], R: [8, 12, 2], d: [6, 10, 2] },
     telo: { dx: ['a'], dy: ['b'], dz: ['h'], slojevi: [['#']],
@@ -1884,6 +1884,8 @@ module.exports = { RAVNE, ocekivanoRavne, svgRavne, nadjiRavnu };
  * vodoravne rupe nisu u ovom motoru. Bez zavisnosti.
  */
 
+/** Nazivi pogleda koje student vidi (F41). Kljucevi nacrt/tlocrt/bokocrt ostaju u crtezima i predajama. */
+const NAZIVI_POGLEDA = Object.freeze({ nacrt: 'Prednji izgled', tlocrt: 'Osnova', bokocrt: 'Bočni izgled' });
 const POGLEDI = {
   // u, v: ose crteza; w: dubina (indeks 0 = najblize posmatracu)
   nacrt: { u: { osa: 'x', obrni: false }, v: { osa: 'z', obrni: false }, w: { osa: 'y', obrni: false } },
@@ -2277,12 +2279,22 @@ function mulberry32(a) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
-/** Normalizuje indeks ("2024/0123", "123-2024", " 123/24 ") u kljuc za seme. */
-function kljucIndeksa(indeks) { return String(indeks).trim().toLowerCase().replace(/\s+/g, ''); }
+/** Zapis indeksa bez razmaka i malim slovima (pravilo do 07.12.2026; ostaje za proveru starih predaja). */
+function kljucIndeksaDoslovno(indeks) { return String(indeks == null ? '' : indeks).trim().toLowerCase().replace(/\s+/g, ''); }
+/**
+ * Kljuc studenta za seme zadatka i za crtez u pregledacu: broj i godina upisa, ne zapis (F41, isto pravilo kao
+ * kanonIndeksa na serveru predaja). "91/2026", "091/26", "91-26" i "91/26g" daju "91/26"; godina se ne pogadja,
+ * pa "91/25" ostaje drugi student. Oblik bez godine ("91") ili sa godinom napred ("2024/0123") ostaje doslovan.
+ */
+function kljucIndeksa(indeks) {
+  const k = kljucIndeksaDoslovno(indeks);
+  const m = /^0*(\d{1,6})[/._-](?:20)?(\d{2})\p{L}{0,4}$/u.exec(k);
+  return m ? m[1] + '/' + m[2] : k;
+}
 
-/** Bira vrednosti parametara za vezbu i indeks (deterministicki). */
-function parametriZa(vezba, indeks) {
-  const rnd = mulberry32(fnv1a(vezba.id + '|' + kljucIndeksa(indeks)));
+/** Bira vrednosti parametara za vezbu i indeks (deterministicki). opcije.doslovno: staro seme (zapis indeksa), samo za proveru predaja pre F41. */
+function parametriZa(vezba, indeks, opcije) {
+  const rnd = mulberry32(fnv1a(vezba.id + '|' + (opcije && opcije.doslovno ? kljucIndeksaDoslovno(indeks) : kljucIndeksa(indeks))));
   const out = {};
   for (const [ime, opseg] of Object.entries(vezba.parametri)) {
     const [min, max, korak] = opseg;
@@ -2302,7 +2314,7 @@ function teloZa(vezba, p) {
   return t;
 }
 
-module.exports = { UGLOVI, ugloviSvet, POGLEDI, OSA_PREPUST, projektuj, opseg, triProjekcije, parametriZa, teloZa, kljucIndeksa, fnv1a, mulberry32, proveriTelo, pun };
+module.exports = { UGLOVI, ugloviSvet, POGLEDI, NAZIVI_POGLEDA, OSA_PREPUST, projektuj, opseg, triProjekcije, parametriZa, teloZa, kljucIndeksa, kljucIndeksaDoslovno, fnv1a, mulberry32, proveriTelo, pun };
 
 };
   defs["katalog/grader.js"] = function (module, exports, require) {
@@ -2747,7 +2759,7 @@ function listZadatka(vezba, telo, opts = {}) {
 <style>.vid{stroke:#111;stroke-width:.5;stroke-linecap:round}.nev{stroke:#111;stroke-width:.3;stroke-dasharray:2.4 1.2}.kl,.pom,.kv{stroke:#2a6fb0;stroke-width:.18}${imaOse ? '.osa{stroke:#111;stroke-width:.2;stroke-dasharray:6 1 .5 1}' : ''}.kota{font-size:2.8px;fill:#2a6fb0;text-anchor:middle}.nas{font-size:4px;fill:#111}.mal{font-size:2.6px;fill:#555}.iso-gore{fill:#e8eef6;stroke:#444;stroke-width:.25}.iso-spreda{fill:#c9d6e6;stroke:#444;stroke-width:.25}.iso-desno{fill:#a9bcd3;stroke:#444;stroke-width:.25}${V.some((c) => c.tip === 'rupa') ? '.iso-rupa{fill:#4a5566;stroke:#444;stroke-width:.25}' : ''}</style>
 <rect x="0" y="0" width="${f(W)}" height="${f(H)}" fill="#fff"/>
 <text class="nas" x="${marg}" y="9">${naslov}</text>
-<text class="mal" x="${marg}" y="13">Metoda E (ISO 5456-2): tlocrt ispod nacrta, bokocrt (pogled s leva) desno. Mere u mm.${imaOse ? ` Ose: crta-tačka, sloj OSE, prelaze konturu ${OSA_PREPUST}–${OSA_PREPUST + OSA_SLOBODNO} mm.` : ''}</text>
+<text class="mal" x="${marg}" y="13">Metoda E (ISO 5456-2): osnova ispod prednjeg izgleda, bočni izgled (pogled s leva) desno. Mere u mm.${imaOse ? ` Ose: crta-tačka, sloj OSE, prelaze konturu ${OSA_PREPUST}–${OSA_PREPUST + OSA_SLOBODNO} mm.` : ''}</text>
 ${crtaj(nacrt, { x: ax, y: ay })}${crtaj(tlocrt, tl)}${crtaj(bokocrt, bk)}
 ${oznakeUglova(telo, tl.x, tl.y)}${lanac(kx, tl.x, tl.y, true, 7)}${lanac(kz, ax, ay, false, 7)}${lanac(ky.slice().reverse(), bk.x, bk.y, true, 7)}${poCentru}${fi}
 <g>${izometrija(telo, bk.x + bokocrt.sirina + 12, ay + raz + tlocrt.visina * 0.6, isoMera)}</g>
@@ -4243,8 +4255,8 @@ const PITANJA = Object.freeze([
   Object.freeze({ id: 'Q4', vrsta: 'presavijanje', tekst: 'Kvadratni list papira se savije na pola, pa jos jednom na pola (u istom smeru). Koliko slojeva papira ima na mestu gde se seku sva cetiri ugla originala?', opcije: Object.freeze(['2', '3', '4', '8']), tacan: 2 }),
   Object.freeze({ id: 'Q5', vrsta: 'kocke', tekst: 'Kvadar ima 12 ivica. Koliko ivica ima kocka iste osobine (pravougli paralelepiped)?', opcije: Object.freeze(['8', '10', '12', '16']), tacan: 2 }),
   Object.freeze({ id: 'Q6', vrsta: 'kocke', tekst: 'Velika kocka je obojena sa svih strana i isecena na 27 jednakih malih kocki (3×3×3). Koliko malih kocki ima tacno DVE obojene strane?', opcije: Object.freeze(['6', '8', '12', '24']), tacan: 2 }),
-  Object.freeze({ id: 'Q7', vrsta: 'pogled', tekst: 'U metodi E (kao u studiju), gde se crta TLOCRT u odnosu na NACRT na listu?', opcije: Object.freeze(['Ispod nacrta', 'Iznad nacrta', 'Desno od nacrta', 'Preko nacrta']), tacan: 0 }),
-  Object.freeze({ id: 'Q8', vrsta: 'pogled', tekst: 'Gledas uspravni valjak precnika 10 mm i visine 20 mm STROGO odozgo (tlocrt). Sta vidis?', opcije: Object.freeze(['Krug precnika 10 mm', 'Pravougaonik 10×20 mm', 'Krug precnika 20 mm', 'Pravougaonik 20×10 mm i dve ose']), tacan: 0 }),
+  Object.freeze({ id: 'Q7', vrsta: 'pogled', tekst: 'U metodi E (kao u studiju), gde se crta OSNOVA u odnosu na PREDNJI IZGLED na listu?', opcije: Object.freeze(['Ispod prednjeg izgleda', 'Iznad prednjeg izgleda', 'Desno od prednjeg izgleda', 'Preko prednjeg izgleda']), tacan: 0 }),
+  Object.freeze({ id: 'Q8', vrsta: 'pogled', tekst: 'Gledas uspravni valjak precnika 10 mm i visine 20 mm STROGO odozgo (osnova). Sta vidis?', opcije: Object.freeze(['Krug precnika 10 mm', 'Pravougaonik 10×20 mm', 'Krug precnika 20 mm', 'Pravougaonik 20×10 mm i dve ose']), tacan: 0 }),
   Object.freeze({ id: 'Q9', vrsta: 'pogled', tekst: 'Mreza (razvijanje) kocke sastoji se od koliko kvadrata?', opcije: Object.freeze(['4', '5', '6', '8']), tacan: 2 }),
   Object.freeze({ id: 'Q10', vrsta: 'presecanje', tekst: 'Dve paralelne ravni presece treca ravan. Kakve su dve presecnice u toj trecoj ravni?', opcije: Object.freeze(['Paralelne prave', 'Prava koja se sece pod pravim uglom', 'Jedan pravac', 'Krugovi']), tacan: 0 }),
 ]);
@@ -4697,13 +4709,13 @@ function predatoIzEntiteta(ent) {
   return out;
 }
 
-function ocekivanoZa(vezbaId, indeks) {
+function ocekivanoZa(vezbaId, indeks, opcije) {
   // ravna vezba (V00): stalne mere, bez tela i parametara; isti grader, crtez je pogled nacrt
   const rv = RV.nadjiRavnu(vezbaId);
   if (rv && rv.id === vezbaId) { const O = RV.ocekivanoRavne(rv); return { v: rv, parametri: {}, telo: null, pogledi: O.pogledi, raspored: O.raspored }; }
   const v = VEZBE.find((x) => x.id === vezbaId);
   if (!v) return null;
-  const parametri = P.parametriZa(v, indeks);
+  const parametri = P.parametriZa(v, indeks, opcije);
   const telo = P.teloZa(v, parametri), T = P.triProjekcije(telo);
   return { v, parametri, telo, pogledi: T.pogledi, raspored: T.raspored };
 }
@@ -4720,8 +4732,8 @@ const NEDELJA_KOTA = KUR.nedeljaKomande('DIMLINEAR') || Infinity;
  * precnika (DIMDIAMETER) ili linearnom kotom sa tekstom %%c<>; R kotom poluprecnika (DIMRADIUS, od 04.12.2026).
  * @returns {null|{poeni:number, kota:number, greske:string[], preporuke:string[], potrebne:object[]}}
  */
-function oceniKoteStudija(ent, vezbaId, indeks) {
-  const oc = ocekivanoZa(vezbaId, indeks);
+function oceniKoteStudija(ent, vezbaId, indeks, opcije) {
+  const oc = ocekivanoZa(vezbaId, indeks, opcije);
   if (!oc || !oc.telo) return null;   // ravna vezba nema telo: kote se ne ocenjuju
   const sve = ent || [];
   return KT.oceniKote(sve.filter(jeKota), sve.filter(uCrtezu), oc.telo,
@@ -4967,7 +4979,13 @@ function proveri(tekst) {
   }
   izv.zaglavlje = zagDxf ? { blok: 'ZAGLAVLJE', polja: zagDxf } : null;
   // parametri i ponovna ocena (ne veruje se upisanoj oceni)
-  const oc = ocekivanoZa(m.vezba, m.indeks || '');
+  let oc = ocekivanoZa(m.vezba, m.indeks || ''), staroSeme;
+  // F41: do 07.12.2026 seme zadatka je bio zapis indeksa ("91/2026" i "91/26" su davali razlicite mere). Predaja
+  // iz tog vremena se ocenjuje po merama koje je student tada dobio, uz upozorenje; ostalo je greska kao i pre.
+  if (oc && kanonski(oc.parametri) !== kanonski(m.parametri)) {
+    const st = ocekivanoZa(m.vezba, m.indeks || '', { doslovno: true });
+    if (st && kanonski(st.parametri) === kanonski(m.parametri)) { oc = st; staroSeme = { doslovno: true }; upozorenja.push('zadatak po zapisu indeksa (predaja pre 07.12.2026): mere su one koje je student tada dobio'); }
+  }
   if (!oc) greske.push('nepoznata vezba ' + m.vezba);
   else {
     if (kanonski(oc.parametri) !== kanonski(m.parametri)) greske.push('parametri ne odgovaraju indeksu (crtano za drugi indeks?)');
@@ -4979,7 +4997,7 @@ function proveri(tekst) {
     for (const s of A.savetOsa(izv.ocena.razlika, sve)) upozorenja.push('ose, savet: ' + s);
     if (izv.prijavljeno && izv.prijavljeno.poeni !== r.poeni) greske.push(`upisana ocena ${izv.prijavljeno.poeni} != ponovo izracunata ${r.poeni}`);
     // kote: ponovo ocenjene iz crtez.json (ne veruje se upisanim poenima kota)
-    const ok = oceniKoteStudija([...sve, ...kote], m.vezba, m.indeks || '');
+    const ok = oceniKoteStudija([...sve, ...kote], m.vezba, m.indeks || '', staroSeme);
     izv.kote = ok;
     const upisano = izv.prijavljeno && izv.prijavljeno.kote;
     if (upisano && (!ok || upisano.poeni !== ok.poeni || upisano.kota !== ok.kota)) greske.push(`upisane kote ${upisano.poeni} poena (${upisano.kota} kota) != ponovo izracunato ${ok ? ok.poeni + ' poena (' + ok.kota + ' kota)' : 'bez ocene kota'}`);
@@ -4990,7 +5008,7 @@ function proveri(tekst) {
     // predaja pre toga ima kote samo u crtez.json, pa je DXF bez kota samo upozorenje
     if (koteDxf && koteDxf.length) {
       for (const g of razlikaKota(kote, koteDxf)) greske.push(g);
-      const od = oceniKoteStudija([...sve, ...koteDxf], m.vezba, m.indeks || '');
+      const od = oceniKoteStudija([...sve, ...koteDxf], m.vezba, m.indeks || '', staroSeme);
       if (ok && od && (od.poeni !== ok.poeni || od.kota !== ok.kota)) greske.push(`kote iz crtez.dxf ${od.poeni} poena (${od.kota} kota) != iz crtez.json ${ok.poeni} poena (${ok.kota} kota)`);
     } else if (kote.length) upozorenja.push(`crtez.dxf ne nosi kote (predaja pre 04.12.2026): ${kote.length} kota je samo u crtez.json`);
     izv.koteDxf = koteDxf ? koteDxf.length : null;
@@ -6016,7 +6034,13 @@ function cistaAdresa(a) {
   return '';
 }
 
+/** Zapis indeksa (bez razmaka, mala slova): server pri slanju trazi isti zapis kao pri prijavi. */
 function kljucIndeksa(indeks) { return String(indeks || '').trim().toLowerCase().replace(/\s+/g, ''); }
+/** Isti student bez obzira na zapis ("91/2026" = "91/26"); isto pravilo kao kljucIndeksa u katalog/projekcije.js. */
+function istiStudent(a, b) {
+  const kan = (x) => { const k = kljucIndeksa(x), m = /^0*(\d{1,6})[/._-](?:20)?(\d{2})\p{L}{0,4}$/u.exec(k); return m ? m[1] + '/' + m[2] : k; };
+  return kan(a) === kan(b);
+}
 
 /** Adresa servera. `api` iz linka (?api=) vazi samo kad je Studio otvoren lokalno (proba). */
 async function adresaServera(fetchFn, { api = '', lokalno = false } = {}) {
@@ -6084,7 +6108,7 @@ function tekstPotvrde(p) {
     (p.u_timu === false ? ' · indeks nije na spisku tima, profesor će proveriti' : '');
 }
 
-module.exports = { ENDPOINT_URL, KLJUC_PRIJAVE, KLJUC_POTVRDA, KLJUC_REDA, izvuciQr, cistaAdresa, kljucIndeksa, adresaServera, ulaz, posalji, ja, tekstPotvrde };
+module.exports = { ENDPOINT_URL, KLJUC_PRIJAVE, KLJUC_POTVRDA, KLJUC_REDA, izvuciQr, cistaAdresa, kljucIndeksa, istiStudent, adresaServera, ulaz, posalji, ja, tekstPotvrde };
 
 };
   g.cadlab = { require: function (id) { return load(id); } };

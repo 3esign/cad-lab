@@ -3,7 +3,7 @@
  "id": "V08",
  "nivo": 3,
  "naziv": "Ploca sa prolaznim otvorom",
- "cilj": "Otvor odozgo do dna: vidljiv u tlocrtu, nevidljiv u nacrtu i bokocrtu.",
+ "cilj": "Otvor odozgo do dna: vidljiv u osnovi, nevidljiv u prednjem i bocnom izgledu.",
  "komande": [
   "RECTANG",
   "OFFSET",

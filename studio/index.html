@@ -7,17 +7,18 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2314181f'/%3E%3Cpath d='M7 25V11h10v6h8v8z' fill='none' stroke='%234fb3ff' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E">
 <meta name="theme-color" content="#14181f">
 <title>cad-lab studio · tri projekcije</title>
-<link rel="stylesheet" href="studio.css?v=7387a5817f">
+<link rel="stylesheet" href="studio.css?v=b90948e3e2">
 </head>
 <body class="studio">
 <noscript><p style="padding:16px">cad-lab studio radi samo sa uključenim JavaScript-om. Uključi ga u podešavanjima pregledača, pa osveži stranicu.</p></noscript>
 <header class="traka">
   <strong class="logo">cad-lab</strong>
-  <label class="polje">Indeks <input id="indeks" value="primer" autocomplete="off" spellcheck="false" size="10"></label>
+  <label class="polje" title="Broj/godina, npr. 125/26. Od indeksa zavise mere zadatka.">Indeks <input id="indeks" value="primer" autocomplete="off" spellcheck="false" size="10" placeholder="125/26"></label>
   <label class="polje">Vežba <select id="vezba"></select></label>
   <button id="btnZadatak" class="dugme" aria-pressed="true">Zadatak</button>
   <button id="btnProveri" class="dugme naglasak">Proveri</button>
   <button id="btnPsvt" class="dugme" title="Nedelja 0: ulazni upitnik prostorne vizuelizacije (po uzoru na PSVT:R) — skor ide u tvoj .cadpack">Nedelja 0</button>
+  <button id="btnKako" class="dugme" title="Kako se radi u Studiju i kako se upisuje indeks">Uputstvo</button>
   <button id="btnUputstva" class="dugme" title="Besplatna studentska licenca za AutoCAD 2025 i Revit 2025 (FGM Beograd)">Autodesk 2025</button>
   <button id="btnDnevnik" class="dugme">Predaja</button>
   <a id="btnPrijava" class="dugme" href="ulaz.html" title="Prijava QR kodom tima: predaja stiže profesoru">Prijava</a>
@@ -44,9 +45,9 @@
     <button class="prek" data-prek="grid" aria-pressed="false">GRID</button>
     <span class="razmak"></span>
     <span class="grupa" role="group" aria-label="Pogled">
-      <button class="izbor" data-pogled="nacrt" aria-pressed="true">Nacrt</button>
-      <button class="izbor" data-pogled="tlocrt">Tlocrt</button>
-      <button class="izbor" data-pogled="bokocrt">Bokocrt</button>
+      <button class="izbor" data-pogled="nacrt" aria-pressed="true" title="Prednji izgled: pogled spreda. Linije koje sada crtaš pripadaju ovom pogledu.">Prednji izgled</button>
+      <button class="izbor" data-pogled="tlocrt" title="Osnova: pogled odozgo, crta se ispod prednjeg izgleda.">Osnova</button>
+      <button class="izbor" data-pogled="bokocrt" title="Bočni izgled: pogled s leva, crta se desno od prednjeg izgleda.">Bočni izgled</button>
     </span>
     <span class="grupa" role="group" aria-label="Sloj">
       <button class="izbor" data-sloj="VIDLJIVE" aria-pressed="true">Vidljive</button>
@@ -120,6 +121,31 @@
   </div>
 </dialog>
 
+<dialog id="kakoDlg" class="dlg">
+  <h2>Uputstvo — kako se radi u Studiju</h2>
+  <ol class="kako-lista">
+    <li>Otvori <a href="ulaz.html">stranicu ulaza</a>, učitaj sliku QR koda svog tima i upiši indeks. Za samo vežbanje prijava nije potrebna.</li>
+    <li>Izaberi vežbu. Zadatak i mere su u panelu <b>Zadatak</b>.</li>
+    <li><b>Pre crtanja izaberi pogled</b> dugmetom dole: <b>Prednji izgled</b>, <b>Osnova</b> ili <b>Bočni izgled</b>. Svaka linija pripada pogledu koji je tada izabran. Ako sve nacrtaš pod jednim pogledom, druga dva ostaju prazna.</li>
+    <li>Osnova se crta ispod prednjeg izgleda, bočni izgled desno od njega.</li>
+    <li>Nevidljive ivice idu na sloj <b>Nevidljive</b>, ose na sloj <b>Ose</b>.</li>
+    <li>Klikni <b>Proveri</b>: crveno je ono što nedostaje, narandžasto je višak. Popravi, pa ponovo Proveri.</li>
+    <li>Klikni <b>Predaja → Pošalji profesoru</b> i sačekaj „✓ Primljeno“. Možeš slati više puta; važi poslednja predaja.</li>
+    <li>Crtež ostaje sačuvan u ovom pregledaču na ovom uređaju. Na drugom telefonu ili računaru ga nema.</li>
+    <li>Na zajedničkom računaru se posle rada odjavi (dugme Prijava).</li>
+  </ol>
+  <h3>Broj indeksa</h3>
+  <ul class="kako-lista">
+    <li>Upiši indeks kao <b>broj/godina</b>, na primer <code>125/26</code>. Bez imena.</li>
+    <li>Od indeksa zavise mere tvog zadatka. <code>125/2026</code> i <code>0125/26</code> se vode kao <code>125/26</code> i daju isti zadatak.</li>
+    <li>Bez godine (<code>125</code>) ili sa drugom godinom dobijaš drugi zadatak i prazan crtež. Uvek upiši godinu upisa.</li>
+    <li>Tuđi indeks znači tuđe mere: rad se vodi na onoga čiji je indeks upisan.</li>
+  </ul>
+  <div class="dlg-dugmad">
+    <button id="zatvoriKako" class="dugme">Zatvori</button>
+  </div>
+</dialog>
+
 <dialog id="uputstvaDlg" class="dlg">
   <h2>Besplatna studentska licenca — AutoCAD 2025 i Revit 2025</h2>
   <p class="sitno">Uputstvo za studente Fakulteta za graditeljski menadžment (FGM, Beograd). Verzije za nastavu su zaključane na <b>AutoCAD 2025</b> i <b>Revit 2025</b> (Revit ne otvara fajlove iz novije verzije). Obrati pažnju na tačan naziv ustanove u SheerID formularu.</p>
@@ -138,7 +164,7 @@
   </div>
 </dialog>
 
-<script src="cadlab.bundle.js?v=7387a5817f"></script>
-<script src="app.js?v=7387a5817f"></script>
+<script src="cadlab.bundle.js?v=b90948e3e2"></script>
+<script src="app.js?v=b90948e3e2"></script>
 </body>
 </html>

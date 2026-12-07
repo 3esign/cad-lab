@@ -3,7 +3,7 @@
  "id": "V03",
  "nivo": 1,
  "naziv": "Stepenik pozadi",
- "cilj": "Prva nevidljiva ivica: sloj NEVIDLJIVE sa tipom linije HIDDEN u nacrtu.",
+ "cilj": "Prva nevidljiva ivica: sloj NEVIDLJIVE sa tipom linije HIDDEN u prednjem izgledu.",
  "komande": [
   "LAYER",
   "LINETYPE",

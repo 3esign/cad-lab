@@ -3,7 +3,7 @@
  "id": "V17",
  "nivo": 3,
  "naziv": "Ploca sa zakosenim uglovima",
- "cilj": "CHAMFER 45 stepeni na dva prednja ugla pravougaonika u tlocrtu; kosa ravan daje pravu ivicu, pa nacrt dobija dve uspravne linije, a bokocrt jednu.",
+ "cilj": "CHAMFER 45 stepeni na dva prednja ugla pravougaonika u osnovi; kosa ravan daje pravu ivicu, pa prednji izgled dobija dve uspravne linije, a bocni izgled jednu.",
  "komande": [
   "RECTANG",
   "CHAMFER",

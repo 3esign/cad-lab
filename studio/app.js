@@ -50,11 +50,14 @@
   const kljuc = (k) => `cadlab.${k}.${P.kljucIndeksa(S.indeks)}.${S.vezba}`;
   /** Crtez i dnevnik sacuvani pod starim kljucem (pre 03.12.2026: razmaci nisu uklanjani) prelaze na nov. */
   function preseliStariKljuc() {
+    // F41: kljuc je broj/godina ("91/2026" -> "91/26"); crtez sacuvan pod zapisom indeksa prelazi na nov kljuc
     for (const k of ['crtez', 'dnevnik']) {
-      const star = `cadlab.${k}.${S.indeks.trim().toLowerCase()}.${S.vezba}`;
-      if (star === kljuc(k) || localStorage.getItem(kljuc(k)) != null) continue;
-      const v = localStorage.getItem(star);
-      if (v != null && upisi(kljuc(k), v)) localStorage.removeItem(star);
+      for (const zapis of [P.kljucIndeksaDoslovno(S.indeks), S.indeks.trim().toLowerCase()]) {
+        const star = `cadlab.${k}.${zapis}.${S.vezba}`;
+        if (star === kljuc(k) || localStorage.getItem(kljuc(k)) != null) continue;
+        const v = localStorage.getItem(star);
+        if (v != null && upisi(kljuc(k), v)) localStorage.removeItem(star);
+      }
     }
   }
   /** Upis u skladiste pregledaca koji ne rusi komandu: pun prostor ili privatni rezim daju poruku, ne izuzetak. */
@@ -124,7 +127,8 @@
     zumVezba();
     zapisi('vezba', { parametri: par, studio: VERZIJA });
     poruka(v.ravna ? `Vežba ${v.id} (${v.naziv}) za indeks ${S.indeks}. Crtaj pločicu korak po korak; mere su u zadatku.`
-      : `Vežba ${v.id} (${v.naziv}) za indeks ${S.indeks}. Crtaj poglede u metodi E: tlocrt ispod nacrta, bokocrt desno.`);
+      : `Vežba ${v.id} (${v.naziv}) za indeks ${S.indeks}. Pre crtanja izaberi pogled: osnova ide ispod prednjeg izgleda, bočni izgled desno.`);
+    obavestiOIndeksu();
   }
 
   // ------------------------------------------------------------ transformacije
@@ -150,6 +154,15 @@
     const r = S.raspored, o = S.ocekivano;
     if (S.v && S.v.ravna) return zumOkvir(-5, -5, o.nacrt.sirina + 5, o.nacrt.visina + 5);
     zumOkvir(Math.min(r.nacrt.x, r.tlocrt.x) - 5, r.tlocrt.y - 5, r.bokocrt.x + o.bokocrt.sirina + 5, Math.max(o.nacrt.visina, o.bokocrt.visina) + 5);
+  }
+  /** F41: obavestenje o zapisu indeksa, jednom po upisanom zapisu (isti zadatak za 91/2026 i 91/26; bez godine je drugi zadatak). */
+  let indeksObavesten = '';
+  function obavestiOIndeksu() {
+    const zapis = P.kljucIndeksaDoslovno(S.indeks), kanon = P.kljucIndeksa(S.indeks);
+    if (!zapis || zapis === 'primer' || zapis === indeksObavesten) return;
+    indeksObavesten = zapis;
+    if (/^\d+$/.test(zapis)) poruka('Indeks ' + S.indeks.trim() + ' nema godinu upisa. Upiši ga kao broj/godina (npr. ' + zapis + '/26): bez godine dobijaš drugi zadatak.');
+    else if (kanon !== zapis) poruka('Indeks ' + S.indeks.trim() + ' se vodi kao ' + kanon + ': isti zadatak i isti crtež.');
   }
   /** Zaglavlje na platnu (F21): isto kao blok ZAGLAVLJE u crtez.dxf paketa — polja IME/INDEKS/VEZBA,
    *  okvir ispod najnize tacke crteza (core/dxf.js zaglavljeGeometrija, jedan izvor za platno i DXF). */
@@ -622,7 +635,7 @@
       const q = r.pogledi[ime];
       if (q.tacno) return `<div class="ok">✓ ${nat}</div>`;
       const mo = q.mere && q.mere.ocekivano, mp = q.mere && q.mere.predato;
-      if (q.prazan) return `<div class="ne">✗ ${nat} — nije nacrtan${mo ? ` (očekivano ${tekstMera(mo)} mm)` : ''}</div>`;
+      if (q.prazan) return `<div class="ne">✗ ${nat} — nije nacrtan${ime === 'tlocrt' ? 'a' : ''}${mo ? ` (očekivano ${tekstMera(mo)} mm)` : ''}</div>`;
       const nd = G.TIPOVI.reduce((n, t) => n + q[t].nedostaje.length, 0), sv = G.TIPOVI.reduce((n, t) => n + q[t].suvisno.length, 0);
       let mereHtml = '';
       if (mo && mp) {
@@ -640,7 +653,7 @@
     const el = $('ocena');
     // F40: objasnjenje poredjenja je na telefonu sklopljeno (kartica je inace prekrivala vise od pola platna)
     const napomena = (t) => `<details class="ocena-napomena"${matchMedia(MALI_EKRAN).matches ? '' : ' open'}><summary>Kako se poredi</summary><div class="sitno">${t}</div></details>`;
-    el.innerHTML = `<div class="ocena-glava"><div class="poeni ${r.tacno ? 'ok' : ''}">${r.poeni} / 100</div><button type="button" class="dugme malo ocena-zatvori" aria-label="Zatvori ocenu">×</button></div>${S.v && S.v.ravna ? red('nacrt', 'Crtež') + legenda + napomena('Crtež se poredi bez obzira gde je nacrtan. Obriši sve što nije deo pločice (npr. pravougaonik iz vežbe brisanja).') : red('nacrt', 'Nacrt') + red('tlocrt', 'Tlocrt') + red('bokocrt', 'Bokocrt') + legenda + kote + napomena('Pogled se poredi bez obzira gde je nacrtan; nevidljive ivice idu na sloj Nevidljive, ose na sloj Ose (prelaze konturu 2–5 mm). Kote (DLI) se hvataju OSNAP-om za ivice i ocenjuju posebno.')}`;
+    el.innerHTML = `<div class="ocena-glava"><div class="poeni ${r.tacno ? 'ok' : ''}">${r.poeni} / 100</div><button type="button" class="dugme malo ocena-zatvori" aria-label="Zatvori ocenu">×</button></div>${S.v && S.v.ravna ? red('nacrt', 'Crtež') + legenda + napomena('Crtež se poredi bez obzira gde je nacrtan. Obriši sve što nije deo pločice (npr. pravougaonik iz vežbe brisanja).') : red('nacrt', P.NAZIVI_POGLEDA.nacrt) + red('tlocrt', P.NAZIVI_POGLEDA.tlocrt) + red('bokocrt', P.NAZIVI_POGLEDA.bokocrt) + legenda + kote + napomena('Pogled se poredi bez obzira gde je nacrtan; nevidljive ivice idu na sloj Nevidljive, ose na sloj Ose (prelaze konturu 2–5 mm). Kote (DLI) se hvataju OSNAP-om za ivice i ocenjuju posebno.')}`;
     el.hidden = false;
     const det = el.querySelector('.ocena-napomena');
     if (det) det.addEventListener('toggle', () => { if (uklopiUzKarticu()) crtaj(); });
@@ -720,6 +733,8 @@
   }
   $('btnPsvt').onclick = () => { psvtRenderuj(); $('psvtDlg').showModal(); };
   $('zatvoriPsvt').onclick = () => $('psvtDlg').close();
+  $('btnKako').onclick = () => $('kakoDlg').showModal();
+  $('zatvoriKako').onclick = () => $('kakoDlg').close();
   $('btnUputstva').onclick = () => $('uputstvaDlg').showModal();
   $('zatvoriUputstva').onclick = () => $('uputstvaDlg').close();
   $('psvtOceni').onclick = () => {
@@ -822,6 +837,11 @@
     if (!S.indeks.trim() || SL.kljucIndeksa(S.indeks) === 'primer') { slanjeInfo('Pre slanja upiši svoj broj indeksa gore levo.', 'lose'); return; }
     const pr = prijavaStudija();
     if (!pr) { slanjeInfo('Studio na ovom uređaju nije prijavljen.', 'lose', true); return; }
+    // F41: isti student u drugom zapisu ("91/2026" gore, prijava "91/26"): studio preuzima zapis iz prijave, jer server
+    // pri slanju trazi isti zapis kao pri prijavi; zadatak i crtez su isti (kljuc je broj/godina)
+    if (SL.kljucIndeksa(pr.indeks) !== SL.kljucIndeksa(S.indeks) && SL.istiStudent(pr.indeks, S.indeks)) {
+      S.indeks = pr.indeks; inIndeks.value = pr.indeks; upisi('cadlab.indeks', S.indeks); crtaj();
+    }
     if (SL.kljucIndeksa(pr.indeks) !== SL.kljucIndeksa(S.indeks)) {
       slanjeInfo(`Studio je prijavljen za indeks ${pr.indeks}, a gore piše ${S.indeks.trim()}. Vrati svoj indeks ili se prijavi ponovo.`, 'lose', true); return;
     }

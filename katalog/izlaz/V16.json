@@ -3,7 +3,7 @@
  "id": "V16",
  "nivo": 5,
  "naziv": "Ploca sa zaobljenim uglovima i rupama",
- "cilj": "FILLET R na sva cetiri ugla u tlocrtu, rupe u centrima zaobljenja (OSNAP CEN); zaobljenje u nacrtu i bokocrtu nema linije (tangentan prelaz), rupe su nevidljive sa osama na sloju OSE.",
+ "cilj": "FILLET R na sva cetiri ugla u osnovi, rupe u centrima zaobljenja (OSNAP CEN); zaobljenje u prednjem i bocnom izgledu nema linije (tangentan prelaz), rupe su nevidljive sa osama na sloju OSE.",
  "komande": [
   "RECTANG",
   "FILLET",

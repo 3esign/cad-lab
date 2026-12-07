@@ -3,7 +3,7 @@
  "id": "V14",
  "nivo": 5,
  "naziv": "Postolje sa valjkom",
- "cilj": "Valjak na postolju: krug u tlocrtu, pravougaonik valjka na postolju u nacrtu i bokocrtu; centar kruga se hvata OSNAP-om (MID, CEN); osa valjka na sloju OSE u sva tri pogleda.",
+ "cilj": "Valjak na postolju: krug u osnovi, pravougaonik valjka na postolju u prednjem i bocnom izgledu; centar kruga se hvata OSNAP-om (MID, CEN); osa valjka na sloju OSE u sva tri pogleda.",
  "komande": [
   "LINE",
   "CIRCLE",

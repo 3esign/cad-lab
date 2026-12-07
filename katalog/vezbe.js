@@ -24,7 +24,7 @@ const VEZBE = [
   },
   {
     id: 'V03', nivo: 1, naziv: 'Stepenik pozadi',
-    cilj: 'Prva nevidljiva ivica: sloj NEVIDLJIVE sa tipom linije HIDDEN u nacrtu.',
+    cilj: 'Prva nevidljiva ivica: sloj NEVIDLJIVE sa tipom linije HIDDEN u prednjem izgledu.',
     komande: ['LAYER', 'LINETYPE', 'LINE'],
     parametri: { a: [40, 80, 5], b: [15, 30, 5], c: [15, 30, 5], d: [10, 25, 5], e: [10, 25, 5] },
     telo: { dx: ['a'], dy: ['b', 'c'], dz: ['d', 'e'], slojevi: [['#', '#'], ['#', '.']] },
@@ -59,7 +59,7 @@ const VEZBE = [
   },
   {
     id: 'V08', nivo: 3, naziv: 'Ploca sa prolaznim otvorom',
-    cilj: 'Otvor odozgo do dna: vidljiv u tlocrtu, nevidljiv u nacrtu i bokocrtu.',
+    cilj: 'Otvor odozgo do dna: vidljiv u osnovi, nevidljiv u prednjem i bocnom izgledu.',
     komande: ['RECTANG', 'OFFSET', 'LAYER', 'LINETYPE'],
     parametri: { a: [10, 25, 5], b: [15, 35, 5], c: [10, 20, 5], d: [15, 30, 5], h: [10, 30, 5] },
     telo: { dx: ['a', 'b', 'a'], dy: ['c', 'd', 'c'], dz: ['h'], slojevi: [['###', '#.#', '###']] },
@@ -80,7 +80,7 @@ const VEZBE = [
   },
   {
     id: 'V11', nivo: 4, naziv: 'Viljuska',
-    cilj: 'Krakovi iza visokog prednjeg dela: nevidljive ivice u nacrtu, vidljive u tlocrtu.',
+    cilj: 'Krakovi iza visokog prednjeg dela: nevidljive ivice u prednjem izgledu, vidljive u osnovi.',
     komande: ['LINE', 'OFFSET', 'TRIM', 'MIRROR', 'LAYER'],
     parametri: { p: [10, 20, 5], g: [15, 30, 5], l1: [15, 25, 5], l2: [25, 50, 5], h1: [10, 20, 5], h2: [10, 25, 5] },
     telo: { dx: ['p', 'g', 'p'], dy: ['l1', 'l2'], dz: ['h1', 'h2'], slojevi: [['###', '#.#'], ['###', '...']] },
@@ -94,7 +94,7 @@ const VEZBE = [
   },
   {
     id: 'V17', nivo: 3, naziv: 'Ploca sa zakosenim uglovima',
-    cilj: 'CHAMFER 45 stepeni na dva prednja ugla pravougaonika u tlocrtu; kosa ravan daje pravu ivicu, pa nacrt dobija dve uspravne linije, a bokocrt jednu.',
+    cilj: 'CHAMFER 45 stepeni na dva prednja ugla pravougaonika u osnovi; kosa ravan daje pravu ivicu, pa prednji izgled dobija dve uspravne linije, a bocni izgled jednu.',
     komande: ['RECTANG', 'CHAMFER', 'LINE', 'OSNAP'],
     parametri: { a: [50, 90, 10], b: [30, 60, 10], h: [10, 25, 5], c: [5, 15, 5] },
     telo: { dx: ['a'], dy: ['b'], dz: ['h'], slojevi: [['#']],
@@ -104,7 +104,7 @@ const VEZBE = [
   // Svaki valjak i rupa imaju osu (pogled.ose, sloj OSE) koju student crta crta-tackom.
   {
     id: 'V13', nivo: 5, naziv: 'Ploca sa rupom',
-    cilj: 'Prolazna rupa: krug u tlocrtu (CIRCLE, centar + poluprecnik), konturne izvodnice rupe kao nevidljive linije u nacrtu i bokocrtu; osa rupe na sloju OSE (krst u tlocrtu).',
+    cilj: 'Prolazna rupa: krug u osnovi (CIRCLE, centar + poluprecnik), konturne izvodnice rupe kao nevidljive linije u prednjem i bocnom izgledu; osa rupe na sloju OSE (krst u osnovi).',
     komande: ['RECTANG', 'CIRCLE', 'LAYER', 'LINETYPE'],
     parametri: { a: [50, 90, 10], b: [30, 60, 10], h: [10, 25, 5], d: [10, 20, 5] },
     telo: { dx: ['a'], dy: ['b'], dz: ['h'], slojevi: [['#']],
@@ -112,7 +112,7 @@ const VEZBE = [
   },
   {
     id: 'V14', nivo: 5, naziv: 'Postolje sa valjkom',
-    cilj: 'Valjak na postolju: krug u tlocrtu, pravougaonik valjka na postolju u nacrtu i bokocrtu; centar kruga se hvata OSNAP-om (MID, CEN); osa valjka na sloju OSE u sva tri pogleda.',
+    cilj: 'Valjak na postolju: krug u osnovi, pravougaonik valjka na postolju u prednjem i bocnom izgledu; centar kruga se hvata OSNAP-om (MID, CEN); osa valjka na sloju OSE u sva tri pogleda.',
     komande: ['LINE', 'CIRCLE', 'OSNAP', 'OFFSET', 'LAYER'],
     parametri: { a: [50, 80, 10], b: [40, 60, 10], h1: [10, 20, 5], d: [20, 30, 5], h2: [15, 35, 5] },
     telo: { dx: ['a'], dy: ['b'], dz: ['h1'], slojevi: [['#']],
@@ -120,7 +120,7 @@ const VEZBE = [
   },
   {
     id: 'V15', nivo: 5, naziv: 'Caura',
-    cilj: 'Valjak sa prolaznom rupom: tlocrt su dva koncentricna kruga bez ijedne linije, rupa je nevidljiva u nacrtu i bokocrtu; valjak i rupa dele jednu osu (sloj OSE).',
+    cilj: 'Valjak sa prolaznom rupom: osnova su dva koncentricna kruga bez ijedne linije, rupa je nevidljiva u prednjem i bocnom izgledu; valjak i rupa dele jednu osu (sloj OSE).',
     komande: ['CIRCLE', 'LINE', 'LAYER', 'OSNAP'],
     parametri: { D: [40, 60, 10], d: [10, 25, 5], h: [20, 50, 5] },
     telo: { dx: [], dy: [], dz: [], slojevi: [],
@@ -129,7 +129,7 @@ const VEZBE = [
   },
   {
     id: 'V16', nivo: 5, naziv: 'Ploca sa zaobljenim uglovima i rupama',
-    cilj: 'FILLET R na sva cetiri ugla u tlocrtu, rupe u centrima zaobljenja (OSNAP CEN); zaobljenje u nacrtu i bokocrtu nema linije (tangentan prelaz), rupe su nevidljive sa osama na sloju OSE.',
+    cilj: 'FILLET R na sva cetiri ugla u osnovi, rupe u centrima zaobljenja (OSNAP CEN); zaobljenje u prednjem i bocnom izgledu nema linije (tangentan prelaz), rupe su nevidljive sa osama na sloju OSE.',
     komande: ['RECTANG', 'FILLET', 'CIRCLE', 'OSNAP', 'LAYER', 'LINETYPE'],
     parametri: { a: [60, 100, 10], b: [40, 70, 10], h: [10, 20, 5], R: [8, 12, 2], d: [6, 10, 2] },
     telo: { dx: ['a'], dy: ['b'], dz: ['h'], slojevi: [['#']],

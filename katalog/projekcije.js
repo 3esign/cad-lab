@@ -15,6 +15,8 @@
  * vodoravne rupe nisu u ovom motoru. Bez zavisnosti.
  */
 
+/** Nazivi pogleda koje student vidi (F41). Kljucevi nacrt/tlocrt/bokocrt ostaju u crtezima i predajama. */
+const NAZIVI_POGLEDA = Object.freeze({ nacrt: 'Prednji izgled', tlocrt: 'Osnova', bokocrt: 'Bočni izgled' });
 const POGLEDI = {
   // u, v: ose crteza; w: dubina (indeks 0 = najblize posmatracu)
   nacrt: { u: { osa: 'x', obrni: false }, v: { osa: 'z', obrni: false }, w: { osa: 'y', obrni: false } },
@@ -408,12 +410,22 @@ function mulberry32(a) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
-/** Normalizuje indeks ("2024/0123", "123-2024", " 123/24 ") u kljuc za seme. */
-function kljucIndeksa(indeks) { return String(indeks).trim().toLowerCase().replace(/\s+/g, ''); }
+/** Zapis indeksa bez razmaka i malim slovima (pravilo do 07.12.2026; ostaje za proveru starih predaja). */
+function kljucIndeksaDoslovno(indeks) { return String(indeks == null ? '' : indeks).trim().toLowerCase().replace(/\s+/g, ''); }
+/**
+ * Kljuc studenta za seme zadatka i za crtez u pregledacu: broj i godina upisa, ne zapis (F41, isto pravilo kao
+ * kanonIndeksa na serveru predaja). "91/2026", "091/26", "91-26" i "91/26g" daju "91/26"; godina se ne pogadja,
+ * pa "91/25" ostaje drugi student. Oblik bez godine ("91") ili sa godinom napred ("2024/0123") ostaje doslovan.
+ */
+function kljucIndeksa(indeks) {
+  const k = kljucIndeksaDoslovno(indeks);
+  const m = /^0*(\d{1,6})[/._-](?:20)?(\d{2})\p{L}{0,4}$/u.exec(k);
+  return m ? m[1] + '/' + m[2] : k;
+}
 
-/** Bira vrednosti parametara za vezbu i indeks (deterministicki). */
-function parametriZa(vezba, indeks) {
-  const rnd = mulberry32(fnv1a(vezba.id + '|' + kljucIndeksa(indeks)));
+/** Bira vrednosti parametara za vezbu i indeks (deterministicki). opcije.doslovno: staro seme (zapis indeksa), samo za proveru predaja pre F41. */
+function parametriZa(vezba, indeks, opcije) {
+  const rnd = mulberry32(fnv1a(vezba.id + '|' + (opcije && opcije.doslovno ? kljucIndeksaDoslovno(indeks) : kljucIndeksa(indeks))));
   const out = {};
   for (const [ime, opseg] of Object.entries(vezba.parametri)) {
     const [min, max, korak] = opseg;
@@ -433,4 +445,4 @@ function teloZa(vezba, p) {
   return t;
 }
 
-module.exports = { UGLOVI, ugloviSvet, POGLEDI, OSA_PREPUST, projektuj, opseg, triProjekcije, parametriZa, teloZa, kljucIndeksa, fnv1a, mulberry32, proveriTelo, pun };
+module.exports = { UGLOVI, ugloviSvet, POGLEDI, NAZIVI_POGLEDA, OSA_PREPUST, projektuj, opseg, triProjekcije, parametriZa, teloZa, kljucIndeksa, kljucIndeksaDoslovno, fnv1a, mulberry32, proveriTelo, pun };

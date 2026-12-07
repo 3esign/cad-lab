@@ -3,7 +3,7 @@
  "id": "V15",
  "nivo": 5,
  "naziv": "Caura",
- "cilj": "Valjak sa prolaznom rupom: tlocrt su dva koncentricna kruga bez ijedne linije, rupa je nevidljiva u nacrtu i bokocrtu; valjak i rupa dele jednu osu (sloj OSE).",
+ "cilj": "Valjak sa prolaznom rupom: osnova su dva koncentricna kruga bez ijedne linije, rupa je nevidljiva u prednjem i bocnom izgledu; valjak i rupa dele jednu osu (sloj OSE).",
  "komande": [
   "CIRCLE",
   "LINE",

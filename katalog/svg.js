@@ -185,7 +185,7 @@ function listZadatka(vezba, telo, opts = {}) {
 <style>.vid{stroke:#111;stroke-width:.5;stroke-linecap:round}.nev{stroke:#111;stroke-width:.3;stroke-dasharray:2.4 1.2}.kl,.pom,.kv{stroke:#2a6fb0;stroke-width:.18}${imaOse ? '.osa{stroke:#111;stroke-width:.2;stroke-dasharray:6 1 .5 1}' : ''}.kota{font-size:2.8px;fill:#2a6fb0;text-anchor:middle}.nas{font-size:4px;fill:#111}.mal{font-size:2.6px;fill:#555}.iso-gore{fill:#e8eef6;stroke:#444;stroke-width:.25}.iso-spreda{fill:#c9d6e6;stroke:#444;stroke-width:.25}.iso-desno{fill:#a9bcd3;stroke:#444;stroke-width:.25}${V.some((c) => c.tip === 'rupa') ? '.iso-rupa{fill:#4a5566;stroke:#444;stroke-width:.25}' : ''}</style>
 <rect x="0" y="0" width="${f(W)}" height="${f(H)}" fill="#fff"/>
 <text class="nas" x="${marg}" y="9">${naslov}</text>
-<text class="mal" x="${marg}" y="13">Metoda E (ISO 5456-2): tlocrt ispod nacrta, bokocrt (pogled s leva) desno. Mere u mm.${imaOse ? ` Ose: crta-tačka, sloj OSE, prelaze konturu ${OSA_PREPUST}–${OSA_PREPUST + OSA_SLOBODNO} mm.` : ''}</text>
+<text class="mal" x="${marg}" y="13">Metoda E (ISO 5456-2): osnova ispod prednjeg izgleda, bočni izgled (pogled s leva) desno. Mere u mm.${imaOse ? ` Ose: crta-tačka, sloj OSE, prelaze konturu ${OSA_PREPUST}–${OSA_PREPUST + OSA_SLOBODNO} mm.` : ''}</text>
 ${crtaj(nacrt, { x: ax, y: ay })}${crtaj(tlocrt, tl)}${crtaj(bokocrt, bk)}
 ${oznakeUglova(telo, tl.x, tl.y)}${lanac(kx, tl.x, tl.y, true, 7)}${lanac(kz, ax, ay, false, 7)}${lanac(ky.slice().reverse(), bk.x, bk.y, true, 7)}${poCentru}${fi}
 <g>${izometrija(telo, bk.x + bokocrt.sirina + 12, ay + raz + tlocrt.visina * 0.6, isoMera)}</g>

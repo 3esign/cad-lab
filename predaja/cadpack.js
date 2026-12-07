@@ -100,13 +100,13 @@ function predatoIzEntiteta(ent) {
   return out;
 }
 
-function ocekivanoZa(vezbaId, indeks) {
+function ocekivanoZa(vezbaId, indeks, opcije) {
   // ravna vezba (V00): stalne mere, bez tela i parametara; isti grader, crtez je pogled nacrt
   const rv = RV.nadjiRavnu(vezbaId);
   if (rv && rv.id === vezbaId) { const O = RV.ocekivanoRavne(rv); return { v: rv, parametri: {}, telo: null, pogledi: O.pogledi, raspored: O.raspored }; }
   const v = VEZBE.find((x) => x.id === vezbaId);
   if (!v) return null;
-  const parametri = P.parametriZa(v, indeks);
+  const parametri = P.parametriZa(v, indeks, opcije);
   const telo = P.teloZa(v, parametri), T = P.triProjekcije(telo);
   return { v, parametri, telo, pogledi: T.pogledi, raspored: T.raspored };
 }
@@ -123,8 +123,8 @@ const NEDELJA_KOTA = KUR.nedeljaKomande('DIMLINEAR') || Infinity;
  * precnika (DIMDIAMETER) ili linearnom kotom sa tekstom %%c<>; R kotom poluprecnika (DIMRADIUS, od 04.12.2026).
  * @returns {null|{poeni:number, kota:number, greske:string[], preporuke:string[], potrebne:object[]}}
  */
-function oceniKoteStudija(ent, vezbaId, indeks) {
-  const oc = ocekivanoZa(vezbaId, indeks);
+function oceniKoteStudija(ent, vezbaId, indeks, opcije) {
+  const oc = ocekivanoZa(vezbaId, indeks, opcije);
   if (!oc || !oc.telo) return null;   // ravna vezba nema telo: kote se ne ocenjuju
   const sve = ent || [];
   return KT.oceniKote(sve.filter(jeKota), sve.filter(uCrtezu), oc.telo,
@@ -370,7 +370,13 @@ function proveri(tekst) {
   }
   izv.zaglavlje = zagDxf ? { blok: 'ZAGLAVLJE', polja: zagDxf } : null;
   // parametri i ponovna ocena (ne veruje se upisanoj oceni)
-  const oc = ocekivanoZa(m.vezba, m.indeks || '');
+  let oc = ocekivanoZa(m.vezba, m.indeks || ''), staroSeme;
+  // F41: do 07.12.2026 seme zadatka je bio zapis indeksa ("91/2026" i "91/26" su davali razlicite mere). Predaja
+  // iz tog vremena se ocenjuje po merama koje je student tada dobio, uz upozorenje; ostalo je greska kao i pre.
+  if (oc && kanonski(oc.parametri) !== kanonski(m.parametri)) {
+    const st = ocekivanoZa(m.vezba, m.indeks || '', { doslovno: true });
+    if (st && kanonski(st.parametri) === kanonski(m.parametri)) { oc = st; staroSeme = { doslovno: true }; upozorenja.push('zadatak po zapisu indeksa (predaja pre 07.12.2026): mere su one koje je student tada dobio'); }
+  }
   if (!oc) greske.push('nepoznata vezba ' + m.vezba);
   else {
     if (kanonski(oc.parametri) !== kanonski(m.parametri)) greske.push('parametri ne odgovaraju indeksu (crtano za drugi indeks?)');
@@ -382,7 +388,7 @@ function proveri(tekst) {
     for (const s of A.savetOsa(izv.ocena.razlika, sve)) upozorenja.push('ose, savet: ' + s);
     if (izv.prijavljeno && izv.prijavljeno.poeni !== r.poeni) greske.push(`upisana ocena ${izv.prijavljeno.poeni} != ponovo izracunata ${r.poeni}`);
     // kote: ponovo ocenjene iz crtez.json (ne veruje se upisanim poenima kota)
-    const ok = oceniKoteStudija([...sve, ...kote], m.vezba, m.indeks || '');
+    const ok = oceniKoteStudija([...sve, ...kote], m.vezba, m.indeks || '', staroSeme);
     izv.kote = ok;
     const upisano = izv.prijavljeno && izv.prijavljeno.kote;
     if (upisano && (!ok || upisano.poeni !== ok.poeni || upisano.kota !== ok.kota)) greske.push(`upisane kote ${upisano.poeni} poena (${upisano.kota} kota) != ponovo izracunato ${ok ? ok.poeni + ' poena (' + ok.kota + ' kota)' : 'bez ocene kota'}`);
@@ -393,7 +399,7 @@ function proveri(tekst) {
     // predaja pre toga ima kote samo u crtez.json, pa je DXF bez kota samo upozorenje
     if (koteDxf && koteDxf.length) {
       for (const g of razlikaKota(kote, koteDxf)) greske.push(g);
-      const od = oceniKoteStudija([...sve, ...koteDxf], m.vezba, m.indeks || '');
+      const od = oceniKoteStudija([...sve, ...koteDxf], m.vezba, m.indeks || '', staroSeme);
       if (ok && od && (od.poeni !== ok.poeni || od.kota !== ok.kota)) greske.push(`kote iz crtez.dxf ${od.poeni} poena (${od.kota} kota) != iz crtez.json ${ok.poeni} poena (${ok.kota} kota)`);
     } else if (kote.length) upozorenja.push(`crtez.dxf ne nosi kote (predaja pre 04.12.2026): ${kote.length} kota je samo u crtez.json`);
     izv.koteDxf = koteDxf ? koteDxf.length : null;

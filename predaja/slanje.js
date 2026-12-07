@@ -40,7 +40,13 @@ function cistaAdresa(a) {
   return '';
 }
 
+/** Zapis indeksa (bez razmaka, mala slova): server pri slanju trazi isti zapis kao pri prijavi. */
 function kljucIndeksa(indeks) { return String(indeks || '').trim().toLowerCase().replace(/\s+/g, ''); }
+/** Isti student bez obzira na zapis ("91/2026" = "91/26"); isto pravilo kao kljucIndeksa u katalog/projekcije.js. */
+function istiStudent(a, b) {
+  const kan = (x) => { const k = kljucIndeksa(x), m = /^0*(\d{1,6})[/._-](?:20)?(\d{2})\p{L}{0,4}$/u.exec(k); return m ? m[1] + '/' + m[2] : k; };
+  return kan(a) === kan(b);
+}
 
 /** Adresa servera. `api` iz linka (?api=) vazi samo kad je Studio otvoren lokalno (proba). */
 async function adresaServera(fetchFn, { api = '', lokalno = false } = {}) {
@@ -108,4 +114,4 @@ function tekstPotvrde(p) {
     (p.u_timu === false ? ' · indeks nije na spisku tima, profesor će proveriti' : '');
 }
 
-module.exports = { ENDPOINT_URL, KLJUC_PRIJAVE, KLJUC_POTVRDA, KLJUC_REDA, izvuciQr, cistaAdresa, kljucIndeksa, adresaServera, ulaz, posalji, ja, tekstPotvrde };
+module.exports = { ENDPOINT_URL, KLJUC_PRIJAVE, KLJUC_POTVRDA, KLJUC_REDA, izvuciQr, cistaAdresa, kljucIndeksa, istiStudent, adresaServera, ulaz, posalji, ja, tekstPotvrde };

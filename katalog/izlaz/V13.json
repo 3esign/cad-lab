@@ -3,7 +3,7 @@
  "id": "V13",
  "nivo": 5,
  "naziv": "Ploca sa rupom",
- "cilj": "Prolazna rupa: krug u tlocrtu (CIRCLE, centar + poluprecnik), konturne izvodnice rupe kao nevidljive linije u nacrtu i bokocrtu; osa rupe na sloju OSE (krst u tlocrtu).",
+ "cilj": "Prolazna rupa: krug u osnovi (CIRCLE, centar + poluprecnik), konturne izvodnice rupe kao nevidljive linije u prednjem i bocnom izgledu; osa rupe na sloju OSE (krst u osnovi).",
  "komande": [
   "RECTANG",
   "CIRCLE",

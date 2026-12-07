@@ -425,6 +425,18 @@
     ok('F38 sitnice: potpisCrteza prati Nedelju 0; zumOkvir ne postavlja s=0 kad je platno nulte visine',
       potpisBez !== potpisSa && visNula === 0 && sPriNuli > 0 && isFinite(sPriNuli) && sPosle > 0 && isFinite(sPosle),
       { potpisBez, potpisSa, visNula, sPriNuli, sPosle });
+    // F41: nazivi pogleda, uputstvo i isti zadatak za 91/26 i 91/2026
+    const P41 = window.cadlab.require('katalog/projekcije.js');
+    const dugmad41 = [...document.querySelectorAll('[data-pogled]')].map((b) => b.textContent.trim()).join('|');
+    const dlg41 = document.getElementById('kakoDlg');
+    document.getElementById('btnKako').click();
+    const otvoren41 = dlg41.open, tekst41 = dlg41.textContent;
+    document.getElementById('zatvoriKako').click();
+    const v41 = S.v && !S.v.ravna ? S.v : null;
+    const isti41 = !v41 || JSON.stringify(P41.parametriZa(v41, '91/2026')) === JSON.stringify(P41.parametriZa(v41, '91/26'));
+    ok('F41: dugmad pogleda Prednji izgled / Osnova / Bočni izgled; Uputstvo se otvara i zatvara; isti zadatak za 91/26 i 91/2026',
+      dugmad41 === 'Prednji izgled|Osnova|Bočni izgled' && otvoren41 && !dlg41.open && /Pre crtanja izaberi pogled/.test(tekst41) && /broj\/godina/.test(tekst41) && isti41 && P41.kljucIndeksa('091/2026') === '91/26',
+      { dugmad41, otvoren41, zatvoren: !dlg41.open, isti41 });
   } catch (e) { rez.greska = String(e && e.stack || e); }
   rez.prolazi = !rez.greska && rez.koraci.every((k) => k.ok);
   const pre = document.createElement('pre'); pre.id = 'proba-rezultat'; pre.textContent = JSON.stringify(rez); pre.hidden = true;
