@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="sr-Latn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Rečnik AutoCAD pojmova (Osnove računarstva, FGM): engleski nazivi iz AutoCAD-a 2025 sa srpskim objašnjenjem, pretragom i samoproverom.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2314181f'/%3E%3Cpath d='M7 25V11h10v6h8v8z' fill='none' stroke='%234fb3ff' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E">
+<meta name="theme-color" content="#14181f">
+<title>Rečnik AutoCAD pojmova · cad-lab studio</title>
+<link rel="stylesheet" href="studio.css?v=9177857628">
+<style>
+  html, body { overflow: auto; height: auto; min-height: 100%; }
+  body { display: block; }
+  .uput { max-width: 780px; margin: 0 auto; padding: 18px 16px 48px; line-height: 1.55; font-size: 15px; }
+  .uput h1 { font-size: 23px; margin: 6px 0 2px; }
+  .uput .podnaslov { color: var(--tiho); margin: 0 0 14px; font-size: 14px; }
+  .uput h2 { font-size: 19px; margin: 30px 0 8px; padding-bottom: 5px; border-bottom: 1px solid var(--ivica); scroll-margin-top: 10px; }
+  .uput p { margin: 6px 0; }
+  .uput a { color: var(--akcent); }
+  .uput .dugme { min-height: 40px; padding: 6px 14px; }
+  .uput a.dugme { text-decoration: none; display: inline-flex; align-items: center; color: var(--tekst); }
+  .uput a.dugme.naglasak { color: #05121d; }
+  .red { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 10px 0; }
+  .sadrzaj { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 12px 0 0; padding: 10px 12px; background: var(--panel); border: 1px solid var(--ivica); border-radius: 10px; font-size: 14px; }
+  .sitno { color: var(--tiho); font-size: 13px; }
+  code, kbd { font-family: ui-monospace, Consolas, monospace; background: var(--poz); border: 1px solid var(--ivica); border-radius: 4px; padding: 0 5px; font-size: 13px; }
+  kbd, .detalji code { white-space: nowrap; }
+  /* pretraga */
+  .trazi { position: sticky; top: 0; z-index: 2; background: var(--poz); padding: 10px 0 6px; margin-top: 8px; }
+  .trazi input { width: 100%; background: var(--panel); border: 1px solid var(--ivica); border-radius: 8px; padding: 10px 12px; color: var(--tekst); font-size: 16px; }
+  .trazi p { margin: 4px 2px 0; }
+  /* kartice pojmova */
+  .pojam { background: var(--panel); border: 1px solid var(--ivica); border-radius: 10px; padding: 9px 13px 10px; margin: 8px 0; scroll-margin-top: 80px; }
+  .pojam:target { border-color: var(--akcent); box-shadow: 0 0 0 1px var(--akcent); }
+  .pojam h3 { margin: 0 0 2px; font-size: 16px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
+  .pojam .en { font-family: ui-monospace, Consolas, monospace; font-size: 15.5px; color: var(--akcent); }
+  .pojam .prevod { font-weight: 500; color: var(--tiho); font-size: 14.5px; }
+  .pojam .znanje { color: var(--tiho); font-weight: 400; margin-left: -6px; cursor: help; }
+  .pojam p { margin: 3px 0; }
+  .detalji { display: flex; flex-wrap: wrap; gap: 2px 16px; font-size: 13.5px; color: var(--tiho); }
+  .detalji b { color: var(--tekst); font-weight: 600; }
+  /* samoprovera (isto kao u lekcijama) */
+  .pitanje-kviz { border: 1px solid var(--ivica); border-radius: 10px; margin: 10px 0; padding: 8px 12px 10px; min-width: 0; }
+  .pitanje-kviz legend { font-weight: 600; padding: 0 4px; }
+  .pitanje-kviz .broj { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #263041; color: var(--tekst); font-size: 12px; margin-right: 6px; }
+  .odgovori { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+  .uput .odgovor { text-align: left; min-height: 42px; white-space: normal; }
+  .odgovor.tacno { border-color: var(--dobro); background: rgba(76, 211, 138, .14); }
+  .odgovor.netacno { border-color: var(--lose); background: rgba(255, 107, 107, .12); }
+  .zasto { font-size: 14px; margin: 8px 0 0; }
+  .zasto.dobro { color: var(--dobro); } .zasto.lose { color: var(--lose); }
+  @media print {
+    html, body { background: #fff !important; color: #000 !important; }
+    .uput { max-width: none; padding: 0; font-size: 11.5px; }
+    .uput a, .pojam .en, .pojam .prevod, .detalji, .detalji b { color: #000; }
+    .pojam, code, kbd { background: #fff !important; border-color: #999; color: #000; }
+    .pojam { break-inside: avoid; padding: 4px 8px; margin: 4px 0; }
+    .red, .sadrzaj, .trazi, #samoprovera, #samoprovera-deo { display: none; }
+    h2 { break-after: avoid; }
+  }
+</style>
+</head>
+<body>
+<main class="uput">
+  <h1>Rečnik AutoCAD pojmova</h1>
+  <p class="podnaslov">Osnove računarstva · FGM Beograd. AutoCAD 2025 je na engleskom. Ovde su nazivi koje vidiš na ekranu i u komandnoj liniji, sa kratkim objašnjenjem na srpskom. Engleski naziv je napisan tačno kako stoji u AutoCAD-u.</p>
+  <div class="red">
+    <a class="dugme naglasak" href="#samoprovera">Samoprovera</a>
+    <a class="dugme" href="./">Vežbaj u Studiju (SR+EN)</a>
+    <a class="dugme" href="lekcije.html">Lekcije: jedinice, razmera, štampa</a>
+    <a class="dugme" href="uputstvo.html">Uputstvo za Studio</a>
+  </div>
+  <nav class="sadrzaj" aria-label="Sadržaj">
+    <a href="#g-ekran">Ekran</a>
+    <a href="#g-komandna">Komandna linija</a>
+    <a href="#g-precizno">Koordinate i precizno crtanje</a>
+    <a href="#g-izbor">Izbor i izmena</a>
+    <a href="#g-slojevi">Slojevi</a>
+    <a href="#g-kote">Kote</a>
+    <a href="#g-stampa">Jedinice i štampa</a>
+    <a href="#samoprovera">Samoprovera</a>
+  </nav>
+  <p class="sitno">Najlakše se uči u Studiju: u položaju <b>SR+EN</b> komandna linija piše kao u AutoCAD-u, a ispod je srpski. U položaju <b>EN</b> je sve kao na ispitu.</p>
+
+  <div class="trazi">
+    <label for="recnikTrazi" class="sitno">Traži na engleskom ili srpskom</label>
+    <input id="recnikTrazi" type="search" placeholder="npr. layer, sloj, Ctrl+9, okvir" autocomplete="off" spellcheck="false">
+    <p id="recnikBroj" class="sitno" aria-live="polite"></p>
+  </div>
+  <div id="recnikLista"><noscript><p>Rečnik se prikazuje uz uključen JavaScript.</p></noscript></div>
+
+  <p class="sitno">Izvor naziva: natpisi i prečice iz fajla interfejsa <code>acad.cuix</code>, komande, sistemske promenljive i upiti iz AutoCAD-a 2025 (en-US), skraćenice iz <code>acad.pgp</code>. Oznaka † znači da je naziv iz poznavanja programa, jer nije nađen u tim fajlovima. Prečice sa tasterima F (F3, F8…) nisu u <code>acad.cuix</code>, pa su takođe iz poznavanja programa.</p>
+
+  <h2 id="samoprovera">Samoprovera</h2>
+  <div id="samoprovera-deo">
+  <p>Dvanaest pitanja o tome šta AutoCAD piše i šta tada radiš. Odgovor i objašnjenje vidiš odmah. Ništa se ne šalje profesoru i ne ulazi u ocenu.</p>
+  <div id="kviz"></div>
+  <div class="red">
+    <button id="kvizPonovo" class="dugme" type="button">Počni ponovo</button>
+    <span id="kvizZbir" class="sitno" aria-live="polite"></span>
+  </div>
+  </div>
+
+  <div class="red">
+    <a class="dugme naglasak" href="ulaz.html">Prijava i ulaz u Studio</a>
+    <a class="dugme" href="lekcije.html">Lekcije</a>
+    <a class="dugme" href="uputstvo.html">Uputstvo za Studio</a>
+  </div>
+</main>
+<script src="recnik.js?v=9177857628"></script>
+</body>
+</html>

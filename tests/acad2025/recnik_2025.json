@@ -1,0 +1,435 @@
+{
+ "izvor": "AutoCAD 2025 en-US: acad.cuix (UserDataCache/en-US/Support), accoreconsole sa acadiso.dwt, acad.pgp; tests/acad2025/meri-recnik.cjs",
+ "accoreconsole": "Copyright 2024 Autodesk, Inc.  All rights reserved. (V.72.0.0)",
+ "izmereno": "2026-12-08",
+ "izlaz": "10441 znakova",
+ "pojmova": 58,
+ "dokaza": 106,
+ "palo": [],
+ "dokazi": {
+  "makro|RIBBON": {
+   "ok": true,
+   "nadjeno": "$M=$(if,$(and,$(&gt;,$(getvar,ribbonstate),0)),^C^C_ribbonclose,^C^C_ribbon)"
+  },
+  "cuix|Text=\"Home\"": {
+   "ok": true,
+   "nadjeno": "2 puta"
+  },
+  "cuix|Text=\"Annotate\"": {
+   "ok": true,
+   "nadjeno": "1 puta"
+  },
+  "cuix|Text=\"Output\"": {
+   "ok": true,
+   "nadjeno": "2 puta"
+  },
+  "cuix|Text=\"Draw\"": {
+   "ok": true,
+   "nadjeno": "3 puta"
+  },
+  "cuix|Text=\"Modify\"": {
+   "ok": true,
+   "nadjeno": "4 puta"
+  },
+  "cuix|Text=\"Layers\"": {
+   "ok": true,
+   "nadjeno": "1 puta"
+  },
+  "cuix|Text=\"Annotation\"": {
+   "ok": true,
+   "nadjeno": "1 puta"
+  },
+  "cuix|Command Line": {
+   "ok": true,
+   "nadjeno": "11 puta"
+  },
+  "makro|COMMANDLINE": {
+   "ok": true,
+   "nadjeno": "$M=$(if,$(and,$(&gt;,$(getvar,clistate),0)),^C^C_commandlinehide,^C^C_commandline)"
+  },
+  "precica|CTRL+9|COMMANDLINE": {
+   "ok": true,
+   "nadjeno": "$M=$(if,$(and,$(&gt;,$(getvar,clistate),0)),^C^C_commandlinehide,^C^C_commandline)"
+  },
+  "cuix|Status Bar": {
+   "ok": true,
+   "nadjeno": "1 puta"
+  },
+  "prom|STATUSBAR": {
+   "ok": true,
+   "nadjeno": "1"
+  },
+  "cuix|Quick Access Toolbar": {
+   "ok": true,
+   "nadjeno": "1 puta"
+  },
+  "makro|PROPERTIES": {
+   "ok": true,
+   "nadjeno": "$M=$(if,$(and,$(&gt;,$(getvar,opmstate),0)),^C^C_propertiesclose,^C^C_properties) | ^C^C_properties"
+  },
+  "alias|PR|PROPERTIES": {
+   "ok": true,
+   "nadjeno": "PROPERTIES"
+  },
+  "precica|CTRL+1|PROPERTIES": {
+   "ok": true,
+   "nadjeno": "$M=$(if,$(and,$(&gt;,$(getvar,opmstate),0)),^C^C_propertiesclose,^C^C_properties)"
+  },
+  "meri|ctab-model": {
+   "ok": true,
+   "nadjeno": "Model"
+  },
+  "meri|layout1": {
+   "ok": true,
+   "nadjeno": "Layout1;Layout2;Model;"
+  },
+  "upit|Command:": {
+   "ok": true,
+   "nadjeno": "Command:"
+  },
+  "upit|Specify first point:": {
+   "ok": true,
+   "nadjeno": "Specify first point: 0,0"
+  },
+  "upit|Specify radius of circle": {
+   "ok": true,
+   "nadjeno": "Specify radius of circle or [Diameter]: 10"
+  },
+  "upit|Select objects:": {
+   "ok": true,
+   "nadjeno": "Select objects: _L"
+  },
+  "upit|Specify next point or [Close/Undo]:": {
+   "ok": true,
+   "nadjeno": "Specify next point or [Close/Undo]: _C"
+  },
+  "upit|Specify radius of circle or [Diameter] <10.0000>:": {
+   "ok": true,
+   "nadjeno": "Specify radius of circle or [Diameter] <10.0000>:"
+  },
+  "meri|enter-ponavlja": {
+   "ok": true,
+   "nadjeno": "2"
+  },
+  "alias|L|LINE": {
+   "ok": true,
+   "nadjeno": "LINE"
+  },
+  "alias|C|CIRCLE": {
+   "ok": true,
+   "nadjeno": "CIRCLE"
+  },
+  "alias|TR|TRIM": {
+   "ok": true,
+   "nadjeno": "TRIM"
+  },
+  "alias|O|OFFSET": {
+   "ok": true,
+   "nadjeno": "OFFSET"
+  },
+  "cuix|Dynamic Input": {
+   "ok": true,
+   "nadjeno": "4 puta"
+  },
+  "prom|DYNMODE": {
+   "ok": true,
+   "nadjeno": "0"
+  },
+  "prom|DYNPICOORDS|0": {
+   "ok": true,
+   "nadjeno": "0"
+  },
+  "komanda|U": {
+   "ok": true,
+   "nadjeno": "U"
+  },
+  "komanda|UNDO": {
+   "ok": true,
+   "nadjeno": "UNDO"
+  },
+  "meri|apsolutne": {
+   "ok": true,
+   "nadjeno": "500,300"
+  },
+  "meri|relativne": {
+   "ok": true,
+   "nadjeno": "1500,0"
+  },
+  "meri|polarne": {
+   "ok": true,
+   "nadjeno": "2000,300"
+  },
+  "cuix|>Ortho": {
+   "ok": true,
+   "nadjeno": "2 puta"
+  },
+  "prom|ORTHOMODE": {
+   "ok": true,
+   "nadjeno": "0"
+  },
+  "prom|POLARANG": {
+   "ok": true,
+   "nadjeno": "1.570796"
+  },
+  "cuix|Object Snap": {
+   "ok": true,
+   "nadjeno": "81 puta"
+  },
+  "komanda|OSNAP": {
+   "ok": true,
+   "nadjeno": "OSNAP"
+  },
+  "prom|OSMODE": {
+   "ok": true,
+   "nadjeno": "0"
+  },
+  "cuix|Endpoint": {
+   "ok": true,
+   "nadjeno": "12 puta"
+  },
+  "cuix|Midpoint": {
+   "ok": true,
+   "nadjeno": "15 puta"
+  },
+  "cuix|Intersection": {
+   "ok": true,
+   "nadjeno": "21 puta"
+  },
+  "cuix|Perpendicular": {
+   "ok": true,
+   "nadjeno": "23 puta"
+  },
+  "cuix|Snap Mode": {
+   "ok": true,
+   "nadjeno": "12 puta"
+  },
+  "cuix|>Grid": {
+   "ok": true,
+   "nadjeno": "2 puta"
+  },
+  "prom|SNAPMODE": {
+   "ok": true,
+   "nadjeno": "0"
+  },
+  "prom|GRIDMODE": {
+   "ok": true,
+   "nadjeno": "1"
+  },
+  "upit|Window/Last/Crossing": {
+   "ok": true,
+   "nadjeno": "Expects a point or Window/Last/Crossing/BOX/ALL/Fence/WPolygon/CPolygon/Group/Add/Remove/Multiple/Previous/Undo/AUto/SIngle/SUbobject/Object"
+  },
+  "cuix|Grips": {
+   "ok": true,
+   "nadjeno": "20 puta"
+  },
+  "komanda|PLINE": {
+   "ok": true,
+   "nadjeno": "PLINE"
+  },
+  "alias|PL|PLINE": {
+   "ok": true,
+   "nadjeno": "PLINE"
+  },
+  "meri|rectang-polilinija": {
+   "ok": true,
+   "nadjeno": "LWPOLYLINE"
+  },
+  "komanda|EXPLODE": {
+   "ok": true,
+   "nadjeno": "EXPLODE"
+  },
+  "alias|X|EXPLODE": {
+   "ok": true,
+   "nadjeno": "EXPLODE"
+  },
+  "komanda|EXTEND": {
+   "ok": true,
+   "nadjeno": "EXTEND"
+  },
+  "alias|EX|EXTEND": {
+   "ok": true,
+   "nadjeno": "EXTEND"
+  },
+  "komanda|BLOCK": {
+   "ok": true,
+   "nadjeno": "BLOCK"
+  },
+  "komanda|INSERT": {
+   "ok": true,
+   "nadjeno": "INSERT"
+  },
+  "alias|B|BLOCK": {
+   "ok": true,
+   "nadjeno": "BLOCK"
+  },
+  "alias|I|INSERT": {
+   "ok": true,
+   "nadjeno": "INSERT"
+  },
+  "komanda|HATCH": {
+   "ok": true,
+   "nadjeno": "HATCH"
+  },
+  "alias|H|HATCH": {
+   "ok": true,
+   "nadjeno": "HATCH"
+  },
+  "komanda|LAYER": {
+   "ok": true,
+   "nadjeno": "LAYER"
+  },
+  "alias|LA|LAYER": {
+   "ok": true,
+   "nadjeno": "LAYER"
+  },
+  "cuix|Layer Properties": {
+   "ok": true,
+   "nadjeno": "11 puta"
+  },
+  "prom|CLAYER|0": {
+   "ok": true,
+   "nadjeno": "0"
+  },
+  "cuix|Linetype": {
+   "ok": true,
+   "nadjeno": "40 puta"
+  },
+  "meri|lin-hidden-center": {
+   "ok": true,
+   "nadjeno": "HIDDEN,CENTER"
+  },
+  "cuix|Lineweight": {
+   "ok": true,
+   "nadjeno": "2 puta"
+  },
+  "prom|LWDISPLAY": {
+   "ok": true,
+   "nadjeno": "0"
+  },
+  "cuix|ByLayer": {
+   "ok": true,
+   "nadjeno": "5 puta"
+  },
+  "prom|CECOLOR|BYLAYER": {
+   "ok": true,
+   "nadjeno": "BYLAYER"
+  },
+  "prom|CELTYPE|ByLayer": {
+   "ok": true,
+   "nadjeno": "ByLayer"
+  },
+  "prom|LTSCALE": {
+   "ok": true,
+   "nadjeno": "1"
+  },
+  "komanda|DIMLINEAR": {
+   "ok": true,
+   "nadjeno": "DIMLINEAR"
+  },
+  "alias|DLI|DIMLINEAR": {
+   "ok": true,
+   "nadjeno": "DIMLINEAR"
+  },
+  "upit|Specify first extension line origin": {
+   "ok": true,
+   "nadjeno": "Specify first extension line origin or <select object>: 0,0"
+  },
+  "upit|Specify dimension line location": {
+   "ok": true,
+   "nadjeno": "Specify dimension line location or"
+  },
+  "cuix|Dimension Style": {
+   "ok": true,
+   "nadjeno": "10 puta"
+  },
+  "alias|D|DIMSTYLE": {
+   "ok": true,
+   "nadjeno": "DIMSTYLE"
+  },
+  "prom|DIMSTYLE|ISO-25": {
+   "ok": true,
+   "nadjeno": "ISO-25"
+  },
+  "prom|TEXTSIZE|2.5": {
+   "ok": true,
+   "nadjeno": "2.5"
+  },
+  "makro|UNITS": {
+   "ok": true,
+   "nadjeno": "'_units | '_units"
+  },
+  "alias|UN|UNITS": {
+   "ok": true,
+   "nadjeno": "UNITS"
+  },
+  "prom|INSUNITS|4": {
+   "ok": true,
+   "nadjeno": "4"
+  },
+  "komanda|PLOT": {
+   "ok": true,
+   "nadjeno": "PLOT"
+  },
+  "precica|CTRL+P|PLOT": {
+   "ok": true,
+   "nadjeno": "^C^C_plot"
+  },
+  "upit|Detailed plot configuration?": {
+   "ok": true,
+   "nadjeno": "Detailed plot configuration? [Yes/No] <No>: _Y"
+  },
+  "komanda|PAGESETUP": {
+   "ok": true,
+   "nadjeno": "PAGESETUP"
+  },
+  "cuix|Page Setup": {
+   "ok": true,
+   "nadjeno": "6 puta"
+  },
+  "upit|Enter plot area [Display/Extents/Limits/View/Window]": {
+   "ok": true,
+   "nadjeno": "Enter plot area [Display/Extents/Limits/View/Window] <Display>: _W"
+  },
+  "upit|Enter plot scale (Plotted Millimeters=Drawing Units) or [Fit]": {
+   "ok": true,
+   "nadjeno": "Enter plot scale (Plotted Millimeters=Drawing Units) or [Fit] <Fit>: 1=10"
+  },
+  "upit|Enter plot style table name": {
+   "ok": true,
+   "nadjeno": "Enter plot style table name or [?] (enter . for none) <>: ?"
+  },
+  "upit|\"monochrome.ctb\"": {
+   "ok": true,
+   "nadjeno": "\"monochrome.ctb\""
+  },
+  "komanda|MVIEW": {
+   "ok": true,
+   "nadjeno": "MVIEW"
+  },
+  "alias|MV|MVIEW": {
+   "ok": true,
+   "nadjeno": "MVIEW"
+  },
+  "upit|nXP": {
+   "ok": true,
+   "nadjeno": "Specify corner of window, enter a scale factor (nX or nXP), or"
+  },
+  "cuix|Paper Space": {
+   "ok": true,
+   "nadjeno": "3 puta"
+  },
+  "komanda|PSPACE": {
+   "ok": true,
+   "nadjeno": "PSPACE"
+  },
+  "komanda|MSPACE": {
+   "ok": true,
+   "nadjeno": "MSPACE"
+  },
+  "upit|Extents/Previous": {
+   "ok": true,
+   "nadjeno": "[All/Center/Dynamic/Extents/Previous/Scale/Window/Object] <real time>: _E"
+  }
+ }
+}
