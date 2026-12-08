@@ -1,0 +1,96 @@
+{
+ "izvor": "C:/Program Files/Autodesk/AutoCAD 2025/UserDataCache/en-US/Support/acad.cuix; MenuGroup.cui (ime makroa po komandi) i RibbonRoot.cui (natpis na traci); procitano 2026-12-08, sesija c1796496986655rajw/f51/acad/cuix-imena.cjs",
+ "makro": {
+  "U": [
+   " UCS",
+   "UCS",
+   "Under",
+   "Undo",
+   "Undo/Up"
+  ],
+  "ERASE": [
+   "Erase"
+  ],
+  "ZOOM": [
+   "TABLET2'_zoom _e ",
+   "Zoom Extents"
+  ],
+  "LINE": [
+   "Line"
+  ],
+  "XLINE": [
+   "Construction Line",
+   "Xline"
+  ],
+  "RECTANG": [
+   "Rectang",
+   "Rectangle"
+  ],
+  "ARC": [
+   "Arc",
+   "Arc, 3 Points"
+  ],
+  "CIRCLE": [
+   "Circle",
+   "Circle Center Radius",
+   "Circle, Center, Radius"
+  ],
+  "DIMLINEAR": [
+   "Dimension, Linear"
+  ],
+  "DIMDIAMETER": [
+   "Dimension, Diameter"
+  ],
+  "COPY": [
+   "Copy",
+   "Copy Selection",
+   "Grips, Copy"
+  ],
+  "MIRROR": [
+   "Grips, Mirror",
+   "Mirror"
+  ],
+  "OFFSET": [
+   "Offset"
+  ],
+  "ARRAY": [
+   "Array..."
+  ],
+  "MOVE": [
+   "Grips, Move",
+   "Move"
+  ],
+  "TRIM": [
+   "Trim"
+  ],
+  "CHAMFER": [
+   "Chamfer"
+  ],
+  "FILLET": [
+   "Fillet"
+  ],
+  "CENTERLINE": [
+   "Centerline"
+  ],
+  "CENTERMARK": [
+   "Center Mark"
+  ]
+ },
+ "traka": {
+  "DIMLINEAR": [
+   "Linear"
+  ],
+  "DIMRADIUS": [
+   "Radius"
+  ],
+  "DIMDIAMETER": [
+   "Diameter"
+  ],
+  "CENTERMARK": [
+   "Center Mark"
+  ],
+  "ZOOM": [
+   "Extents"
+  ]
+ }
+}

@@ -1,0 +1,90 @@
+# F51: upiti AutoCAD-a 2025 (accoreconsole V.72.0.0, /l en-US, acadiso.dwt), izmereno 2026-12-08
+# izvor: c1796496986655rajw/f51/acad/upiti.cjs i upiti2.cjs; jedan upit po redu, odgovor odsecen
+(TRIM mode) Current chamfer Dist1 = 0.0000, Dist2 = 0.0000
+Command:
+Current settings:
+Enter a trim mode option [Quick/Standard] <Standard>:
+Enter an option [?/Create/Load/Set]:
+Enter an option [?/Delete/Orthographic/Restore/Save/sEttings/Window]:
+Enter an option [Top/Bottom/Front/BAck/Left/Right]<Top>:
+Enter angle of xline (0) or [Reference]:
+Enter dimension text <100>:
+Enter linetype(s) to load:
+Enter name of linetype file to search <acadiso.lin>:
+Enter new value for COPYMODE <0>:
+Enter new value for OSMODE <4133>:
+Enter new value for TRIMEXTENDMODE <1>:
+Enter number of items or [Angle between/Expression] <4>:
+Enter the number of columns (|||) <1>
+Enter the number of items in the array:
+Enter the number of rows (---) <1>:
+Enter the number of rows or [Expression] <4>:
+Enter the type of array [Rectangular/Polar] <R>:
+Erase source objects? [Yes/No] <No>:
+Select arc or circle:
+Select circle or arc to add center mark:
+Select cutting edges ...
+Select first line or [uNdo/Polyline/Distance/Angle/Trim/Method/mUltiple]:
+Select first line:
+Select first object or [uNdo/Polyline/Radius/Trim/mUltiple]:
+Select grip to edit array or [ASsociative/Base point/Items/Angle between/Fill angle/ROWs/Levels/ROTate items/eXit]<eXit>:
+Select grip to edit array or [ASsociative/Base point/Rows/Columns/Levels/eXit]<eXit>:
+Select object to offset or [Exit/Undo] <Exit>:
+Select object to trim or shift-select to extend or
+Select object to trim or shift-select to extend or [cuTting edges/Fence/Crossing/mOde/Project/Edge/eRase/Undo]:
+Select object to trim or shift-select to extend or [cuTting edges/Fence/Crossing/mOde/Project/Edge/eRase]:
+Select objects or [mOde] <select all>:
+Select objects:
+Select second line or shift-select to apply corner or [Distance/Angle/Method]:
+Select second line:
+Select second object or shift-select to apply corner or [Radius]:
+Specify a point or [Hor/Ver/Ang/Bisect/Offset]:
+Specify base point or [Displacement/Multiple] <Displacement>:
+Specify base point or [Displacement] <Displacement>:
+Specify center point for circle or [3P/2P/Ttr (tan tan radius)]:
+Specify center point of arc:
+Specify center point of array or [Base point/Axis of rotation]:
+Specify center point of array or [Base]:
+Specify corner of window, enter a scale factor (nX or nXP), or [All/Center/Dynamic/Extents/Previous/Scale/Window/Object] <real time>:
+Specify diameter of circle:
+Specify dimension line location or [Mtext/Text/Angle/Horizontal/Vertical/Rotated]:
+Specify dimension line location or [Mtext/Text/Angle]:
+Specify end point of arc (hold Ctrl to switch direction) or [Angle/chord Length]:
+Specify end point of arc:
+Specify fillet radius <0.0000>:
+Specify first chamfer distance <0.0000>:
+Specify first corner point or [Chamfer/Elevation/Fillet/Thickness/Width]:
+Specify first end point of circle's diameter:
+Specify first extension line origin or <select object>:
+Specify first point of mirror line:
+Specify first point on circle:
+Specify first point:
+Specify next point or [Close/Undo]:
+Specify next point or [Undo]:
+Specify offset distance or [Through/Erase/Layer] <Through>:
+Specify opposite corner for number of items or [Base point/Angle/Count] <Count>:
+Specify opposite corner to space items or [Spacing] <Spacing>:
+Specify opposite corner:
+Specify other corner point or [Area/Dimensions/Rotation]:
+Specify point on side to offset or [Exit/Multiple/Undo] <Exit>:
+Specify radius of circle or [Diameter] <10.0000>:
+Specify radius of circle or [Diameter]:
+Specify second chamfer distance <5.0000>:
+Specify second end point of circle's diameter:
+Specify second extension line origin:
+Specify second point of arc or [Center/End]:
+Specify second point of mirror line:
+Specify second point on circle:
+Specify second point or <use first point as displacement>:
+Specify second point or [Array/Exit/Undo] <Exit>:
+Specify second point or [Array] <use first point as displacement>:
+Specify start point of arc or [Center]:
+Specify start point of arc:
+Specify the angle to fill (+=ccw, -=cw) or [EXpression] <360>:
+Specify the distance between columns (|||):
+Specify the distance between rows or [Total/Expression] <6.6667>:
+Specify the incrementing elevation between rows or [Expresson] <0>:
+Specify third point on circle:
+Specify through point:
+Type = Polar  Associative = Yes
+Type = Rectangular  Associative = Yes

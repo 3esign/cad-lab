@@ -4018,7 +4018,7 @@ function ogledaj(k, c, brisi) {
 /* ARRAY: posle izbora i tipa komanda postavlja pitanja redom; preskace ona koja ne vaze
  * (razmak kolona kad je kolona 1). Podrazumevane vrednosti su AutoCAD-ove (4 x 3, 6 elemenata, 360°). */
 const MAX_NIZ = 400;
-const TIP_NIZA = { R: 'R', RECTANGULAR: 'R', PRAVOUGAONI: 'R', PO: 'PO', POLAR: 'PO', POLARNI: 'PO' };
+const TIP_NIZA = { R: 'R', RECTANGULAR: 'R', PRAVOUGAONI: 'R', P: 'PO', PO: 'PO', POLAR: 'PO', POLARNI: 'PO' };   // P: kljucna rec iz upita AutoCAD-a [Rectangular/Polar] (F51)
 const ceo = (min) => (v) => (!Number.isInteger(v) || v < min ? `mora biti ceo broj, najmanje ${min}.` : null);
 const nijeNula = (v) => (v === 0 ? 'ne sme biti 0.' : null);
 const PITANJA_NIZA = {
@@ -4270,6 +4270,231 @@ function motor(S, spolja) {
 }
 
 module.exports = { KOMANDE, ALIJASI, KRAJ, TIHO, SLOJ_KOTA, SLOJ_OSA, OFFSET_RASTOJANJA, komanda, motor };
+
+};
+  defs["studio/jezik.js"] = function (module, exports, require) {
+'use strict';
+/**
+ * cad-lab / studio / jezik.js — F51: prekidac jezika interfejsa SR / SR+EN / EN (bez DOM-a, testira se u Node-u).
+ *
+ * AutoCAD nema srpsko izdanje: studenti na casu i na ispitu rade u engleskom AutoCAD-u 2025. Zato se prevodi samo
+ * povrsina interfejsa koju vide i u AutoCAD-u: dugmad alata, slojevi, pogledi, upiti komandne linije i opcije upita.
+ * Objasnjenja (panel Zadatak, Proveri, poruke, lekcije, uputstvo) ostaju na srpskom.
+ *
+ * Izvori engleskog teksta:
+ *   - upiti: AutoCAD 2025 accoreconsole V.72.0.0, /l en-US, acadiso.dwt, izmereno 2026-12-08
+ *     (tests/acad2025/upiti_2025.txt). Upit Studija je pocetak AutoCAD-ovog upita, a u [ ] su samo opcije koje
+ *     Studio ume; opcije koje Studio nema (Ttr, Bisect, Mtext ...) su izostavljene, da student ne kuca ono sto ne radi.
+ *   - nazivi alata: acad.cuix AutoCAD-a 2025 (MenuGroup.cui, ime makroa), za kote natpis sa trake Annotate
+ *     (tests/acad2025/cuix_imena_2025.json).
+ *   - pogledi: opcije -VIEW > Orthographic (Top/Front/Left), izmereno u istom jezgru.
+ *   - slojevi: imena slojeva u AutoCAD-u bira korisnik; Hidden i Center prate imena tipova linija HIDDEN i CENTER
+ *     iz acadiso.lin, Visible je opisno ime za punu liniju (Continuous).
+ */
+
+const JEZICI = Object.freeze(['sr', 'sren', 'en']);
+const PODRAZUMEVANI = 'sren';
+const KLJUC = 'cadlab.jezik';
+const NATPISI_JEZIKA = Object.freeze({ sr: 'SR', sren: 'SR+EN', en: 'EN' });
+const OPIS_JEZIKA = Object.freeze({
+  sr: 'Interfejs na srpskom',
+  sren: 'Engleski kao u AutoCAD-u, srpski ispod (za učenje)',
+  en: 'Samo engleski, kao u AutoCAD-u 2025',
+});
+
+const jezik = (j) => (JEZICI.includes(j) ? j : PODRAZUMEVANI);
+
+/** Dugmad alata: naziv u AutoCAD-u 2025 (acad.cuix) i ono sto se kuca (ispod srpskog natpisa u SR+EN). */
+const ALATI = Object.freeze({
+  LINE: ['Line', 'LINE'],
+  XLINE: ['Construction Line', 'XLINE'],
+  RECTANG: ['Rectangle', 'RECTANG'],
+  CIRCLE: ['Circle', 'CIRCLE'],
+  ARC: ['Arc', 'ARC'],
+  CENTERMARK: ['Center Mark', 'CENTERMARK'],
+  CENTERLINE: ['Centerline', 'CENTERLINE'],
+  OFFSET: ['Offset', 'OFFSET'],
+  TRIM: ['Trim', 'TRIM'],
+  FILLET: ['Fillet', 'FILLET'],
+  CHAMFER: ['Chamfer', 'CHAMFER'],
+  DIMLINEAR: ['Linear', 'DIMLINEAR'],
+  DIMDIAMETER: ['Diameter', 'DIMDIAMETER'],
+  DIMRADIUS: ['Radius', 'DIMRADIUS'],
+  ERASE: ['Erase', 'ERASE'],
+  MOVE: ['Move', 'MOVE'],
+  COPY: ['Copy', 'COPY'],
+  MIRROR: ['Mirror', 'MIRROR'],
+  ARRAY: ['Array', 'ARRAY'],
+  UNDO: ['Undo', 'U'],
+  ZOOM: ['Zoom Extents', 'ZOOM E'],
+});
+/** Dugmad koja ostaju ista u svim polozajima (znak, ne rec). */
+const BEZ_PREVODA = Object.freeze(['ENTER', 'ESC']);
+
+const SLOJEVI = Object.freeze({ VIDLJIVE: 'Visible', NEVIDLJIVE: 'Hidden', OSE: 'Center' });
+const POGLEDI = Object.freeze({ nacrt: 'Front', tlocrt: 'Top', bokocrt: 'Left' });
+
+/**
+ * Opcije upita po komandi: vrednost Studija -> [natpis u AutoCAD-u, vrednost koja se salje].
+ * Kljuc '' su opcije bez komande (objekti izabrani unapred).
+ */
+const OPCIJE = Object.freeze({
+  LINE: { C: ['Close', 'C'], U: ['Undo', 'U'] },
+  CIRCLE: { '3P': ['3P', '3P'], '2P': ['2P', '2P'], D: ['Diameter', 'D'] },
+  ARC: { C: ['Center', 'C'] },
+  XLINE: { H: ['Hor', 'H'], V: ['Ver', 'V'], A: ['Ang', 'A'] },
+  FILLET: { R: ['Radius', 'R'] },
+  CHAMFER: { D: ['Distance', 'D'] },
+  MIRROR: { D: ['Yes', 'Y'], N: ['No', 'N'] },
+  ARRAY: { R: ['Rectangular', 'R'], PO: ['Polar', 'P'] },
+  DIMLINEAR: { T: ['Text', 'T'], H: ['Horizontal', 'H'], V: ['Vertical', 'V'] },
+  DIMDIAMETER: { T: ['Text', 'T'] },
+  DIMRADIUS: { T: ['Text', 'T'] },
+  ZOOM: { E: ['Extents', 'E'], V: ['Exercise', 'V'] },
+  '': { E: ['Erase', 'E'], M: ['Move', 'M'], CO: ['Copy', 'CO'], MI: ['Mirror', 'MI'] },
+});
+
+/** Opcija sa recju (ne broj rastojanja i ne „↵ 10“) ulazi u [ ] upita. */
+const jeRec = (natpis) => /[A-Za-z]/.test(natpis) && !/^↵/.test(natpis);
+
+/**
+ * Upiti: [regularni izraz nad srpskim upitom, (pogodak, z) -> engleski upit]. z(t) dodaje ' or [Opcije]' pre t
+ * (t je podrazumevana vrednost '<...>' ili ''), a z.zag daje samo '[Opcije]'. Komanda je kljuc kad isti srpski upit
+ * znaci razlicito u dve komande (Druga linija: FILLET „object", CHAMFER „line").
+ */
+const UPITI = [
+  [/^Komanda$/, () => 'Command'],
+  [/^Izabrano: \d+ · /, () => 'Command'],
+  // LINE, RECTANG
+  [/^Prva tačka$/, () => 'Specify first point'],
+  [/^Sledeća tačka$/, (m, z) => 'Specify next point' + z('')],
+  [/^Prvi ugao$/, () => 'Specify first corner point'],
+  [/^Drugi ugao \(ili @širina,visina\)$/, () => 'Specify other corner point'],
+  // izbor objekata
+  [/^Izaberi objekat za brisanje ili ugao prozora \(↵ kraj\)$/, () => 'Select objects'],
+  [/^Izaberi objekte ili ugao prozora \(↵ kad završiš\)$/, () => 'Select objects'],
+  [/^Suprotan ugao (prozora|okvira)\b/, () => 'Specify opposite corner'],
+  // OFFSET, TRIM
+  [/^Rastojanje(?: <(.+)>)?$/, (m) => 'Specify offset distance' + (m[1] != null ? ` <${m[1]}>` : '')],
+  [/^Izaberi objekat \(↵ kraj\)$/, () => 'Select object to offset <Exit>'],
+  [/^Strana na koju se pomera$/, () => 'Specify point on side to offset'],
+  [/^Klikni deo linije koji se odseca \(↵ kraj\)$/, () => 'Select object to trim'],
+  // MOVE, COPY, MIRROR
+  [/^Bazna tačka$/, () => 'Specify base point'],
+  [/^Druga tačka$/, () => 'Specify second point'],
+  [/^Druga tačka \(↵ kraj\)$/, () => 'Specify second point <Exit>'],
+  [/^Prva tačka ose ogledanja$/, () => 'Specify first point of mirror line'],
+  [/^Druga tačka ose ogledanja$/, () => 'Specify second point of mirror line'],
+  [/^Obrisati izvorne objekte\? <Ne>$/, (m, z) => `Erase source objects? ${z.zag} <No>`],
+  // ARRAY
+  [/^Tip niza <Pravougaoni>$/, (m, z) => `Enter the type of array ${z.zag} <R>`],
+  [/^Broj kolona(?: <(.+)>)?$/, (m) => 'Enter the number of columns' + (m[1] != null ? ` <${m[1]}>` : '')],
+  [/^Broj redova(?: <(.+)>)?$/, (m) => 'Enter the number of rows' + (m[1] != null ? ` <${m[1]}>` : '')],
+  [/^Razmak kolona$/, () => 'Specify the distance between columns'],
+  [/^Razmak redova$/, () => 'Specify the distance between rows'],
+  [/^Centar niza$/, () => 'Specify center point of array'],
+  [/^Broj elemenata(?: <(.+)>)?$/, (m) => 'Enter number of items' + (m[1] != null ? ` <${m[1]}>` : '')],
+  [/^Ugao popunjavanja(?: <(.+)>)?$/, (m) => 'Specify the angle to fill (+=ccw, -=cw)' + (m[1] != null ? ` <${m[1]}>` : '')],
+  // XLINE
+  [/^Tačka ili \[Hor\/Ver\/Ugao\]$/, (m, z) => 'Specify a point' + z('')],
+  [/^Kroz tačku\b/, () => 'Specify through point'],
+  [/^Ugao prave u stepenima$/, () => 'Enter angle of xline (0)'],
+  // CIRCLE
+  [/^Centar kruga ili \[3T\/2T\]$/, (m, z) => 'Specify center point for circle' + z('')],
+  [/^Poluprečnik ili \[Prečnik\]$/, (m, z) => 'Specify radius of circle' + z('')],
+  [/^Prečnik$/, () => 'Specify diameter of circle'],
+  [/^Prva tačka na krugu$/, () => 'Specify first point on circle'],
+  [/^Druga tačka na krugu$/, () => 'Specify second point on circle'],
+  [/^Treća tačka na krugu$/, () => 'Specify third point on circle'],
+  [/^Prva krajnja tačka prečnika$/, () => "Specify first end point of circle's diameter"],
+  [/^Druga krajnja tačka prečnika$/, () => "Specify second end point of circle's diameter"],
+  // ARC
+  [/^Početna tačka luka ili \[Centar\]$/, (m, z) => 'Specify start point of arc' + z('')],
+  [/^Druga tačka luka$/, () => 'Specify second point of arc'],
+  [/^Krajnja tačka luka(?: \(luk ide suprotno kazaljci\))?$/, () => 'Specify end point of arc'],
+  [/^Centar luka$/, () => 'Specify center point of arc'],
+  [/^Početna tačka luka$/, () => 'Specify start point of arc'],
+  // FILLET, CHAMFER
+  [/^Poluprečnik zaobljenja <(.+)>$/, (m) => `Specify fillet radius <${m[1]}>`],
+  [/^Prva linija ili \[Poluprečnik\] \(R = (.+)\)$/, (m, z) => `Select first object${z('')} (Radius = ${m[1]})`],
+  [/^Prva dužina reza <(.+)>$/, (m) => `Specify first chamfer distance <${m[1]}>`],
+  [/^Druga dužina reza <(.+)>$/, (m) => `Specify second chamfer distance <${m[1]}>`],
+  [/^Prva linija ili \[Dužine\] \(D1 = (.+), D2 = (.+)\)$/, (m, z) => `Select first line${z('')} (Dist1 = ${m[1]}, Dist2 = ${m[2]})`],
+  [/^Druga linija$/, (m, z, ime) => (ime === 'CHAMFER' ? 'Select second line' : 'Select second object')],
+  // kote
+  [/^Početak prve pomoćne linije\b/, () => 'Specify first extension line origin'],
+  [/^Početak druge pomoćne linije$/, () => 'Specify second extension line origin'],
+  [/^Tekst kote\b/, () => 'Enter dimension text'],
+  [/^Položaj kotne linije ili \[Tekst\/Hor\/Ver\]$/, (m, z) => 'Specify dimension line location' + z('')],
+  [/^Položaj kote ili \[Tekst\]$/, (m, z) => 'Specify dimension line location' + z('')],
+  [/^Izaberi krug ili luk$/, () => 'Select arc or circle'],
+  // ose
+  [/^Izaberi krug ili luk za oznaku centra$/, () => 'Select circle or arc to add center mark'],
+  [/^Izaberi prvu liniju$/, () => 'Select first line'],
+  [/^Izaberi drugu liniju$/, () => 'Select second line'],
+  // ZOOM
+  [/^Zum$/, (m, z) => `Enter an option ${z.zag}`],
+];
+
+/** Opcije upita u trazenom jeziku: [[natpis, vrednost, srpski natpis]]. */
+function opcije(ime, opc, j) {
+  j = jezik(j);
+  const mapa = OPCIJE[ime || ''] || {};
+  return (opc || []).map(([natpis, vr]) => {
+    const en = mapa[vr];
+    if (j === 'sr' || !en || !jeRec(natpis)) return [natpis, vr, null];
+    return [en[0], en[1], natpis];
+  });
+}
+
+/** Engleski upit za srpski (ili null kad ga tabela nema). ime = komanda koja pita (null bez komande). */
+function upitEn(ime, sr, opc) {
+  const reci = opcije(ime, opc, 'en').filter((o) => jeRec(o[0])).map((o) => o[0]);
+  const zag = reci.length ? `[${reci.join('/')}]` : '';
+  const z = (t) => (zag ? ` or ${zag}` : '') + t;
+  z.zag = zag;
+  for (const [re, fn] of UPITI) {
+    const m = re.exec(sr);
+    if (m) return fn(m, z, ime).replace(/\s+/g, ' ').trim();
+  }
+  return null;
+}
+
+/**
+ * Sta komandna linija pokazuje: { glavni, sporedni, opcije }.
+ *   sr   — „LINE · Prva tačka:" (kao do sada)
+ *   en   — „LINE Specify first point:" (kao komandna linija AutoCAD-a 2025: ime komande, pa upit)
+ *   sren — engleski upit, a ispod njega srpski; opcije engleske, uz srpski natpis
+ * Kad engleskog upita nema, ostaje srpski (glavni) i nema sporednog reda.
+ */
+function upit(j, ime, sr, opc) {
+  j = jezik(j);
+  const srTekst = (ime ? ime + ' · ' : '') + sr + ':';
+  const en = j === 'sr' ? null : upitEn(ime, sr, opc);
+  if (!en) return { glavni: srTekst, sporedni: null, opcije: opcije(ime, opc, 'sr'), preveden: j === 'sr' };
+  return { glavni: (ime ? ime + ' ' : '') + en + ':', sporedni: j === 'sren' ? sr : null, opcije: opcije(ime, opc, j), preveden: true };
+}
+
+/** Natpis dugmeta: { glavni, sporedni, naslov } za alat (data-k), sloj (data-sloj) ili pogled (data-pogled). */
+function natpis(j, vrsta, kljuc, sr) {
+  j = jezik(j);
+  if (vrsta === 'alat') {
+    const a = ALATI[kljuc];
+    if (!a || BEZ_PREVODA.includes(kljuc)) return { glavni: sr, sporedni: null, naslov: null };
+    if (j === 'sr') return { glavni: sr, sporedni: null, naslov: null };
+    if (j === 'en') return { glavni: a[0], sporedni: null, naslov: `${a[0]} (${a[1]}) · ${sr}` };
+    return { glavni: sr, sporedni: a[1], naslov: `${a[0]} (${a[1]})` };
+  }
+  const en = (vrsta === 'sloj' ? SLOJEVI : POGLEDI)[kljuc];
+  if (!en || j === 'sr') return { glavni: sr, sporedni: null, naslov: null };
+  if (j === 'en') return { glavni: en, sporedni: null, naslov: sr };
+  return { glavni: sr, sporedni: en, naslov: null };
+}
+
+module.exports = {
+  JEZICI, PODRAZUMEVANI, KLJUC, NATPISI_JEZIKA, OPIS_JEZIKA, ALATI, BEZ_PREVODA, SLOJEVI, POGLEDI, OPCIJE, UPITI,
+  jezik, upit, upitEn, opcije, natpis,
+};
 
 };
   defs["core/kota.js"] = function (module, exports, require) {

@@ -24,6 +24,7 @@
   const UP = R('katalog/upitnik.js');
   const SL = R('predaja/slanje.js');
   const KOR = R('katalog/koraci.js');
+  const J = R('studio/jezik.js');
 
   const $ = (id) => document.getElementById(id);
   /** Slojevi kako ih student vidi na dugmadima, i tip linije u oceni (grader) koji im odgovara. */
@@ -51,6 +52,7 @@
     kom: null, poslednjaKom: null, lupa: null,
     ocekivano: null, telo: null, v: null,
     proveraRazlika: null,
+    jezik: J.jezik(localStorage.getItem(J.KLJUC)),   // F51: SR, SR+EN (podrazumevano) ili EN
   };
   const W = () => platno.clientWidth, H = () => platno.clientHeight;
   /** Jedinica crteza tekuce vezbe (mm; V20 se crta u cm): pise se uz koordinate i mere u oceni. */
@@ -138,6 +140,7 @@
     osveziKorake();
     zumVezba();
     zapisi('vezba', { parametri: par, studio: VERZIJA });
+    zapisi('jezik', { vr: S.jezik, otvaranje: true });   // F51: profesor vidi u kom polozaju jezika je vezba radjena
     poruka(v.ravna ? `Vežba ${v.id} (${v.naziv}) za indeks ${S.indeks}. ${v.poruka || 'Mere su u zadatku.'}`
       : `Vežba ${v.id} (${v.naziv}) za indeks ${S.indeks}. Pre crtanja izaberi pogled: osnova ide ispod prednjeg izgleda, bočni izgled desno.`);
     obavestiOIndeksu();
@@ -571,11 +574,51 @@
 
   function osveziUpit() {
     const [tekst, opc] = M.upit();
-    $('upit').textContent = (S.kom ? S.kom.ime + ' · ' : '') + tekst + ':';
+    // F51: upit i opcije u izabranom jeziku (engleski tekst je AutoCAD-a 2025; srpski ispod u SR+EN)
+    const u = J.upit(S.jezik, S.kom ? S.kom.ime : null, tekst, opc);
+    $('upit').textContent = u.glavni;
+    if (u.sporedni) $('upit').title = u.sporedni; else $('upit').removeAttribute('title');
+    const sr = $('upitSr'); sr.textContent = u.sporedni || ''; sr.hidden = !u.sporedni;
     const box = $('opcije'); box.innerHTML = '';
-    for (const [natpis, vr] of opc) { const b = document.createElement('button'); b.textContent = natpis; b.onclick = () => predaj(vr); box.appendChild(b); }
+    for (const [natpis, vr, srNatpis] of u.opcije) {
+      const b = document.createElement('button'); b.textContent = natpis; b.onclick = () => predaj(vr);
+      // drugi natpis ide kroz CSS (::after), pa tekst dugmeta ostaje sama kljucna rec
+      if (srNatpis && S.jezik === 'sren') b.dataset.sr = srNatpis;
+      if (srNatpis) b.title = srNatpis;
+      box.appendChild(b);
+    }
     osveziDyn();
   }
+
+  // ------------------------------------------------------------ F51: jezik interfejsa (SR / SR+EN / EN)
+  /** Srpski natpis i opis svakog dugmeta alata, sloja i pogleda, onako kako su u index.html. */
+  const PREVODIVA = [...document.querySelectorAll('.alat[data-k], [data-sloj], [data-pogled]')].map((b) => ({
+    b, vrsta: b.dataset.k ? 'alat' : b.dataset.sloj ? 'sloj' : 'pogled', kljuc: b.dataset.k || b.dataset.sloj || b.dataset.pogled,
+    sr: b.textContent, naslov: b.getAttribute('title'),
+  }));
+  function osveziNatpise() {
+    for (const d of PREVODIVA) {
+      const n = J.natpis(S.jezik, d.vrsta, d.kljuc, d.sr);
+      // sitan engleski natpis je u data-en i crta ga CSS (::after): tekst dugmeta ostaje srpski naziv kao pre F51
+      d.b.textContent = n.glavni;
+      if (n.sporedni) d.b.dataset.en = n.sporedni; else delete d.b.dataset.en;
+      const naslov = [n.naslov, d.naslov].filter(Boolean).join(' — ');
+      if (naslov) d.b.title = naslov; else d.b.removeAttribute('title');
+      d.b.classList.toggle('dvojezicno', !!n.sporedni);
+      d.b.classList.toggle('uzi', S.jezik !== 'sr');   // engleski nazivi su duzi: uzi razmak, red alata ostaje jedan
+    }
+    document.querySelectorAll('button[data-jezik]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.jezik === S.jezik)));
+  }
+  /** Prekidac jezika: pamti se u pregledacu i upisuje u dnevnik poteza (ide profesoru u .cadpack). */
+  function postaviJezik(j, tiho) {
+    j = J.jezik(j);
+    const promena = j !== S.jezik;
+    S.jezik = j;
+    upisi(J.KLJUC, j);
+    osveziNatpise(); osveziUpit();
+    if (promena && !tiho) zapisi('jezik', { vr: j });
+  }
+  document.querySelectorAll('[data-jezik]').forEach((b) => b.addEventListener('click', () => postaviJezik(b.dataset.jezik)));
   let ist = [];
   function poruka(t) { ist.push(t); ist = ist.slice(-3); $('istorija').textContent = ist.join('\n'); }
 
@@ -1237,6 +1280,9 @@
   // lokalno (fajl ili localhost): samoproba i ?api= za probu predaje; mora pre posaljiIzReda() ispod (TDZ)
   const LOKALNO = location.protocol === 'file:' || ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
   if (q.get('indeks')) S.indeks = q.get('indeks').trim();
+  // F51: ?jezik=sr|sren|en (link sa table moze da zada jezik interfejsa)
+  if (J.JEZICI.includes(q.get('jezik'))) S.jezik = q.get('jezik');
+  osveziNatpise();
   if (q.get('vezba') && VEZBE.some((v) => v.id === q.get('vezba').toUpperCase())) S.vezba = q.get('vezba').toUpperCase();
   inIndeks.value = S.indeks; selV.value = S.vezba;
   velicina(); ucitajVezbu(); osveziUpit(); osveziPrijavu(); posaljiIzReda();
@@ -1246,7 +1292,7 @@
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { pokusajReda = 0; posaljiIzReda(); } });
   window.addEventListener('pageshow', (e) => { if (e.persisted) { osveziPrijavu(); pokusajReda = 0; posaljiIzReda(); } });
   // ulaz za automatske provere (headless): window.cadlabStudio
-  window.cadlabStudio = { S, VERZIJA, izborKlik, klikSloja, klikPogleda, osveziKorake, biraSada: () => M.biraSada(), uProzoruSada: (p) => M.uProzoruSada(p), pogresanSloj: () => G.pogresanSloj(S.ocekivano, predato()), vidljivo, potpisCrteza, potpisCrtezaStari, uklopiUzKarticu, prikaziPotvrdu, zumOkvir, zumSve, ocistiProveru, crtezIzmenjen, ponisti, razlika: () => S.proveraRazlika, predaj, tacka, pokreni, predato, paket, kljuc, okvirCrtanja, zaglavlje: () => zaglavljeStudija(), pregled: (p) => M.pregled(p, okvirPogleda(S.view, W() / 2, H() / 2, W(), H())), prozor: (p) => M.prozor(p), oceni: () => G.oceni(S.ocekivano, predato()), oceniKote: () => PK.oceniKoteStudija(S.ent, S.vezba, S.indeks), upisiIme, otvoriUredjivac, poljeNaEkranu, poljeZaglavljaNa, psvtKljuc: kljucPsvt, psvtStanje, psvtOceni, nedelja0ZaPaket, posaljiProfesoru, prijavaStudija, posaljiIzReda, osveziRed, stavkeReda };
+  window.cadlabStudio = { S, VERZIJA, postaviJezik, izborKlik, klikSloja, klikPogleda, osveziKorake, biraSada: () => M.biraSada(), uProzoruSada: (p) => M.uProzoruSada(p), pogresanSloj: () => G.pogresanSloj(S.ocekivano, predato()), vidljivo, potpisCrteza, potpisCrtezaStari, uklopiUzKarticu, prikaziPotvrdu, zumOkvir, zumSve, ocistiProveru, crtezIzmenjen, ponisti, razlika: () => S.proveraRazlika, predaj, tacka, pokreni, predato, paket, kljuc, okvirCrtanja, zaglavlje: () => zaglavljeStudija(), pregled: (p) => M.pregled(p, okvirPogleda(S.view, W() / 2, H() / 2, W(), H())), prozor: (p) => M.prozor(p), oceni: () => G.oceni(S.ocekivano, predato()), oceniKote: () => PK.oceniKoteStudija(S.ent, S.vezba, S.indeks), upisiIme, otvoriUredjivac, poljeNaEkranu, poljeZaglavljaNa, psvtKljuc: kljucPsvt, psvtStanje, psvtOceni, nedelja0ZaPaket, posaljiProfesoru, prijavaStudija, posaljiIzReda, osveziRed, stavkeReda };
   // samoproba sama otkuca resenje vezbe: ucitava se samo lokalno (fajl ili localhost), nikad sa javne adrese
   if (LOKALNO && /[?&]proba=1/.test(location.search)) { const sc = document.createElement('script'); sc.src = 'proba.js'; document.body.appendChild(sc); }
 })();

@@ -744,7 +744,7 @@ function ogledaj(k, c, brisi) {
 /* ARRAY: posle izbora i tipa komanda postavlja pitanja redom; preskace ona koja ne vaze
  * (razmak kolona kad je kolona 1). Podrazumevane vrednosti su AutoCAD-ove (4 x 3, 6 elemenata, 360°). */
 const MAX_NIZ = 400;
-const TIP_NIZA = { R: 'R', RECTANGULAR: 'R', PRAVOUGAONI: 'R', PO: 'PO', POLAR: 'PO', POLARNI: 'PO' };
+const TIP_NIZA = { R: 'R', RECTANGULAR: 'R', PRAVOUGAONI: 'R', P: 'PO', PO: 'PO', POLAR: 'PO', POLARNI: 'PO' };   // P: kljucna rec iz upita AutoCAD-a [Rectangular/Polar] (F51)
 const ceo = (min) => (v) => (!Number.isInteger(v) || v < min ? `mora biti ceo broj, najmanje ${min}.` : null);
 const nijeNula = (v) => (v === 0 ? 'ne sme biti 0.' : null);
 const PITANJA_NIZA = {

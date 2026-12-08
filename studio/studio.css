@@ -130,6 +130,19 @@ button, input, select { font: inherit; color: inherit; }
 .upit { font: 13px ui-monospace, Consolas, monospace; color: var(--zuto); }
 .opcije { display: inline-flex; gap: 4px; flex-wrap: wrap; }
 .opcije:empty { display: none; }
+/* F51: jezik interfejsa — srpski upit ispod engleskog (SR+EN), sitan drugi natpis na dugmadima i opcijama */
+.upit-sr { font: 12px ui-monospace, Consolas, monospace; color: var(--tiho); }
+.upit-sr[hidden] { display: none; }
+.alat[data-en]::after, .izbor[data-en]::after { content: attr(data-en); display: block; font-size: 9px; line-height: 1.05; opacity: .72; letter-spacing: 0; font-weight: 400; }
+.alat.dvojezicno, .izbor.dvojezicno { line-height: 1.1; padding-top: 2px; padding-bottom: 2px; }
+.opcije button[data-sr]::after { content: attr(data-sr); margin-left: 4px; font-size: 10.5px; opacity: .7; }
+.jezik .izbor { padding: 3px 7px; font-size: 12px; }
+.jezik-dole { margin-left: 8px; }
+/* prekidac stoji gore na telefonu (donji red se tamo skroluje), a dole na sirem ekranu (gornja traka ostaje u jednom redu) */
+.jezik-gore { display: none; }
+@media (max-width: 760px), (max-height: 500px) { .jezik-gore { display: inline-flex; } .jezik-dole { display: none; } }
+/* dva natpisa: uzi razmak, da red alata na laptopu ne predje u drugi red */
+.alat.uzi { padding-left: 5px; padding-right: 5px; }
 .opcije button { background: none; border: 1px solid var(--zuto); color: var(--zuto); border-radius: 4px; padding: 1px 7px; font-size: 12px; cursor: pointer; min-height: 26px; }
 .unos { flex: 1; min-width: 160px; background: var(--poz); border: 1px solid var(--ivica); border-radius: 6px; padding: 6px 8px; font: 14px ui-monospace, Consolas, monospace; }
 
@@ -188,6 +201,7 @@ button, input, select { font: inherit; color: inherit; }
   .istorija { height: 2.5em; max-height: none; font-size: 11px; }
   .komandna { gap: 4px 6px; }
   .upit { flex: 1 1 100%; font-size: 12.5px; line-height: 18px; }
+  .upit-sr { flex: 1 1 100%; margin-top: -4px; font-size: 11px; line-height: 15px; }
   .opcije { flex: 0 1 auto; max-width: 100%; gap: 3px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
   .opcije::-webkit-scrollbar { display: none; }
   .opcije button { flex: none; min-height: 34px; min-width: 32px; padding: 2px 6px; font-size: 13px; white-space: nowrap; }
@@ -219,6 +233,8 @@ button, input, select { font: inherit; color: inherit; }
   .istorija { height: 1.25em; max-height: none; font-size: 11px; }
   .komandna { flex-wrap: nowrap; gap: 4px 6px; }
   .upit { flex: 0 1 auto; max-width: 48%; font-size: 12.5px; line-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* F51: polozen telefon nema visinu za drugi red; srpski upit je tada u opisu (title) engleskog */
+  .upit-sr { display: none; }
   .opcije { flex: 0 1 auto; max-width: 50%; gap: 3px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
   .opcije::-webkit-scrollbar { display: none; }
   .opcije button { flex: none; min-height: 30px; min-width: 32px; padding: 2px 6px; font-size: 13px; white-space: nowrap; }

@@ -7,7 +7,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2314181f'/%3E%3Cpath d='M7 25V11h10v6h8v8z' fill='none' stroke='%234fb3ff' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E">
 <meta name="theme-color" content="#14181f">
 <title>Uputstvo · cad-lab studio</title>
-<link rel="stylesheet" href="studio.css?v=f5111b1740">
+<link rel="stylesheet" href="studio.css?v=a7c6011686">
 <style>
   html, body { overflow: auto; height: auto; min-height: 100%; }
   body { display: block; }
@@ -120,8 +120,18 @@
     <tr><td>Pogled i sloj</td><td>Kom pogledu i kom sloju pripada ono što sada crtaš.</td></tr>
     <tr><td>Komandna linija</td><td>Ovde kucaš komande i brojeve, kao u AutoCAD-u. Iznad nje je istorija, a pored upita su opcije komande.</td></tr>
     <tr><td>Dugmad alata (dole)</td><td>Iste komande na dodir: Linija, Offset, Trim, Briši, ↶, Zum E, ↵, Esc.</td></tr>
+    <tr><td><b>SR</b> · <b>SR+EN</b> · <b>EN</b></td><td>Jezik dugmadi i komandne linije. Na telefonu je gore u traci, na računaru dole pored DYN. Vidi <a href="#jezik">Engleski kao u AutoCAD-u</a>.</td></tr>
   </table>
   </div>
+
+  <h3 id="jezik">Engleski kao u AutoCAD-u</h3>
+  <p>AutoCAD 2025 je na engleskom, pa i na ispitu radiš na engleskom. Zato Studio ima prekidač sa tri položaja:</p>
+  <ul>
+    <li><b>SR+EN</b> (podrazumevano): komandna linija piše kao u AutoCAD-u, na primer <code>LINE Specify next point or [Close/Undo]:</code>, a ispod je srpski („Sledeća tačka“). Opcije su engleske (<b>Close</b>, <b>Undo</b>) sa srpskim natpisom, a ispod srpskog naziva dugmeta sitno piše komanda (<b>Linija</b> / <code>LINE</code>). Pogledi su Front, Top i Left, a slojevi Visible, Hidden i Center.</li>
+    <li><b>EN</b>: samo engleski. Dugmad nose nazive iz AutoCAD-a (Line, Construction Line, Rectangle, Fillet...). Ovo je proba pred AutoCAD.</li>
+    <li><b>SR</b>: sve na srpskom, kao ranije.</li>
+  </ul>
+  <p>Engleski tekst upita uzet je iz AutoCAD-a 2025. U uglastim zagradama su samo opcije koje Studio ume; AutoCAD ih nudi više. Objašnjenja, poruke, Zadatak i Proveri ostaju na srpskom. Kucanje je isto u sva tri položaja, a primaju se i engleske reči (<code>Y</code> za Yes, <code>P</code> za Polar). Izbor se pamti u ovom pregledaču.</p>
 
   <h2 id="crtanje">Kako se crta</h2>
   <p>Komandu pokreneš dugmetom alata ili slovom u komandnoj liniji, pa <kbd>↵</kbd>. Posle toga čitaš upit u komandnoj liniji: on kaže šta Studio sledeće očekuje.</p>

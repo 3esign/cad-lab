@@ -7,7 +7,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2314181f'/%3E%3Cpath d='M7 25V11h10v6h8v8z' fill='none' stroke='%234fb3ff' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E">
 <meta name="theme-color" content="#14181f">
 <title>cad-lab studio · tri projekcije</title>
-<link rel="stylesheet" href="studio.css?v=f5111b1740">
+<link rel="stylesheet" href="studio.css?v=a7c6011686">
 </head>
 <body class="studio">
 <noscript><p style="padding:16px">cad-lab studio radi samo sa uključenim JavaScript-om. Uključi ga u podešavanjima pregledača, pa osveži stranicu.</p></noscript>
@@ -18,6 +18,11 @@
   <button id="btnZadatak" class="dugme" aria-pressed="true">Zadatak</button>
   <button id="btnProveri" class="dugme naglasak">Proveri</button>
   <button id="btnPsvt" class="dugme" title="Nedelja 0: ulazni upitnik prostorne vizuelizacije (po uzoru na PSVT:R) — skor ide u tvoj .cadpack">Nedelja 0</button>
+  <span class="grupa jezik jezik-gore" role="group" aria-label="Jezik interfejsa" title="Jezik dugmadi i komandne linije. AutoCAD 2025 je na engleskom: SR+EN uči engleske nazive uz srpske.">
+    <button class="izbor" data-jezik="sr" aria-pressed="false" title="Interfejs na srpskom">SR</button>
+    <button class="izbor" data-jezik="sren" aria-pressed="true" title="Engleski kao u AutoCAD-u, srpski ispod (za učenje)">SR+EN</button>
+    <button class="izbor" data-jezik="en" aria-pressed="false" title="Samo engleski, kao u AutoCAD-u 2025">EN</button>
+  </span>
   <button id="btnKako" class="dugme" title="Kako se radi u Studiju i kako se upisuje indeks; unutra je i link na celo uputstvo">Uputstvo</button>
   <button id="btnUputstva" class="dugme" title="Besplatna studentska licenca za AutoCAD 2025 i Revit 2025 (FGM Beograd)">Autodesk 2025</button>
   <button id="btnDnevnik" class="dugme">Predaja</button>
@@ -97,6 +102,11 @@
     <button class="prek" data-prek="ortho" aria-pressed="true">ORTHO</button>
     <button class="prek" data-prek="grid" aria-pressed="false">GRID</button>
     <button class="prek" data-prek="dyn" aria-pressed="true" title="DYN (F12): polja za mere na platnu dok crtaš. Upiši dužinu, pa Tab za ugao i ↵; na telefonu dužina pa strelica smera.">DYN</button>
+    <span class="grupa jezik jezik-dole" role="group" aria-label="Jezik interfejsa" title="Jezik dugmadi i komandne linije. AutoCAD 2025 je na engleskom: SR+EN uči engleske nazive uz srpske.">
+      <button class="izbor" data-jezik="sr" aria-pressed="false" title="Interfejs na srpskom">SR</button>
+      <button class="izbor" data-jezik="sren" aria-pressed="true" title="Engleski kao u AutoCAD-u, srpski ispod (za učenje)">SR+EN</button>
+      <button class="izbor" data-jezik="en" aria-pressed="false" title="Samo engleski, kao u AutoCAD-u 2025">EN</button>
+    </span>
     <span class="razmak"></span>
     <span class="grupa" role="group" aria-label="Pogled">
       <button class="izbor" data-pogled="nacrt" aria-pressed="true" title="Prednji izgled: pogled spreda. Linije koje sada crtaš pripadaju ovom pogledu.">Prednji izgled</button>
@@ -112,6 +122,7 @@
   <div id="istorija" class="istorija" aria-live="polite"></div>
   <div class="komandna">
     <span id="upit" class="upit">Komanda:</span>
+    <span id="upitSr" class="upit-sr" hidden></span>
     <span id="opcije" class="opcije"></span>
     <input id="unos" class="unos" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" placeholder="L, XL, REC, C, A, O, TR, E, M, CO, MI, AR, U, Z · 10,20 · @30,0 · @25<90">
   </div>
@@ -187,6 +198,7 @@
     <li><b>Mere na platnu (DYN):</b> posle prve tačke upiši dužinu u polje na platnu. Na telefonu zatim dodirni strelicu smera, na laptopu pritisni ↵ (linija ide u smeru kursora).</li>
     <li><b>Koraci vežbe</b> su u panelu Zadatak, ispod crteža: kvačica stiže sama kad je taj deo nacrtan.</li>
     <li><b>Izbor objekata bez komande:</b> klik na objekat, ili okvir u prazno. Sleva nadesno je Window (samo celi objekti), zdesna nalevo Crossing (i presečeni). Izabrano brišeš sa <code>E</code> ili Delete, a dugme sloja ga prebacuje na taj sloj.</li>
+    <li><b>Jezik (SR, SR+EN, EN)</b> gore u traci: AutoCAD 2025 je na engleskom. U položaju <b>SR+EN</b> komandna linija piše kao u AutoCAD-u (<code>LINE Specify first point:</code>), a ispod je srpski; dugmad imaju engleski naziv sitno. <b>EN</b> je proba pred AutoCAD.</li>
     <li>Klikni <b>Proveri</b>: crveno je ono što nedostaje, narandžasto je višak, ljubičasto je na pogrešnom sloju. Popravi, pa ponovo Proveri.</li>
     <li>Klikni <b>Predaja → Pošalji profesoru</b> i sačekaj „✓ Primljeno“. Možeš slati više puta; važi poslednja predaja.</li>
     <li>Crtež ostaje sačuvan u ovom pregledaču na ovom uređaju. Na drugom telefonu ili računaru ga nema.</li>
@@ -224,7 +236,7 @@
   </div>
 </dialog>
 
-<script src="cadlab.bundle.js?v=f5111b1740"></script>
-<script src="app.js?v=f5111b1740"></script>
+<script src="cadlab.bundle.js?v=a7c6011686"></script>
+<script src="app.js?v=a7c6011686"></script>
 </body>
 </html>
