@@ -248,4 +248,85 @@ function razlikaNaCrtezu(rez) {
   return { komadi, prazni };
 }
 
-module.exports = { oceni, razlikaNaCrtezu, merePogleda, normalizuj, nepokriveno, normalizujLukove, nepokrivenoLukovi, TOL, OSA_SLOBODNO, TIPOVI };
+// ------------------------------------------------------------ F50: tacan oblik na pogresnom sloju, koraci vezbe
+/** Komad luka iz ocene ({ cx, cy, r, od, do } u stepenima) nazad u luk za normalizujLukove (radijani). */
+const lukIzKomada = (k) => ({ cx: k.cx, cy: k.cy, r: k.r, a: k.od * Math.PI / 180, b: k.do * Math.PI / 180 });
+/** Deo grupa A koji JESTE pokriven grupama B: { L, komadi }. */
+function pokriveno(A, B) {
+  const van = nepokriveno(A, B);
+  const unutra = nepokriveno(A, normalizuj(van.komadi));
+  return { L: duzina(A) - van.L, komadi: unutra.komadi };
+}
+function pokrivenoLukovi(A, B) {
+  const van = nepokrivenoLukovi(A, B);
+  const unutra = nepokrivenoLukovi(A, normalizujLukove(van.komadi.map(lukIzKomada)));
+  return { L: duzinaLukova(A) - van.L, komadi: unutra.komadi };
+}
+const PRAG_SLOJA = 0.5; // jedinica crteza: kraci komad se ne prijavljuje kao pogresan sloj
+
+/**
+ * Ono sto je nacrtano na pravom mestu, a na pogresnom sloju (vidljive / nevidljive / ose).
+ * Ocena (oceni) se ne menja: ovo je samo objasnjenje za studenta i oznaka na platnu.
+ * Kad pogled nema nijednu konturnu liniju ni luk (sve je, recimo, na sloju OSE), oceni ga poravnava u 0,0;
+ * ovde se tada poravnava po okviru svih linija pogleda, pa se oblik ipak prepozna (redovnoPoravnanje = false).
+ * Vraca { ima, pogledi: { ime: { pomak, redovnoPoravnanje, samoSloj, stavke: [{ treba, jeste, duzina, komadi }] } } }.
+ * Komadi su u poravnatom okviru (komad + pomak = mesto na crtezu studenta), lukovi kao { cx, cy, r, od, do }.
+ * samoSloj: posle prebacivanja na pravi sloj u tom pogledu vise nista ne nedostaje.
+ */
+function pogresanSloj(ocekivano, predato) {
+  const pogledi = {};
+  for (const ime of ['nacrt', 'tlocrt', 'bokocrt']) {
+    const e = ocekivano && ocekivano[ime], p = predato && predato[ime];
+    if (!e || !p) continue;
+    const sveLinije = TIPOVI.flatMap((t) => p[t] || []), sviL = TIPOVI.flatMap((t) => lukoviTipa(p, t));
+    if (!sveLinije.length && !sviL.length) continue;
+    const kontura = [...(p.vidljive || []), ...(p.nevidljive || [])];
+    const redovno = kontura.length > 0 || sviLukovi(p).length > 0;
+    const o = redovno ? okvirMin(kontura, sviLukovi(p)) : okvirMin(sveLinije, sviL);
+    const oe = okvirMin([...(e.vidljive || []), ...(e.nevidljive || [])], sviLukovi(e));
+    const stavke = [];
+    let fali = 0, objasnjeno = 0;
+    for (const treba of TIPOVI) {
+      const E = normalizuj(pomeri(e[treba] || [], oe)), EL = normalizujLukove(pomeriLukove(lukoviTipa(e, treba), oe));
+      // ocekivano na sloju "treba" koje student na tom sloju nema
+      const F = normalizuj(nepokriveno(E, normalizuj(pomeri(p[treba] || [], o))).komadi);
+      const FL = normalizujLukove(nepokrivenoLukovi(EL, normalizujLukove(pomeriLukove(lukoviTipa(p, treba), o))).komadi.map(lukIzKomada));
+      fali += duzina(F) + duzinaLukova(FL);
+      for (const jeste of TIPOVI) {
+        if (jeste === treba) continue;
+        const a = pokriveno(F, normalizuj(pomeri(p[jeste] || [], o)));
+        const b = pokrivenoLukovi(FL, normalizujLukove(pomeriLukove(lukoviTipa(p, jeste), o)));
+        const L = a.L + b.L;
+        if (L < PRAG_SLOJA) continue;
+        objasnjeno += L;
+        stavke.push({ treba, jeste, duzina: +L.toFixed(2), komadi: [...a.komadi, ...b.komadi] });
+      }
+    }
+    if (stavke.length) pogledi[ime] = { pomak: { x: o.x, y: o.y }, redovnoPoravnanje: redovno, samoSloj: fali - objasnjeno < PRAG_SLOJA, stavke };
+  }
+  return { ima: Object.keys(pogledi).length > 0, pogledi };
+}
+
+/**
+ * Da li je deo ocekivanog pogleda nacrtan (kvacica uz korak vezbe u panelu Zadatak).
+ * e: ocekivani pogled; q: rez.pogledi[ime] iz oceni(); deo: { tip?: 'vidljive', linije: [indeksi u e[tip]], lukovi: [indeksi u e.lukovi[tip]] }.
+ */
+function deoNacrtan(e, q, deo) {
+  if (!e || !q || q.prazan || !deo) return false;
+  const tip = deo.tip || 'vidljive';
+  const oe = okvirMin([...(e.vidljive || []), ...(e.nevidljive || [])], sviLukovi(e));
+  const fali = (q[tip] && q[tip].nedostaje) || [];
+  const D = normalizuj(pomeri((deo.linije || []).map((i) => (e[tip] || [])[i]).filter(Boolean), oe));
+  if (pokriveno(D, normalizuj(fali.filter((k) => !('cx' in k)))).L > TOL) return false;
+  const DL = normalizujLukove(pomeriLukove((deo.lukovi || []).map((i) => lukoviTipa(e, tip)[i]).filter(Boolean), oe));
+  return pokrivenoLukovi(DL, normalizujLukove(fali.filter((k) => 'cx' in k).map(lukIzKomada))).L <= TOL;
+}
+
+/** Broj ocekivanih komada tipa u pogledu posle spajanja kolinearnih duzi (za opis koraka): { linija, krugova, lukova }. */
+function brojKomada(e, tip) {
+  const linija = normalizuj((e && e[tip]) || []).reduce((n, g) => n + g.iv.length, 0);
+  const L = lukoviTipa(e, tip), krugova = L.filter((l) => raspon(l) >= PUN - 1e-9).length;
+  return { linija, krugova, lukova: L.length - krugova };
+}
+
+module.exports = { oceni, razlikaNaCrtezu, merePogleda, normalizuj, nepokriveno, normalizujLukove, nepokrivenoLukovi, pogresanSloj, deoNacrtan, brojKomada, TOL, OSA_SLOBODNO, TIPOVI };

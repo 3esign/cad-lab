@@ -7,7 +7,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2314181f'/%3E%3Cpath d='M7 25V11h10v6h8v8z' fill='none' stroke='%234fb3ff' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E">
 <meta name="theme-color" content="#14181f">
 <title>cad-lab studio · tri projekcije</title>
-<link rel="stylesheet" href="studio.css?v=f836a30d96">
+<link rel="stylesheet" href="studio.css?v=f5111b1740">
 </head>
 <body class="studio">
 <noscript><p style="padding:16px">cad-lab studio radi samo sa uključenim JavaScript-om. Uključi ga u podešavanjima pregledača, pa osveži stranicu.</p></noscript>
@@ -44,8 +44,50 @@
   </div>
   <aside id="zadatak" class="zadatak">
     <div class="zadatak-glava"><span id="zadatakNaslov"></span><button id="zatvoriZadatak" class="dugme malo" aria-label="Sakrij zadatak">×</button></div>
+    <div id="korakSada" class="korak-sada" hidden>
+      <div class="korak-sada-glava"><span id="korakSadaOznaka"></span><a id="sviKoraci" href="#zadatakKoraci">svi koraci ↓</a></div>
+      <div id="korakSadaNaslov" class="korak-sada-naslov"></div>
+      <div id="korakSadaKako" class="korak-sada-kako"></div>
+    </div>
     <p id="zadatakCilj" class="cilj"></p>
     <div id="zadatakSvg" class="zadatak-svg"></div>
+    <details id="zadatakKoraci" class="panel-odeljak" open>
+      <summary>Koraci do kraja vežbe <span id="koraciBroj" class="koraci-broj" title="Urađeni koraci / koraci sa proverom"></span></summary>
+      <p class="panel-sitno">Kvačica stiže sama kad je taj deo nacrtan. Dodir na naslov otvara ili sklapa opis.</p>
+      <ol id="koraciLista" class="koraci-lista"></ol>
+    </details>
+    <details id="izborPomoc" class="panel-odeljak">
+      <summary>Izbor objekata: klik, Window i Crossing</summary>
+      <div class="izbor-slike">
+        <figure>
+          <svg viewBox="0 0 150 92" role="img" aria-label="Window: okvir povučen sleva nadesno bira samo liniju koja je cela u njemu">
+            <rect x="30" y="14" width="78" height="52" fill="rgba(28,127,214,.13)" stroke="#1c7fd6" stroke-width="1.5"/>
+            <line x1="44" y1="30" x2="94" y2="30" stroke="#1c7fd6" stroke-width="3.5"/>
+            <line x1="62" y1="50" x2="132" y2="50" stroke="#8a8a80" stroke-width="2"/>
+            <line x1="120" y1="20" x2="142" y2="34" stroke="#8a8a80" stroke-width="2"/>
+            <path d="M34 82 H100 M92 77 l8 5 l-8 5" fill="none" stroke="#1c7fd6" stroke-width="1.6"/>
+          </svg>
+          <figcaption><b>Window</b>: sleva nadesno, plav pun okvir. Bira samo objekte koji su <b>celi</b> u okviru.</figcaption>
+        </figure>
+        <figure>
+          <svg viewBox="0 0 150 92" role="img" aria-label="Crossing: okvir povučen zdesna nalevo bira i liniju koju preseče">
+            <rect x="30" y="14" width="78" height="52" fill="rgba(46,158,98,.13)" stroke="#2e9e62" stroke-width="1.5" stroke-dasharray="5 4"/>
+            <line x1="44" y1="30" x2="94" y2="30" stroke="#2e9e62" stroke-width="3.5"/>
+            <line x1="62" y1="50" x2="132" y2="50" stroke="#2e9e62" stroke-width="3.5"/>
+            <line x1="120" y1="20" x2="142" y2="34" stroke="#8a8a80" stroke-width="2"/>
+            <path d="M104 82 H38 M46 77 l-8 5 l8 5" fill="none" stroke="#2e9e62" stroke-width="1.6"/>
+          </svg>
+          <figcaption><b>Crossing</b>: zdesna nalevo, zelen isprekidan okvir. Bira i objekte koje okvir <b>preseče</b>.</figcaption>
+        </figure>
+      </div>
+      <ul class="panel-lista">
+        <li><b>Bez komande:</b> klik na objekat ga bira. Klik u prazno je prvi ugao okvira, sledeći klik je suprotan ugao. Mišem možeš i da prevučeš.</li>
+        <li><b>Sa izabranim objektima:</b> <code>E</code> ↵ ili Delete briše, <code>M</code> pomera, <code>CO</code> kopira. Dugme sloja (Vidljive, Nevidljive, Ose) prebacuje ih na taj sloj.</li>
+        <li>Shift + klik skida objekat iz izbora; na telefonu dodir na već izabran objekat. Esc poništava izbor.</li>
+        <li>Isti okvir radi i unutar komandi Briši, Pomeri, Kopiraj, Ogledalo i Niz.</li>
+        <li><b>U AutoCAD-u</b> je isto: klik, pa klik daje okvir, a smer bira Window ili Crossing. Prevlačenje sa pritisnutim tasterom tamo crta slobodnu petlju (lasso) sa istim pravilom smera.</li>
+      </ul>
+    </details>
   </aside>
 </main>
 
@@ -143,7 +185,9 @@
     <li>Osnova se crta ispod prednjeg izgleda, bočni izgled desno od njega.</li>
     <li>Nevidljive ivice idu na sloj <b>Nevidljive</b>, ose na sloj <b>Ose</b>.</li>
     <li><b>Mere na platnu (DYN):</b> posle prve tačke upiši dužinu u polje na platnu. Na telefonu zatim dodirni strelicu smera, na laptopu pritisni ↵ (linija ide u smeru kursora).</li>
-    <li>Klikni <b>Proveri</b>: crveno je ono što nedostaje, narandžasto je višak. Popravi, pa ponovo Proveri.</li>
+    <li><b>Koraci vežbe</b> su u panelu Zadatak, ispod crteža: kvačica stiže sama kad je taj deo nacrtan.</li>
+    <li><b>Izbor objekata bez komande:</b> klik na objekat, ili okvir u prazno. Sleva nadesno je Window (samo celi objekti), zdesna nalevo Crossing (i presečeni). Izabrano brišeš sa <code>E</code> ili Delete, a dugme sloja ga prebacuje na taj sloj.</li>
+    <li>Klikni <b>Proveri</b>: crveno je ono što nedostaje, narandžasto je višak, ljubičasto je na pogrešnom sloju. Popravi, pa ponovo Proveri.</li>
     <li>Klikni <b>Predaja → Pošalji profesoru</b> i sačekaj „✓ Primljeno“. Možeš slati više puta; važi poslednja predaja.</li>
     <li>Crtež ostaje sačuvan u ovom pregledaču na ovom uređaju. Na drugom telefonu ili računaru ga nema.</li>
     <li>Na zajedničkom računaru se posle rada odjavi (dugme Prijava).</li>
@@ -180,7 +224,7 @@
   </div>
 </dialog>
 
-<script src="cadlab.bundle.js?v=f836a30d96"></script>
-<script src="app.js?v=f836a30d96"></script>
+<script src="cadlab.bundle.js?v=f5111b1740"></script>
+<script src="app.js?v=f5111b1740"></script>
 </body>
 </html>

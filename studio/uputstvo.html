@@ -7,7 +7,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2314181f'/%3E%3Cpath d='M7 25V11h10v6h8v8z' fill='none' stroke='%234fb3ff' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E">
 <meta name="theme-color" content="#14181f">
 <title>Uputstvo · cad-lab studio</title>
-<link rel="stylesheet" href="studio.css?v=f836a30d96">
+<link rel="stylesheet" href="studio.css?v=f5111b1740">
 <style>
   html, body { overflow: auto; height: auto; min-height: 100%; }
   body { display: block; }
@@ -33,6 +33,7 @@
   th { color: var(--tiho); font-weight: 600; }
   .crveno { color: var(--lose); font-weight: 600; }
   .narandzasto { color: #ff9f1c; font-weight: 600; }
+  .ljubicasto { color: #c77dff; font-weight: 600; }
   .zeleno { color: var(--dobro); font-weight: 600; }
   .zuto { color: var(--zuto); font-weight: 600; }
   .sitno { color: var(--tiho); font-size: 13px; }
@@ -65,6 +66,7 @@
     <a href="#indeks">Indeks</a>
     <a href="#ekran">Ekran</a>
     <a href="#crtanje">Crtanje</a>
+    <a href="#izbor">Izbor objekata</a>
     <a href="#pogledi">Pogledi i slojevi</a>
     <a href="#provera">Proveri</a>
     <a href="#predaja">Predaja</a>
@@ -173,6 +175,21 @@
   </table>
   </div>
   <p>Prvi put kreni od <a href="uputstva/Vezba_00_telefon.html">Vežbe 00</a>: korak po korak prolazi osnovne komande na jednoj pločici.</p>
+  <p>Koraci svake vežbe su i u panelu <b>Zadatak</b>, ispod crteža: šta se kuca, šta treba da dobiješ i kako je isto u AutoCAD-u. Kvačica uz korak stiže sama kad je taj deo nacrtan.</p>
+
+  <h3 id="izbor">Izbor objekata: klik, Window i Crossing</h3>
+  <p>Objekte biraš i bez komande, kao u AutoCAD-u: prvo izabereš, pa kažeš šta sa njima.</p>
+  <ul>
+    <li><b>Klik na objekat</b> ga bira. Izabrani objekti su plavi, sa kvadratićima na krajevima.</li>
+    <li><b>Klik u prazno</b> je prvi ugao okvira, a sledeći klik suprotan ugao. Mišem možeš i da prevučeš.</li>
+    <li><b>Window</b>: okvir povučen sleva nadesno je plav i pun. Bira samo objekte koji su celi u okviru.</li>
+    <li><b>Crossing</b>: okvir povučen zdesna nalevo je zelen i isprekidan. Bira i objekte koje okvir preseče.</li>
+    <li>Uz okvir piše koji je način i koliko objekata bi izabrao, a ti objekti se odmah istaknu.</li>
+    <li><b>Sa izabranim objektima:</b> <code>E</code> ili taster Delete briše, <code>M</code> pomera, <code>CO</code> kopira, <code>MI</code> preslikava. Dugme sloja ih prebacuje na taj sloj, a dugme pogleda u taj pogled.</li>
+    <li>Shift + klik skida objekat iz izbora. Na telefonu dodirni već izabran objekat. <kbd>Esc</kbd> poništava ceo izbor.</li>
+    <li>Isti okvir radi i unutar komandi Briši, Pomeri, Kopiraj, Ogledalo i Niz.</li>
+  </ul>
+  <p>U AutoCAD-u je pravilo isto: klik, pa klik daje okvir, a smer bira Window ili Crossing. Prevlačenje sa pritisnutim tasterom tamo crta slobodnu petlju (lasso), sa istim pravilom smera.</p>
 
   <h2 id="pogledi">Tri pogleda i slojevi</h2>
   <p>Zadatak je telo prikazano u tri pogleda. Svaki pogled crtaš posebno:</p>
@@ -188,11 +205,13 @@
     <li><b>Nevidljive</b>: ivice zaklonjene telom (isprekidana linija).</li>
     <li><b>Ose</b>: ose valjaka i rupa (crta-tačka). Prelaze konturu 2–5 mm.</li>
   </ul>
+  <p>Ako si nešto nacrtao na pogrešnom sloju ili pod pogrešnim pogledom, ne moraš da crtaš ponovo: <a href="#izbor">izaberi te objekte</a>, pa dodirni dugme pravog sloja ili pogleda.</p>
 
   <h2 id="provera">Proveri</h2>
   <ul>
     <li><b>Proveri</b> daje poene do 100 i za svaki pogled kaže da li je tačan.</li>
     <li><span class="crveno">Crveno</span> na platnu je ono što nedostaje. <span class="narandzasto">Narandžasto</span> je višak.</li>
+    <li><span class="ljubicasto">Ljubičasto</span> je nacrtano na pravom mestu, ali na pogrešnom sloju. Kartica kaže na kom sloju jeste i na kom treba da bude.</li>
     <li>Pogled se poredi bez obzira na to gde si ga nacrtao na platnu. Važne su mere, pogled i sloj.</li>
     <li>Čim izmeniš crtež, oznake nestaju. Dodirni <b>Proveri</b> ponovo da vidiš novo stanje.</li>
     <li>Proveravati možeš koliko god puta hoćeš. Profesoru ide samo ono što pošalješ.</li>

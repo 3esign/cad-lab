@@ -25,6 +25,27 @@ const RAVNE = [
     uputstvo: 'uputstva/Vezba_00_telefon.html',
     poruka: 'Crtaj pločicu korak po korak; mere su u zadatku.',
     napomena: 'Obriši sve što nije deo pločice (npr. pravougaonik iz vežbe brisanja).',
+    // koraci u panelu Zadatak (katalog/koraci.js): unos = sta se kuca, deo = koji deo ocekivanog crteza korak donosi
+    koraci: [
+      { naslov: 'Spoljna ivica 100 × 60 (LINE)', unos: ['L', '0,0', '@100,0', '@0,60', '@-100,0', 'C'],
+        posle: '`C` (Close) zatvara oblik do prve tačke. Dugme Zum E prikaže ceo crtež.',
+        autocad: 'Isto. Kad je uključen unos pored kursora (F12), druga tačka je pomak i bez @.', deo: { linije: [0, 1, 2, 3] } },
+      { naslov: 'Unutrašnji okvir na 10 mm (OFFSET)', kako: '`O` ↵ `10` ↵, pa klik na donju ivicu i klik unutar pločice. Isto za desnu, gornju i levu ivicu, pa ↵.',
+        posle: 'Svaka ivica dobija paralelnu liniju 10 mm unutra, sa kratkim prepustima na uglovima.',
+        autocad: 'Isto: rastojanje, objekat, pa strana.', deo: { linije: [4, 5, 6, 7] } },
+      { naslov: 'Odseci prepuste (TRIM)', kako: '`TR` ↵, pa klik na svaki od 8 kratkih prepusta; ↵ završava.',
+        posle: 'Ostaje čist unutrašnji okvir 80 × 40.',
+        autocad: 'Isto u AutoCAD-u 2025: `TR` ↵, pa klik na deo koji se odseca.', deo: { linije: [4, 5, 6, 7] }, bezViskaU: [0, 0, 100, 60] },
+      { naslov: 'Otvor Ø30 (CIRCLE)', unos: ['C', '50,30', 'D', '30'],
+        posle: 'Broj posle centra je poluprečnik; za prečnik se prvo kuca `D`.', autocad: 'Isto.', deo: { lukovi: [0] } },
+      { naslov: 'Dva otvora R5', unos: ['C', '20,30', '5', '', '80,30', '5'],
+        posle: 'Prazan ↵ ponavlja poslednju komandu.', autocad: 'Isto.', deo: { lukovi: [1, 2] } },
+      { naslov: 'Ručka R20 (ARC kroz tri tačke)', unos: ['A', '30,60', '50,80', '70,60'],
+        posle: 'Luk ide kroz početak, tačku na luku i kraj.', autocad: 'Isto.', deo: { lukovi: [3] } },
+      { naslov: 'Vežbanje: izbor okvirom i brisanje', vezbanje: true,
+        kako: '`REC` ↵ `120,0` ↵ `@40,60` ↵ crta pravougaonik pored pločice. Bez komande klikni u prazno levo ispod njega, pa desno iznad: plavi okvir (Window) bira samo ono što je celo unutra. Zatim `E` ↵ briše izabrano. Probaj i zdesna nalevo: zeleni okvir (Crossing) bira i ono što preseče. ↶ vraća.',
+        autocad: 'Isto: klik, pa klik. Tamo je pravougaonik jedan objekat (polilinija), pa ga bira i jedan klik.' },
+    ],
     crtez: {
       vidljive: [
         duz(0, 0, 100, 0), duz(100, 0, 100, 60), duz(100, 60, 0, 60), duz(0, 60, 0, 0),
@@ -47,6 +68,25 @@ const RAVNE = [
     uputstvo: 'uputstva/Vezba_20_vikendica.html',
     poruka: 'Ovde je 1 jedinica = 1 cm: zid od 8 m kucaš kao 800. Mere su u zadatku, koraci u „Koraci vežbe“.',
     napomena: 'Obriši pomoćne i dvostruke linije. Mere su u centimetrima: zid od 8 m je 800.',
+    koraci: [
+      { naslov: 'Spoljna ivica zida 800 × 500 (RECTANG)', unos: ['REC', '0,0', '@800,500'],
+        posle: '8 m se kuca kao 800, jer je 1 jedinica = 1 cm. Dugme Zum E prikaže ceo crtež.',
+        autocad: 'Isto, u crtežu iz šablona `acadiso.dwt`. Tamo je pravougaonik jedan objekat (polilinija).', deo: { linije: [0, 1, 2, 3, 4] } },
+      { naslov: 'Unutrašnja ivica zida (zid 30)', unos: ['REC', '30,30', '@740,440'],
+        posle: '800 − 2 × 30 = 740 i 500 − 2 × 30 = 440. Između dva pravougaonika je zid.',
+        autocad: 'Isto; može i `O` ↵ `30` ↵ od spoljne ivice ka unutra.', deo: { linije: [5, 6, 7, 8, 9] } },
+      { naslov: 'Strane otvora vrata (90)', unos: ['L', '350,0', '@0,30', '', 'L', '440,0', '@0,30', ''],
+        posle: 'Dve kratke linije kroz zid; otvor je širok 440 − 350 = 90.', autocad: 'Isto.', deo: { linije: [10, 11] } },
+      { naslov: 'Otvori zid (TRIM)', kako: '`TR` ↵, klik na donju spoljnu liniju između dve kratke linije, pa na unutrašnju liniju između njih; ↵ završava.',
+        posle: 'Oba komada zida u otvoru nestaju.', autocad: 'Isto u AutoCAD-u 2025.', deo: { linije: [0, 1, 5, 6] }, bezViskaU: [350, 0, 440, 30] },
+      { naslov: 'Krilo vrata', unos: ['L', '350,30', '@0,90', ''],
+        posle: 'Krilo je dugo koliko je otvor širok.', autocad: 'Isto.', deo: { linije: [12] } },
+      { naslov: 'Luk otvaranja vrata R90 (ARC, Centar)', unos: ['A', 'C', '350,30', '440,30', '350,120'],
+        posle: 'Četvrtina kruga od ivice otvora do vrha krila. Luk ide suprotno od kazaljke.',
+        autocad: 'Isto: `A` ↵ `C` ↵, centar, početak, kraj.', deo: { lukovi: [0] } },
+      { naslov: 'Prozor 150: strane i staklo', unos: ['L', '325,470', '@0,30', '', 'L', '475,470', '@0,30', '', 'L', '325,485', '@150,0', ''],
+        posle: 'Prozor je širok 475 − 325 = 150; staklo je po sredini zida.', autocad: 'Isto.', deo: { linije: [13, 14, 15] } },
+    ],
     crtez: {
       vidljive: [
         // spoljna ivica zida (otvor vrata 350–440 na donjem zidu)

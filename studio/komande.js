@@ -681,7 +681,10 @@ function duzinaReza(k, v, c) {
  * Prozor vucen sleva nadesno bira objekte koji su celi u njemu, zdesna nalevo i one koje sece.
  * Enter zavrsava izbor (Enter bez ijednog izabranog objekta zavrsava komandu). */
 const IZBOR = ['Izaberi objekte ili ugao prozora (↵ kad završiš)', []];
+const UPIT_OKVIRA = 'Suprotan ugao okvira: nadesno Window (samo celi objekti), nalevo Crossing (i presečeni)';
 const UPIT_PROZORA = ['Suprotan ugao prozora', []];
+/** Dugmad uz upit kad su objekti izabrani bez komande (F50). */
+const OPCIJE_IZBORA = [['Briši', 'E'], ['Pomeri', 'M'], ['Kopiraj', 'CO'], ['Ogledalo', 'MI']];
 /** Klik u izboru -> oznake izabranih objekata ([] dok prozor ceka suprotan ugao). */
 function klikIzbora(k, p, c) {
   if (!k.prozor) {
@@ -810,6 +813,7 @@ function motor(S, spolja) {
     ponisti() {
       if (!S.undo.length) return spolja.poruka('Nema šta da se poništi.');
       const d = JSON.parse(S.undo.pop()); S.ent = d.ent; S.nextId = d.nextId;
+      S.izbor = (S.izbor || []).filter((id) => nadji(S, id));
       spolja.sacuvaj(); spolja.zapisi('undo', { n: S.ent.length }); spolja.poruka('Poništeno.');
       return undefined;
     },
@@ -843,8 +847,57 @@ function motor(S, spolja) {
 
   const def = () => (S.kom ? KOMANDE[S.kom.ime] : null);
 
+  // ---- F50: izbor bez komande (kao PICKFIRST u AutoCAD-u): prvo objekti, pa komanda, sloj ili Delete
+  S.izbor = S.izbor || []; S.prozorIzbora = S.prozorIzbora || null;
+  /** Izbor bez objekata koji vise ne postoje (UNDO, brisanje). */
+  const zivIzbor = () => { S.izbor = (S.izbor || []).filter((id) => nadji(S, id)); return S.izbor; };
+  const ocistiIzbor = () => { S.izbor = []; S.prozorIzbora = null; };
+
+  /**
+   * Klik bez komande: na objekat ga bira; u prazno je prvi ugao okvira, sledeci klik suprotan ugao
+   * (nadesno Window: samo celi objekti; nalevo Crossing: i preseceni). opcije.ukloni (Shift): skida iz izbora;
+   * opcije.prebaci (dodir): klik na vec izabran objekat ga skida. Vraca oznake koje je klik zahvatio.
+   */
+  function izborKlik(p, opcije) {
+    if (S.kom) return [];
+    const o = opcije || {}, drzac = { prozor: S.prozorIzbora };
+    const ids = klikIzbora(drzac, U.zaokruzi(p), c);
+    S.prozorIzbora = drzac.prozor;
+    if (!ids.length) return ids;
+    zivIzbor();
+    const jedan = ids.length === 1 && S.izbor.includes(ids[0]);
+    if (o.ukloni || (o.prebaci && jedan)) S.izbor = S.izbor.filter((id) => !ids.includes(id));
+    else S.izbor.push(...ids.filter((id) => !S.izbor.includes(id)));
+    spolja.zapisi('izbor', { ids, ukupno: S.izbor.length, ...(o.ukloni || (o.prebaci && jedan) ? { skinuto: true } : {}) });
+    return ids;
+  }
+  /** Da li bi klik sada birao objekte (bez komande, u koraku izbora komande, ili u ERASE). */
+  const biraSada = () => !S.kom || uIzboru(def(), S.kom) || S.kom.ime === 'ERASE';
+  /** Prevlacenje misem: prvi ugao okvira je mesto gde je taster pritisnut. Vraca false kad se sada ne bira ili okvir vec ceka. */
+  function pocniProzor(a) {
+    if (!biraSada()) return false;
+    const p = U.zaokruzi(a);
+    if (S.kom) { if (S.kom.prozor) return false; S.kom.prozor = p; return true; }
+    if (S.prozorIzbora) return false;
+    S.prozorIzbora = p;
+    return true;
+  }
+  /** Izabrani objekti prelaze na sloj ili u pogled (kao izbor sloja u listi dok su objekti izabrani). Kote ostaju na svom sloju. */
+  function dodeli(sta) {
+    const ids = new Set(zivIzbor());
+    const meta = S.ent.filter((e) => ids.has(e.id) && (sta.pogled || e.type !== 'DIMENSION'));
+    if (!meta.length) return 0;
+    const skup = new Set(meta.map((e) => e.id));
+    c.snimak();
+    S.ent = S.ent.map((e) => (skup.has(e.id) ? { ...e, ...(sta.sloj ? { layer: sta.sloj } : {}), ...(sta.pogled ? { pogled: sta.pogled } : {}) } : e));
+    c.posle(sta.sloj ? 'sloj-objekata' : 'pogled-objekata', { ids: [...skup], ...(sta.sloj ? { sloj: sta.sloj } : {}), ...(sta.pogled ? { pogled: sta.pogled } : {}) });
+    ocistiIzbor();
+    return skup.size;
+  }
+
   function prekini(tiho) {
     if (S.kom && !tiho) spolja.poruka(`${S.kom.ime} završen.`);
+    if (!S.kom) ocistiIzbor();   // Esc bez komande skida izbor
     S.kom = null;
   }
   function zavrsi(r) { if (r === KRAJ || r === TIHO) prekini(r === TIHO); }
@@ -853,11 +906,20 @@ function motor(S, spolja) {
     const d = KOMANDE[ime];
     if (!d) return spolja.poruka(`Nepoznata komanda: ${ime}`);
     if (d.odmah) return d.odmah(c);
+    const unapred = S.kom ? [] : zivIzbor().slice();   // objekti izabrani pre komande
     prekini(true);
+    ocistiIzbor();
     S.kom = { ime, izbor: [], broj: 0, tacke: [] };
     if (d.pocetak) d.pocetak(S.kom, S);
     S.poslednjaKom = ime;
-    spolja.zapisi('komanda', { k: ime });
+    spolja.zapisi('komanda', { k: ime, ...(unapred.length && (d.bira || ime === 'ERASE') ? { izabrano: unapred.length } : {}) });
+    if (unapred.length && ime === 'ERASE') {   // kao u AutoCAD-u: izabrano pa E ili Delete brise odmah
+      c.snimak();
+      S.ent = S.ent.filter((x) => !unapred.includes(x.id));
+      c.posle('brisanje', unapred.length === 1 ? { id: unapred[0] } : { ids: unapred });
+      S.kom = null;
+      spolja.poruka(`Obrisano objekata: ${unapred.length}.`);
+    } else if (unapred.length && d.bira) { S.kom.izbor = unapred; S.kom.izabrano = true; }
     return undefined;
   }
 
@@ -898,12 +960,26 @@ function motor(S, spolja) {
 
   const oslonac = () => { const d = def(); return (d && d.oslonac && d.oslonac(S.kom)) || null; };
 
+  /** Prozor izbora koji se vuce do kursora: { a, b, presecanje } ili null (u komandi ili bez nje). */
+  const prozor = (kursor) => {
+    const a = S.kom ? S.kom.prozor : S.prozorIzbora;
+    return a ? { a, b: kursor, presecanje: kursor.x < a.x } : null;
+  };
+
   return {
     pokreni, tacka, predaj, prekini,
     ponisti: c.ponisti, snimak: c.snimak, posle: c.posle,
+    izborKlik, biraSada, pocniProzor, dodeli, najblizi: c.najblizi,
+    /** Oznake objekata koje bi okvir do kursora sada izabrao (zivo isticanje dok se okvir vuce). */
+    uProzoruSada(kursor) {
+      const pr = prozor(kursor);
+      return pr ? S.ent.filter((e) => DOC.uProzoru(e, pr.a, pr.b, pr.presecanje)).map((e) => e.id) : [];
+    },
     /** [tekst upita, opcije] za trenutno stanje. */
     upit() {
       const k = S.kom, d = def();
+      if (!k && S.prozorIzbora) return [UPIT_OKVIRA, []];
+      if (!k && zivIzbor().length) return [`Izabrano: ${S.izbor.length} · komanda, sloj, Delete ili Esc`, OPCIJE_IZBORA];
       if (!k) return ['Komanda', []];
       if (uIzboru(d, k)) return k.prozor ? UPIT_PROZORA : IZBOR;
       return d.upit(k);
@@ -915,8 +991,7 @@ function motor(S, spolja) {
     orthoOd: () => { const d = def(); return d && d.ortho ? oslonac() : null; },
     /** Duzi gumene linije za kursor (okvir pogleda odseca beskonacne prave). */
     pregled: (kursor, okvir) => { const d = def(); return d && d.pregled && !uIzboru(d, S.kom) ? d.pregled(S.kom, kursor, S.ent, okvir) : []; },
-    /** Prozor izbora koji se vuce do kursora: { a, b, presecanje } ili null. */
-    prozor: (kursor) => (S.kom && S.kom.prozor ? { a: S.kom.prozor, b: kursor, presecanje: kursor.x < S.kom.prozor.x } : null),
+    prozor,
   };
 }
 

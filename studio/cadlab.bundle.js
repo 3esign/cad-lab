@@ -1828,6 +1828,27 @@ const RAVNE = [
     uputstvo: 'uputstva/Vezba_00_telefon.html',
     poruka: 'Crtaj pločicu korak po korak; mere su u zadatku.',
     napomena: 'Obriši sve što nije deo pločice (npr. pravougaonik iz vežbe brisanja).',
+    // koraci u panelu Zadatak (katalog/koraci.js): unos = sta se kuca, deo = koji deo ocekivanog crteza korak donosi
+    koraci: [
+      { naslov: 'Spoljna ivica 100 × 60 (LINE)', unos: ['L', '0,0', '@100,0', '@0,60', '@-100,0', 'C'],
+        posle: '`C` (Close) zatvara oblik do prve tačke. Dugme Zum E prikaže ceo crtež.',
+        autocad: 'Isto. Kad je uključen unos pored kursora (F12), druga tačka je pomak i bez @.', deo: { linije: [0, 1, 2, 3] } },
+      { naslov: 'Unutrašnji okvir na 10 mm (OFFSET)', kako: '`O` ↵ `10` ↵, pa klik na donju ivicu i klik unutar pločice. Isto za desnu, gornju i levu ivicu, pa ↵.',
+        posle: 'Svaka ivica dobija paralelnu liniju 10 mm unutra, sa kratkim prepustima na uglovima.',
+        autocad: 'Isto: rastojanje, objekat, pa strana.', deo: { linije: [4, 5, 6, 7] } },
+      { naslov: 'Odseci prepuste (TRIM)', kako: '`TR` ↵, pa klik na svaki od 8 kratkih prepusta; ↵ završava.',
+        posle: 'Ostaje čist unutrašnji okvir 80 × 40.',
+        autocad: 'Isto u AutoCAD-u 2025: `TR` ↵, pa klik na deo koji se odseca.', deo: { linije: [4, 5, 6, 7] }, bezViskaU: [0, 0, 100, 60] },
+      { naslov: 'Otvor Ø30 (CIRCLE)', unos: ['C', '50,30', 'D', '30'],
+        posle: 'Broj posle centra je poluprečnik; za prečnik se prvo kuca `D`.', autocad: 'Isto.', deo: { lukovi: [0] } },
+      { naslov: 'Dva otvora R5', unos: ['C', '20,30', '5', '', '80,30', '5'],
+        posle: 'Prazan ↵ ponavlja poslednju komandu.', autocad: 'Isto.', deo: { lukovi: [1, 2] } },
+      { naslov: 'Ručka R20 (ARC kroz tri tačke)', unos: ['A', '30,60', '50,80', '70,60'],
+        posle: 'Luk ide kroz početak, tačku na luku i kraj.', autocad: 'Isto.', deo: { lukovi: [3] } },
+      { naslov: 'Vežbanje: izbor okvirom i brisanje', vezbanje: true,
+        kako: '`REC` ↵ `120,0` ↵ `@40,60` ↵ crta pravougaonik pored pločice. Bez komande klikni u prazno levo ispod njega, pa desno iznad: plavi okvir (Window) bira samo ono što je celo unutra. Zatim `E` ↵ briše izabrano. Probaj i zdesna nalevo: zeleni okvir (Crossing) bira i ono što preseče. ↶ vraća.',
+        autocad: 'Isto: klik, pa klik. Tamo je pravougaonik jedan objekat (polilinija), pa ga bira i jedan klik.' },
+    ],
     crtez: {
       vidljive: [
         duz(0, 0, 100, 0), duz(100, 0, 100, 60), duz(100, 60, 0, 60), duz(0, 60, 0, 0),
@@ -1850,6 +1871,25 @@ const RAVNE = [
     uputstvo: 'uputstva/Vezba_20_vikendica.html',
     poruka: 'Ovde je 1 jedinica = 1 cm: zid od 8 m kucaš kao 800. Mere su u zadatku, koraci u „Koraci vežbe“.',
     napomena: 'Obriši pomoćne i dvostruke linije. Mere su u centimetrima: zid od 8 m je 800.',
+    koraci: [
+      { naslov: 'Spoljna ivica zida 800 × 500 (RECTANG)', unos: ['REC', '0,0', '@800,500'],
+        posle: '8 m se kuca kao 800, jer je 1 jedinica = 1 cm. Dugme Zum E prikaže ceo crtež.',
+        autocad: 'Isto, u crtežu iz šablona `acadiso.dwt`. Tamo je pravougaonik jedan objekat (polilinija).', deo: { linije: [0, 1, 2, 3, 4] } },
+      { naslov: 'Unutrašnja ivica zida (zid 30)', unos: ['REC', '30,30', '@740,440'],
+        posle: '800 − 2 × 30 = 740 i 500 − 2 × 30 = 440. Između dva pravougaonika je zid.',
+        autocad: 'Isto; može i `O` ↵ `30` ↵ od spoljne ivice ka unutra.', deo: { linije: [5, 6, 7, 8, 9] } },
+      { naslov: 'Strane otvora vrata (90)', unos: ['L', '350,0', '@0,30', '', 'L', '440,0', '@0,30', ''],
+        posle: 'Dve kratke linije kroz zid; otvor je širok 440 − 350 = 90.', autocad: 'Isto.', deo: { linije: [10, 11] } },
+      { naslov: 'Otvori zid (TRIM)', kako: '`TR` ↵, klik na donju spoljnu liniju između dve kratke linije, pa na unutrašnju liniju između njih; ↵ završava.',
+        posle: 'Oba komada zida u otvoru nestaju.', autocad: 'Isto u AutoCAD-u 2025.', deo: { linije: [0, 1, 5, 6] }, bezViskaU: [350, 0, 440, 30] },
+      { naslov: 'Krilo vrata', unos: ['L', '350,30', '@0,90', ''],
+        posle: 'Krilo je dugo koliko je otvor širok.', autocad: 'Isto.', deo: { linije: [12] } },
+      { naslov: 'Luk otvaranja vrata R90 (ARC, Centar)', unos: ['A', 'C', '350,30', '440,30', '350,120'],
+        posle: 'Četvrtina kruga od ivice otvora do vrha krila. Luk ide suprotno od kazaljke.',
+        autocad: 'Isto: `A` ↵ `C` ↵, centar, početak, kraj.', deo: { lukovi: [0] } },
+      { naslov: 'Prozor 150: strane i staklo', unos: ['L', '325,470', '@0,30', '', 'L', '475,470', '@0,30', '', 'L', '325,485', '@150,0', ''],
+        posle: 'Prozor je širok 475 − 325 = 150; staklo je po sredini zida.', autocad: 'Isto.', deo: { linije: [13, 14, 15] } },
+    ],
     crtez: {
       vidljive: [
         // spoljna ivica zida (otvor vrata 350–440 na donjem zidu)
@@ -2631,7 +2671,218 @@ function razlikaNaCrtezu(rez) {
   return { komadi, prazni };
 }
 
-module.exports = { oceni, razlikaNaCrtezu, merePogleda, normalizuj, nepokriveno, normalizujLukove, nepokrivenoLukovi, TOL, OSA_SLOBODNO, TIPOVI };
+// ------------------------------------------------------------ F50: tacan oblik na pogresnom sloju, koraci vezbe
+/** Komad luka iz ocene ({ cx, cy, r, od, do } u stepenima) nazad u luk za normalizujLukove (radijani). */
+const lukIzKomada = (k) => ({ cx: k.cx, cy: k.cy, r: k.r, a: k.od * Math.PI / 180, b: k.do * Math.PI / 180 });
+/** Deo grupa A koji JESTE pokriven grupama B: { L, komadi }. */
+function pokriveno(A, B) {
+  const van = nepokriveno(A, B);
+  const unutra = nepokriveno(A, normalizuj(van.komadi));
+  return { L: duzina(A) - van.L, komadi: unutra.komadi };
+}
+function pokrivenoLukovi(A, B) {
+  const van = nepokrivenoLukovi(A, B);
+  const unutra = nepokrivenoLukovi(A, normalizujLukove(van.komadi.map(lukIzKomada)));
+  return { L: duzinaLukova(A) - van.L, komadi: unutra.komadi };
+}
+const PRAG_SLOJA = 0.5; // jedinica crteza: kraci komad se ne prijavljuje kao pogresan sloj
+
+/**
+ * Ono sto je nacrtano na pravom mestu, a na pogresnom sloju (vidljive / nevidljive / ose).
+ * Ocena (oceni) se ne menja: ovo je samo objasnjenje za studenta i oznaka na platnu.
+ * Kad pogled nema nijednu konturnu liniju ni luk (sve je, recimo, na sloju OSE), oceni ga poravnava u 0,0;
+ * ovde se tada poravnava po okviru svih linija pogleda, pa se oblik ipak prepozna (redovnoPoravnanje = false).
+ * Vraca { ima, pogledi: { ime: { pomak, redovnoPoravnanje, samoSloj, stavke: [{ treba, jeste, duzina, komadi }] } } }.
+ * Komadi su u poravnatom okviru (komad + pomak = mesto na crtezu studenta), lukovi kao { cx, cy, r, od, do }.
+ * samoSloj: posle prebacivanja na pravi sloj u tom pogledu vise nista ne nedostaje.
+ */
+function pogresanSloj(ocekivano, predato) {
+  const pogledi = {};
+  for (const ime of ['nacrt', 'tlocrt', 'bokocrt']) {
+    const e = ocekivano && ocekivano[ime], p = predato && predato[ime];
+    if (!e || !p) continue;
+    const sveLinije = TIPOVI.flatMap((t) => p[t] || []), sviL = TIPOVI.flatMap((t) => lukoviTipa(p, t));
+    if (!sveLinije.length && !sviL.length) continue;
+    const kontura = [...(p.vidljive || []), ...(p.nevidljive || [])];
+    const redovno = kontura.length > 0 || sviLukovi(p).length > 0;
+    const o = redovno ? okvirMin(kontura, sviLukovi(p)) : okvirMin(sveLinije, sviL);
+    const oe = okvirMin([...(e.vidljive || []), ...(e.nevidljive || [])], sviLukovi(e));
+    const stavke = [];
+    let fali = 0, objasnjeno = 0;
+    for (const treba of TIPOVI) {
+      const E = normalizuj(pomeri(e[treba] || [], oe)), EL = normalizujLukove(pomeriLukove(lukoviTipa(e, treba), oe));
+      // ocekivano na sloju "treba" koje student na tom sloju nema
+      const F = normalizuj(nepokriveno(E, normalizuj(pomeri(p[treba] || [], o))).komadi);
+      const FL = normalizujLukove(nepokrivenoLukovi(EL, normalizujLukove(pomeriLukove(lukoviTipa(p, treba), o))).komadi.map(lukIzKomada));
+      fali += duzina(F) + duzinaLukova(FL);
+      for (const jeste of TIPOVI) {
+        if (jeste === treba) continue;
+        const a = pokriveno(F, normalizuj(pomeri(p[jeste] || [], o)));
+        const b = pokrivenoLukovi(FL, normalizujLukove(pomeriLukove(lukoviTipa(p, jeste), o)));
+        const L = a.L + b.L;
+        if (L < PRAG_SLOJA) continue;
+        objasnjeno += L;
+        stavke.push({ treba, jeste, duzina: +L.toFixed(2), komadi: [...a.komadi, ...b.komadi] });
+      }
+    }
+    if (stavke.length) pogledi[ime] = { pomak: { x: o.x, y: o.y }, redovnoPoravnanje: redovno, samoSloj: fali - objasnjeno < PRAG_SLOJA, stavke };
+  }
+  return { ima: Object.keys(pogledi).length > 0, pogledi };
+}
+
+/**
+ * Da li je deo ocekivanog pogleda nacrtan (kvacica uz korak vezbe u panelu Zadatak).
+ * e: ocekivani pogled; q: rez.pogledi[ime] iz oceni(); deo: { tip?: 'vidljive', linije: [indeksi u e[tip]], lukovi: [indeksi u e.lukovi[tip]] }.
+ */
+function deoNacrtan(e, q, deo) {
+  if (!e || !q || q.prazan || !deo) return false;
+  const tip = deo.tip || 'vidljive';
+  const oe = okvirMin([...(e.vidljive || []), ...(e.nevidljive || [])], sviLukovi(e));
+  const fali = (q[tip] && q[tip].nedostaje) || [];
+  const D = normalizuj(pomeri((deo.linije || []).map((i) => (e[tip] || [])[i]).filter(Boolean), oe));
+  if (pokriveno(D, normalizuj(fali.filter((k) => !('cx' in k)))).L > TOL) return false;
+  const DL = normalizujLukove(pomeriLukove((deo.lukovi || []).map((i) => lukoviTipa(e, tip)[i]).filter(Boolean), oe));
+  return pokrivenoLukovi(DL, normalizujLukove(fali.filter((k) => 'cx' in k).map(lukIzKomada))).L <= TOL;
+}
+
+/** Broj ocekivanih komada tipa u pogledu posle spajanja kolinearnih duzi (za opis koraka): { linija, krugova, lukova }. */
+function brojKomada(e, tip) {
+  const linija = normalizuj((e && e[tip]) || []).reduce((n, g) => n + g.iv.length, 0);
+  const L = lukoviTipa(e, tip), krugova = L.filter((l) => raspon(l) >= PUN - 1e-9).length;
+  return { linija, krugova, lukova: L.length - krugova };
+}
+
+module.exports = { oceni, razlikaNaCrtezu, merePogleda, normalizuj, nepokriveno, normalizujLukove, nepokrivenoLukovi, pogresanSloj, deoNacrtan, brojKomada, TOL, OSA_SLOBODNO, TIPOVI };
+
+};
+  defs["katalog/koraci.js"] = function (module, exports, require) {
+'use strict';
+/**
+ * cad-lab / katalog / koraci.js
+ * Koraci vezbe za panel Zadatak: sta se radi, kako se radi, kako je isto u AutoCAD-u, i kvacica kad je taj deo nacrtan.
+ * Kvacice dolaze iz iste ocene kao dugme Proveri (grader.oceni): korak ne moze biti gotov a da ocena kaze drugacije.
+ *
+ * Vezbe tri projekcije: koraci se izvode iz ocekivanih pogleda (mere okvira, broj ivica po sloju, krugovi, ose).
+ * Ravne vezbe (V00, V20): koraci su u podacima vezbe (katalog/vezbe-ravne.js, polje `koraci`); svaki kaze koji deo
+ * ocekivanog crteza donosi (`deo`), a `unos` je tacno ono sto se kuca u komandnu liniju (isti niz izvodi test).
+ *
+ * Tekst koraka je obican tekst; `ovako` oznacava ono sto se kuca (stranica to prikazuje kao kod).
+ */
+
+const G = require('./grader');
+const P = require('./projekcije');
+
+const POGLEDI = ['nacrt', 'tlocrt', 'bokocrt'];
+const SLOJEVI = { vidljive: 'Vidljive', nevidljive: 'Nevidljive', ose: 'Ose' };
+
+/** 1 linija, 2 linije, 5 linija. */
+function mnozina(n, [jedan, dva, pet]) {
+  const d = n % 10, s = n % 100;
+  return d === 1 && s !== 11 ? jedan : d >= 2 && d <= 4 && (s < 12 || s > 14) ? dva : pet;
+}
+const linija = (n) => `${n} ${mnozina(n, ['linija', 'linije', 'linija'])}`;
+/** Akuzativ: nacrtaj 1 liniju, 2 linije, 5 linija. */
+const liniju = (n) => `${n} ${mnozina(n, ['liniju', 'linije', 'linija'])}`;
+const krugova = (n) => `${n} ${mnozina(n, ['krug', 'kruga', 'krugova'])}`;
+const lukova = (n) => `${n} ${mnozina(n, ['luk', 'luka', 'lukova'])}`;
+const broj = (v) => (Math.abs(v - Math.round(v)) < 0.05 ? String(Math.round(v)) : String(+v.toFixed(1)));
+
+/** Niz unosa u komandnu liniju kao tekst koraka: ['L', '0,0', ''] -> "`L` ↵ `0,0` ↵ ↵". */
+const tekstUnosa = (unos) => unos.map((u) => (u === '' ? '↵' : '`' + u + '` ↵')).join(' ');
+
+/** Da li je spoljna kontura pogleda pun pravougaonik okvira (tada se pocinje komandom RECTANG). */
+function konturaJePravougaonik(e) {
+  const m = G.merePogleda({ vidljive: e.vidljive, nevidljive: [], lukovi: { vidljive: [], nevidljive: [] } });
+  if (!m || !e.vidljive.length) return false;
+  let x0 = Infinity, y0 = Infinity;
+  for (const s of e.vidljive) { x0 = Math.min(x0, s.x1, s.x2); y0 = Math.min(y0, s.y1, s.y2); }
+  const x1 = x0 + m.sirina, y1 = y0 + m.visina;
+  const okvir = [{ x1: x0, y1: y0, x2: x1, y2: y0 }, { x1, y1: y0, x2: x1, y2: y1 }, { x1, y1, x2: x0, y2: y1 }, { x1: x0, y1, x2: x0, y2: y0 }];
+  return G.nepokriveno(G.normalizuj(okvir), G.normalizuj(e.vidljive)).L < G.TOL;
+}
+
+const GDE = {
+  nacrt: '',
+  tlocrt: ' Crta se ispod prednjeg izgleda, levom ivicom ispod njegove leve ivice.',
+  bokocrt: ' Crta se desno od prednjeg izgleda, na istoj visini.',
+};
+
+/** Koraci jednog pogleda vezbe tri projekcije. */
+function koraciPogleda(ime, e, q, jed) {
+  const naziv = P.NAZIVI_POGLEDA[ime], out = [];
+  const mere = G.merePogleda(e), v = G.brojKomada(e, 'vidljive'), n = G.brojKomada(e, 'nevidljive'), o = G.brojKomada(e, 'ose');
+  const nacrtano = !!q && !q.prazan;
+  const gotov = (tip) => (q ? nacrtano && q[tip].nedostaje.length === 0 : null);
+  if (v.linija || v.krugova || v.lukova) {
+    const okvir = mere ? `${broj(mere.sirina)} × ${broj(mere.visina)} ${jed}` : '';
+    let kako = `Dugme pogleda „${naziv}“ i sloj „Vidljive“.${GDE[ime]} `;
+    if (v.linija && konturaJePravougaonik(e)) {
+      kako += `Spoljna kontura je pravougaonik ${okvir}: \`REC\` ↵, klik za prvi ugao, pa \`@${broj(mere.sirina)},${broj(mere.visina)}\` ↵.`;
+      if (v.linija > 4) kako += ` Unutra još ${linija(v.linija - 4)}: \`L\` ↵ od temena do temena, mere su na zadatku.`;
+    } else if (v.linija) {
+      kako += `Pogled staje u okvir ${okvir}, a kontura nije pun pravougaonik: \`L\` ↵, pa ivicu po ivicu (\`@${broj(mere.sirina)},0\` je ${broj(mere.sirina)} udesno, \`@0,${broj(mere.visina)}\` naviše), \`C\` ↵ zatvara. Ukupno ${linija(v.linija)}.`;
+    } else kako += `Pogled staje u okvir ${okvir} i nema pravih ivica.`;
+    if (v.krugova) kako += ` ${v.linija ? 'Zatim ' : ''}${krugova(v.krugova)}: \`C\` ↵, centar, pa poluprečnik (ili \`D\` ↵ i prečnik).`;
+    if (v.lukova) kako += ` ${lukova(v.lukova)}: \`A\` ↵, tri tačke ili opcija Centar.`;
+    out.push({ id: `${ime}-vidljive`, naslov: `${naziv}: vidljive ivice`, kako: kako.trim(),
+      autocad: ime === 'nacrt' ? 'Komande i unos su isti. Dugmeta pogleda nema: sva tri pogleda su na istom crtežu, u istom rasporedu.' : '', gotovo: gotov('vidljive') });
+  }
+  if (n.linija || n.krugova || n.lukova) {
+    const sta = [n.linija ? liniju(n.linija) : '', n.krugova ? krugova(n.krugova) : '', n.lukova ? lukova(n.lukova) : ''].filter(Boolean).join(' i ');
+    out.push({ id: `${ime}-nevidljive`, naslov: `${naziv}: nevidljive ivice`,
+      kako: `Izaberi sloj „Nevidljive“ i nacrtaj ${sta}: to su ivice koje su na zadatku isprekidane. Posle vrati sloj „Vidljive“.`,
+      autocad: 'Sloj biraš u listi slojeva (Home → Layers). Sloj za nevidljive ivice ima tip linije HIDDEN; slojeve pravi komanda `LA` ↵.', gotovo: gotov('nevidljive') });
+  }
+  if (o.linija) {
+    out.push({ id: `${ime}-ose`, naslov: `${naziv}: ose`,
+      kako: `${linija(o.linija)} na sloju „Ose“: dugme Centar (\`CM\`) pa klik na krug, ili Osa (\`CL\`) pa dve paralelne ivice. Osa prelazi konturu 2–5 mm.`,
+      autocad: 'Iste komande: CENTERMARK i CENTERLINE. Ručno: sloj sa tipom linije CENTER.', gotovo: gotov('ose') });
+  }
+  return out;
+}
+
+/** Korak ravne vezbe iz podataka vezbe. */
+function korakRavne(k, i, e, q) {
+  let gotovo = null;
+  if (k.deo) {
+    gotovo = q ? G.deoNacrtan(e, q, k.deo) : null;
+    if (gotovo && k.bezViskaU) {
+      const [ax, ay, bx, by] = k.bezViskaU, t = 0.5;
+      const u = (x, y) => x >= ax - t && x <= bx + t && y >= ay - t && y <= by + t;
+      gotovo = !q.vidljive.suvisno.some((s) => !('cx' in s) && u(s.x1, s.y1) && u(s.x2, s.y2));
+    }
+  }
+  const kako = [k.unos ? tekstUnosa(k.unos) : '', k.kako || ''].filter(Boolean).join(' ');
+  return { id: `k${i + 1}`, naslov: k.naslov, kako, posle: k.posle || '', autocad: k.autocad || '', gotovo, vezbanje: !!k.vezbanje };
+}
+
+/**
+ * Koraci vezbe sa stanjem.
+ * v: vezba; ocekivano: pogledi (kao za grader.oceni); rez: rezultat grader.oceni za sadasnji crtez (ili null: bez kvacica);
+ * stanje: { jedinica?: 'mm', poslato?: boolean (ovaj crtez je kod profesora) }.
+ * Vraca [{ id, naslov, kako, posle?, autocad, gotovo: true | false | null, vezbanje? }]; gotovo = null: korak nema proveru.
+ */
+function koraciVezbe(v, ocekivano, rez, stanje) {
+  const st = stanje || {}, jed = st.jedinica || (v && v.jedinica) || 'mm';
+  const q = (ime) => (rez && rez.pogledi ? rez.pogledi[ime] : null);
+  const out = [];
+  if (v && v.ravna) (v.koraci || []).forEach((k, i) => out.push(korakRavne(k, i, ocekivano.nacrt, q('nacrt'))));
+  else for (const ime of POGLEDI) out.push(...koraciPogleda(ime, ocekivano[ime], q(ime), jed));
+  const nacrtano = !!rez && POGLEDI.some((ime) => q(ime) && !q(ime).prazan);
+  const bezViska = !!rez && POGLEDI.every((ime) => !q(ime) || G.TIPOVI.every((t) => q(ime)[t].suvisno.length === 0));
+  out.push({ id: 'visak', naslov: 'Bez viška',
+    kako: 'Duple, predugačke i probne linije su višak i skidaju poene. Izaberi ih klikom ili okvirom (nadesno Window, nalevo Crossing), pa `E` ↵ ili taster Delete. Pomoćne prave (`XL`) se ne ocenjuju.',
+    autocad: 'Isto: izbor klikom ili okvirom, pa `E` ↵ ili Delete.', gotovo: rez ? nacrtano && bezViska : null });
+  out.push({ id: 'proveri', naslov: 'Proveri: 100 / 100',
+    kako: 'Dugme Proveri gore. Crveno isprekidano nedostaje, narandžasto je višak, ljubičasto je na pogrešnom sloju. Popravi, pa ponovo Proveri.',
+    autocad: 'Dugmeta Proveri nema: meru proveravaš komandom `DI` ↵ (DIST) i klikom na dva temena.', gotovo: rez ? !!rez.tacno : null });
+  out.push({ id: 'predaja', naslov: 'Pošalji profesoru',
+    kako: 'Predaja → Pošalji profesoru, pa sačekaj „✓ Primljeno“. Možeš slati više puta; važi poslednja predaja.',
+    autocad: '', gotovo: st.poslato == null ? null : !!st.poslato });
+  return out;
+}
+
+module.exports = { koraciVezbe, tekstUnosa, konturaJePravougaonik, mnozina, SLOJEVI };
 
 };
   defs["katalog/svg.js"] = function (module, exports, require) {
@@ -3704,7 +3955,10 @@ function duzinaReza(k, v, c) {
  * Prozor vucen sleva nadesno bira objekte koji su celi u njemu, zdesna nalevo i one koje sece.
  * Enter zavrsava izbor (Enter bez ijednog izabranog objekta zavrsava komandu). */
 const IZBOR = ['Izaberi objekte ili ugao prozora (↵ kad završiš)', []];
+const UPIT_OKVIRA = 'Suprotan ugao okvira: nadesno Window (samo celi objekti), nalevo Crossing (i presečeni)';
 const UPIT_PROZORA = ['Suprotan ugao prozora', []];
+/** Dugmad uz upit kad su objekti izabrani bez komande (F50). */
+const OPCIJE_IZBORA = [['Briši', 'E'], ['Pomeri', 'M'], ['Kopiraj', 'CO'], ['Ogledalo', 'MI']];
 /** Klik u izboru -> oznake izabranih objekata ([] dok prozor ceka suprotan ugao). */
 function klikIzbora(k, p, c) {
   if (!k.prozor) {
@@ -3833,6 +4087,7 @@ function motor(S, spolja) {
     ponisti() {
       if (!S.undo.length) return spolja.poruka('Nema šta da se poništi.');
       const d = JSON.parse(S.undo.pop()); S.ent = d.ent; S.nextId = d.nextId;
+      S.izbor = (S.izbor || []).filter((id) => nadji(S, id));
       spolja.sacuvaj(); spolja.zapisi('undo', { n: S.ent.length }); spolja.poruka('Poništeno.');
       return undefined;
     },
@@ -3866,8 +4121,57 @@ function motor(S, spolja) {
 
   const def = () => (S.kom ? KOMANDE[S.kom.ime] : null);
 
+  // ---- F50: izbor bez komande (kao PICKFIRST u AutoCAD-u): prvo objekti, pa komanda, sloj ili Delete
+  S.izbor = S.izbor || []; S.prozorIzbora = S.prozorIzbora || null;
+  /** Izbor bez objekata koji vise ne postoje (UNDO, brisanje). */
+  const zivIzbor = () => { S.izbor = (S.izbor || []).filter((id) => nadji(S, id)); return S.izbor; };
+  const ocistiIzbor = () => { S.izbor = []; S.prozorIzbora = null; };
+
+  /**
+   * Klik bez komande: na objekat ga bira; u prazno je prvi ugao okvira, sledeci klik suprotan ugao
+   * (nadesno Window: samo celi objekti; nalevo Crossing: i preseceni). opcije.ukloni (Shift): skida iz izbora;
+   * opcije.prebaci (dodir): klik na vec izabran objekat ga skida. Vraca oznake koje je klik zahvatio.
+   */
+  function izborKlik(p, opcije) {
+    if (S.kom) return [];
+    const o = opcije || {}, drzac = { prozor: S.prozorIzbora };
+    const ids = klikIzbora(drzac, U.zaokruzi(p), c);
+    S.prozorIzbora = drzac.prozor;
+    if (!ids.length) return ids;
+    zivIzbor();
+    const jedan = ids.length === 1 && S.izbor.includes(ids[0]);
+    if (o.ukloni || (o.prebaci && jedan)) S.izbor = S.izbor.filter((id) => !ids.includes(id));
+    else S.izbor.push(...ids.filter((id) => !S.izbor.includes(id)));
+    spolja.zapisi('izbor', { ids, ukupno: S.izbor.length, ...(o.ukloni || (o.prebaci && jedan) ? { skinuto: true } : {}) });
+    return ids;
+  }
+  /** Da li bi klik sada birao objekte (bez komande, u koraku izbora komande, ili u ERASE). */
+  const biraSada = () => !S.kom || uIzboru(def(), S.kom) || S.kom.ime === 'ERASE';
+  /** Prevlacenje misem: prvi ugao okvira je mesto gde je taster pritisnut. Vraca false kad se sada ne bira ili okvir vec ceka. */
+  function pocniProzor(a) {
+    if (!biraSada()) return false;
+    const p = U.zaokruzi(a);
+    if (S.kom) { if (S.kom.prozor) return false; S.kom.prozor = p; return true; }
+    if (S.prozorIzbora) return false;
+    S.prozorIzbora = p;
+    return true;
+  }
+  /** Izabrani objekti prelaze na sloj ili u pogled (kao izbor sloja u listi dok su objekti izabrani). Kote ostaju na svom sloju. */
+  function dodeli(sta) {
+    const ids = new Set(zivIzbor());
+    const meta = S.ent.filter((e) => ids.has(e.id) && (sta.pogled || e.type !== 'DIMENSION'));
+    if (!meta.length) return 0;
+    const skup = new Set(meta.map((e) => e.id));
+    c.snimak();
+    S.ent = S.ent.map((e) => (skup.has(e.id) ? { ...e, ...(sta.sloj ? { layer: sta.sloj } : {}), ...(sta.pogled ? { pogled: sta.pogled } : {}) } : e));
+    c.posle(sta.sloj ? 'sloj-objekata' : 'pogled-objekata', { ids: [...skup], ...(sta.sloj ? { sloj: sta.sloj } : {}), ...(sta.pogled ? { pogled: sta.pogled } : {}) });
+    ocistiIzbor();
+    return skup.size;
+  }
+
   function prekini(tiho) {
     if (S.kom && !tiho) spolja.poruka(`${S.kom.ime} završen.`);
+    if (!S.kom) ocistiIzbor();   // Esc bez komande skida izbor
     S.kom = null;
   }
   function zavrsi(r) { if (r === KRAJ || r === TIHO) prekini(r === TIHO); }
@@ -3876,11 +4180,20 @@ function motor(S, spolja) {
     const d = KOMANDE[ime];
     if (!d) return spolja.poruka(`Nepoznata komanda: ${ime}`);
     if (d.odmah) return d.odmah(c);
+    const unapred = S.kom ? [] : zivIzbor().slice();   // objekti izabrani pre komande
     prekini(true);
+    ocistiIzbor();
     S.kom = { ime, izbor: [], broj: 0, tacke: [] };
     if (d.pocetak) d.pocetak(S.kom, S);
     S.poslednjaKom = ime;
-    spolja.zapisi('komanda', { k: ime });
+    spolja.zapisi('komanda', { k: ime, ...(unapred.length && (d.bira || ime === 'ERASE') ? { izabrano: unapred.length } : {}) });
+    if (unapred.length && ime === 'ERASE') {   // kao u AutoCAD-u: izabrano pa E ili Delete brise odmah
+      c.snimak();
+      S.ent = S.ent.filter((x) => !unapred.includes(x.id));
+      c.posle('brisanje', unapred.length === 1 ? { id: unapred[0] } : { ids: unapred });
+      S.kom = null;
+      spolja.poruka(`Obrisano objekata: ${unapred.length}.`);
+    } else if (unapred.length && d.bira) { S.kom.izbor = unapred; S.kom.izabrano = true; }
     return undefined;
   }
 
@@ -3921,12 +4234,26 @@ function motor(S, spolja) {
 
   const oslonac = () => { const d = def(); return (d && d.oslonac && d.oslonac(S.kom)) || null; };
 
+  /** Prozor izbora koji se vuce do kursora: { a, b, presecanje } ili null (u komandi ili bez nje). */
+  const prozor = (kursor) => {
+    const a = S.kom ? S.kom.prozor : S.prozorIzbora;
+    return a ? { a, b: kursor, presecanje: kursor.x < a.x } : null;
+  };
+
   return {
     pokreni, tacka, predaj, prekini,
     ponisti: c.ponisti, snimak: c.snimak, posle: c.posle,
+    izborKlik, biraSada, pocniProzor, dodeli, najblizi: c.najblizi,
+    /** Oznake objekata koje bi okvir do kursora sada izabrao (zivo isticanje dok se okvir vuce). */
+    uProzoruSada(kursor) {
+      const pr = prozor(kursor);
+      return pr ? S.ent.filter((e) => DOC.uProzoru(e, pr.a, pr.b, pr.presecanje)).map((e) => e.id) : [];
+    },
     /** [tekst upita, opcije] za trenutno stanje. */
     upit() {
       const k = S.kom, d = def();
+      if (!k && S.prozorIzbora) return [UPIT_OKVIRA, []];
+      if (!k && zivIzbor().length) return [`Izabrano: ${S.izbor.length} · komanda, sloj, Delete ili Esc`, OPCIJE_IZBORA];
       if (!k) return ['Komanda', []];
       if (uIzboru(d, k)) return k.prozor ? UPIT_PROZORA : IZBOR;
       return d.upit(k);
@@ -3938,8 +4265,7 @@ function motor(S, spolja) {
     orthoOd: () => { const d = def(); return d && d.ortho ? oslonac() : null; },
     /** Duzi gumene linije za kursor (okvir pogleda odseca beskonacne prave). */
     pregled: (kursor, okvir) => { const d = def(); return d && d.pregled && !uIzboru(d, S.kom) ? d.pregled(S.kom, kursor, S.ent, okvir) : []; },
-    /** Prozor izbora koji se vuce do kursora: { a, b, presecanje } ili null. */
-    prozor: (kursor) => (S.kom && S.kom.prozor ? { a: S.kom.prozor, b: kursor, presecanje: kursor.x < S.kom.prozor.x } : null),
+    prozor,
   };
 }
 
