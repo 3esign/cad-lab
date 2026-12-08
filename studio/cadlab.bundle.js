@@ -1864,6 +1864,51 @@ const RAVNE = [
     },
   },
   {
+    // F53: vezba izbora. Na platnu je gotova scena (`pocetak`) sa viskom; svaki zadatak se resava jednim okvirom,
+    // a samo jedan smer okvira bira tacno visak (dokaz u tests/f53-vezba-izbora.test.js: svaki okvir drugog smera
+    // koji zahvati ceo visak zahvati i nesto sto ostaje). Ocena poredi ono sto ostane sa `crtez`.
+    id: 'V18', nivo: 0, naziv: 'Izbor okvirom: Window i Crossing', ravna: true,
+    cilj: 'Na platnu je gotov crtež sa viškom. U svakom zadatku obriši višak jednim okvirom: smer okvira odlučuje šta se bira, a ostatak crteža mora da ostane.',
+    komande: ['ERASE', 'UNDO', 'ZOOM'],
+    poruka: 'Crtež je već na platnu. Obriši višak jednim okvirom po zadatku; koraci su u panelu Zadatak.',
+    napomena: 'Ostaju dve ploče: ivica, srednja linija i dva otvora. Krugovi u levoj ploči i pomoćne linije u desnoj su višak.',
+    prikaz: [-12, -26, 202, 86],
+    // pocetna scena: Z1–Z5 i Z9–Z14 ostaju, Z6–Z8 i Z15–Z17 su visak (`okvir.visak` u koracima)
+    pocetak: [
+      { id: 'Z1', type: 'LINE', p1: { x: 0, y: 0 }, p2: { x: 80, y: 0 } }, { id: 'Z2', type: 'LINE', p1: { x: 80, y: 0 }, p2: { x: 80, y: 50 } },
+      { id: 'Z3', type: 'LINE', p1: { x: 80, y: 50 }, p2: { x: 0, y: 50 } }, { id: 'Z4', type: 'LINE', p1: { x: 0, y: 50 }, p2: { x: 0, y: 0 } },
+      { id: 'Z5', type: 'LINE', p1: { x: 0, y: 25 }, p2: { x: 80, y: 25 } },
+      { id: 'Z6', type: 'CIRCLE', center: { x: 20, y: 37 }, r: 4 }, { id: 'Z7', type: 'CIRCLE', center: { x: 40, y: 13 }, r: 4 },
+      { id: 'Z8', type: 'CIRCLE', center: { x: 60, y: 37 }, r: 4 },
+      { id: 'Z9', type: 'LINE', p1: { x: 110, y: 0 }, p2: { x: 190, y: 0 } }, { id: 'Z10', type: 'LINE', p1: { x: 190, y: 0 }, p2: { x: 190, y: 50 } },
+      { id: 'Z11', type: 'LINE', p1: { x: 190, y: 50 }, p2: { x: 110, y: 50 } }, { id: 'Z12', type: 'LINE', p1: { x: 110, y: 50 }, p2: { x: 110, y: 0 } },
+      { id: 'Z13', type: 'CIRCLE', center: { x: 135, y: 25 }, r: 6 }, { id: 'Z14', type: 'CIRCLE', center: { x: 165, y: 25 }, r: 6 },
+      { id: 'Z15', type: 'LINE', p1: { x: 122, y: -20 }, p2: { x: 122, y: 80 }, layer: 'OSE' },
+      { id: 'Z16', type: 'LINE', p1: { x: 150, y: -20 }, p2: { x: 150, y: 80 }, layer: 'OSE' },
+      { id: 'Z17', type: 'LINE', p1: { x: 178, y: -20 }, p2: { x: 178, y: 80 }, layer: 'OSE' },
+    ],
+    koraci: [
+      { naslov: 'Zadatak 1: obriši tri kruga jednim okvirom', okvir: { visak: ['Z6', 'Z7', 'Z8'], ostaje: ['Z1', 'Z2', 'Z3', 'Z4', 'Z5'], smer: 'window' },
+        kako: 'Krugovi su sa obe strane srednje linije, pa svaki okvir oko njih seče tu liniju. Crossing (zdesna nalevo) bi uzeo i nju. Zato Window: bez komande klikni u prazno ispod ploče, malo desno od njene leve ivice, pa iznad ploče, malo levo od desne ivice. Plavi okvir obuhvata sva tri kruga, a ivice i srednju liniju samo seče, pa ih ne bira. Zatim `E` ↵ ili Delete.',
+        posle: 'Srednja linija ostaje, jer nije cela u okviru. Ako je nestala, ↶ (`U` ↵) vraća, pa probaj drugi smer.',
+        autocad: 'Isto: klik, pa klik. Prevlačenje sa pritisnutim tasterom tamo crta slobodnu petlju (lasso), sa istim pravilom smera.' },
+      { naslov: 'Zadatak 2: obriši tri pomoćne linije jednim okvirom', okvir: { visak: ['Z15', 'Z16', 'Z17'], ostaje: ['Z9', 'Z10', 'Z11', 'Z12', 'Z13', 'Z14'], smer: 'crossing' },
+        kako: 'Pomoćne linije (crta-tačka) idu preko cele desne ploče. Okvir koji ih ceo obuhvata uzeo bi i oba otvora, pa Window ne može. Zato Crossing: klikni u prazno iznad ploče, desno od poslednje linije, pa levo od prve linije, malo niže. Uski zeleni isprekidani okvir seče sve tri linije, a ploču i otvore ne dira. Zatim `E` ↵ ili Delete.',
+        posle: 'Otvori i ivica ploče ostaju, jer okvir nije dodirnuo nijedan od njih.',
+        autocad: 'Isto: zdesna nalevo je Crossing (zelen okvir).' },
+    ],
+    crtez: {
+      vidljive: [
+        duz(0, 0, 80, 0), duz(80, 0, 80, 50), duz(80, 50, 0, 50), duz(0, 50, 0, 0), duz(0, 25, 80, 25),
+        duz(110, 0, 190, 0), duz(190, 0, 190, 50), duz(190, 50, 110, 50), duz(110, 50, 110, 0),
+      ],
+      lukovi: [{ cx: 135, cy: 25, r: 6 }, { cx: 165, cy: 25, r: 6 }],
+      sirina: 190, visina: 50,
+      slika: { m: 34, s: 2, dole: 0 },
+      mere: [natpis(40, -30, '1 · obriši 3 kruga'), natpis(150, -30, '2 · obriši 3 pomoćne linije')],
+    },
+  },
+  {
     // Osnova vikendice 8 × 5 m (40 m²) u centimetrima: spoljni zid 30, ulazna vrata 90 sa krilom i lukom, prozor 150.
     id: 'V20', nivo: 1, naziv: 'Vikendica: osnova 8 × 5 m (crta se u cm)', ravna: true, jedinica: 'cm', razmeraZaglavlja: 10,
     cilj: 'Osnova vikendice 800 × 500 cm (8 × 5 m, 40 m²): zid debljine 30, vrata 90 sa krilom i lukom otvaranja, prozor 150. Crta se u centimetrima, 1:1. Mere su iste za sve.',
@@ -1927,6 +1972,11 @@ function svgRavne(v) {
   const W = (c.sirina + 2 * m) * s, H = (c.visina + 2 * m + dole) * s;
   const X = (x) => +((x + m) * s).toFixed(1), Y = (y) => +((c.visina + m - y) * s).toFixed(1);
   const lin = c.vidljive.map((d) => `<line x1="${X(d.x1)}" y1="${Y(d.y1)}" x2="${X(d.x2)}" y2="${Y(d.y2)}"/>`).join('');
+  // vezba sa pocetnom scenom (V18): visak je crven; pomocne linije (sloj OSE) su crta-tacka
+  const visak = new Set(viskovi(v));
+  const scena = (v.pocetak || []).filter((e) => visak.has(e.id)).map((e) => (e.type === 'LINE'
+    ? `<line x1="${X(e.p1.x)}" y1="${Y(e.p1.y)}" x2="${X(e.p2.x)}" y2="${Y(e.p2.y)}"${e.layer === 'OSE' ? ' stroke-dasharray="9 3 2 3"' : ''}/>`
+    : `<circle cx="${X(e.center.x)}" cy="${Y(e.center.y)}" r="${+(e.r * s).toFixed(1)}"/>`)).join('');
   const luk = c.lukovi.map((l) => {
     if (typeof l.a !== 'number') return `<circle cx="${X(l.cx)}" cy="${Y(l.cy)}" r="${+(l.r * s).toFixed(1)}"/>`;
     const p = (u) => `${X(l.cx + l.r * Math.cos(u))} ${Y(l.cy + l.r * Math.sin(u))}`;
@@ -1936,7 +1986,15 @@ function svgRavne(v) {
   const mere = (c.mere || []).map((n) => `<text x="${X(n.x)}" y="${Y(n.y)}" text-anchor="${n.a}">${n.t}</text>`).join('');
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${+W.toFixed(1)} ${+H.toFixed(1)}" role="img" aria-label="${v.id} ${v.naziv}: gotov crtež sa merama">`
     + `<g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">${lin}${luk}</g>`
+    + (scena ? `<g fill="none" stroke="#d64541" stroke-width="1.6" stroke-linecap="round">${scena}</g>` : '')
     + `<g fill="currentColor" font-size="11" font-family="system-ui, sans-serif" opacity=".8">${mere}</g></svg>`;
+}
+
+/** Oznake objekata pocetne scene koje su visak (unija `okvir.visak` svih koraka); prazno za vezbe bez scene. */
+const viskovi = (v) => ((v && v.koraci) || []).flatMap((k) => (k.okvir ? k.okvir.visak : []));
+/** Pocetna scena kao objekti studija (sloj VIDLJIVE ako nije dat, pogled nacrt), nova kopija pri svakom pozivu. */
+function pocetnaScena(v) {
+  return ((v && v.pocetak) || []).map((e) => JSON.parse(JSON.stringify({ layer: 'VIDLJIVE', pogled: 'nacrt', ...e })));
 }
 
 const nadjiRavnu = (id) => RAVNE.find((v) => v.id === String(id || '').toUpperCase()) || null;
@@ -1966,7 +2024,7 @@ function savetJedinice(v, ocekivano, nacrtano) {
   return '';
 }
 
-module.exports = { RAVNE, ocekivanoRavne, svgRavne, nadjiRavnu, jedinicaVezbe, razmeraZaglavlja, savetJedinice };
+module.exports = { RAVNE, ocekivanoRavne, svgRavne, viskovi, pocetnaScena, nadjiRavnu, jedinicaVezbe, razmeraZaglavlja, savetJedinice };
 
 };
   defs["katalog/projekcije.js"] = function (module, exports, require) {
@@ -2841,9 +2899,56 @@ function koraciPogleda(ime, e, q, jed) {
   return out;
 }
 
-/** Korak ravne vezbe iz podataka vezbe. */
-function korakRavne(k, i, e, q) {
-  let gotovo = null;
+/* F53: vezba izbora (V18). Brisanje se prati po dogadjajima dnevnika poteza (studio/komande.js):
+ * 'prozor' (okvir, sa oznakama koje je izabrao), 'izbor' (izbor bez komande), 'komanda', 'brisanje'.
+ * Brisanje je "jednim okvirom" kad je pre njega bila tacno jedna radnja izbora, i to okvir koji je izabrao bas obrisane objekte. */
+const novoPracenje = () => ({ akcije: 0, okvir: null, izProzora: false, brisanja: [] });
+const istiSkup = (a, b) => a.length === b.length && a.every((x) => b.includes(x));
+/** Upisuje dogadjaj u stanje pracenja st (menja ga) i vraca ga. Ostali dogadjaji se ne gledaju. */
+function pratiBrisanja(st, ev, d) {
+  const p = d || {};
+  if (ev === 'prozor') {
+    st.okvir = { ids: (p.ids || []).slice(), presecanje: !!p.presecanje }; st.akcije += 1; st.izProzora = true;
+  } else if (ev === 'izbor') {
+    const izOkvira = st.izProzora, ids = p.ids || [];
+    st.izProzora = false;
+    if (!p.skinuto && p.ukupno === ids.length) { st.akcije = 1; if (!izOkvira) st.okvir = null; }   // izbor je poceo iz pocetka
+    else if (!izOkvira) st.akcije += 1;
+  } else if (ev === 'komanda') {
+    if (!p.izabrano) { st.akcije = 0; st.okvir = null; st.izProzora = false; }
+  } else if (ev === 'brisanje') {
+    const ids = p.ids || (p.id ? [p.id] : []);
+    const jednim = st.akcije === 1 && !!st.okvir && istiSkup(st.okvir.ids, ids);
+    st.brisanja.push({ ids, okvir: jednim ? (st.okvir.presecanje ? 'crossing' : 'window') : null });
+    if (st.brisanja.length > 60) st.brisanja.splice(0, st.brisanja.length - 60);
+    st.akcije = 0; st.okvir = null; st.izProzora = false;
+  }
+  return st;
+}
+const NAZIV_SMERA = { window: 'Window', crossing: 'Crossing' };
+const VRATI = '↶ (`U` ↵) vraća';
+/**
+ * Stanje koraka vezbe izbora: { gotovo, upozorenje, smer? }. ok: { visak, ostaje }; prisutni: Set oznaka objekata na crtezu;
+ * pracenje: stanje iz pratiBrisanja. Gotov je kad viska vise nema na crtezu, sve sto ostaje jeste, a poslednje brisanje
+ * koje je dotaklo visak bilo je jedan okvir koji je izabrao tacno visak.
+ */
+function stanjeOkvira(ok, prisutni, pracenje) {
+  const obrisano = ok.visak.filter((id) => !prisutni.has(id)).length;
+  const fali = ok.ostaje.filter((id) => !prisutni.has(id)).length;
+  const poslednje = [...((pracenje && pracenje.brisanja) || [])].reverse().find((b) => b.ids.some((id) => ok.visak.includes(id)));
+  const jednim = !!poslednje && !!poslednje.okvir && istiSkup(poslednje.ids, ok.visak);
+  if (obrisano === ok.visak.length && !fali && jednim) return { gotovo: true, upozorenje: '', smer: poslednje.okvir };
+  let upozorenje = '';
+  if (fali) upozorenje = `Obrisano je i ono što treba da ostane: okvir je bio u pogrešnom smeru ili prevelik. ${VRATI}, pa probaj drugi smer.`;
+  else if (obrisano === ok.visak.length) upozorenje = `Višak je obrisan, ali ne jednim okvirom. ${VRATI} (ili dugme Vrati početni crtež), pa probaj jednim okvirom.`;
+  else if (obrisano) upozorenje = `Obrisano je ${obrisano} od ${ok.visak.length}. Zadatak traži jedan okvir za sve: ${VRATI}, pa probaj ponovo.`;
+  return { gotovo: false, upozorenje };
+}
+
+/** Korak ravne vezbe iz podataka vezbe. st: { prisutni, pracenje } za korake vezbe izbora (k.okvir). */
+function korakRavne(k, i, e, q, st) {
+  let gotovo = null, upozorenje = '';
+  if (k.okvir && q && st && st.prisutni) ({ gotovo, upozorenje } = stanjeOkvira(k.okvir, st.prisutni, st.pracenje));
   if (k.deo) {
     gotovo = q ? G.deoNacrtan(e, q, k.deo) : null;
     if (gotovo && k.bezViskaU) {
@@ -2853,20 +2958,22 @@ function korakRavne(k, i, e, q) {
     }
   }
   const kako = [k.unos ? tekstUnosa(k.unos) : '', k.kako || ''].filter(Boolean).join(' ');
-  return { id: `k${i + 1}`, naslov: k.naslov, kako, posle: k.posle || '', autocad: k.autocad || '', gotovo, vezbanje: !!k.vezbanje };
+  return { id: `k${i + 1}`, naslov: k.naslov, kako, posle: k.posle || '', autocad: k.autocad || '', gotovo, vezbanje: !!k.vezbanje, ...(upozorenje ? { upozorenje } : {}) };
 }
 
 /**
  * Koraci vezbe sa stanjem.
  * v: vezba; ocekivano: pogledi (kao za grader.oceni); rez: rezultat grader.oceni za sadasnji crtez (ili null: bez kvacica);
- * stanje: { jedinica?: 'mm', poslato?: boolean (ovaj crtez je kod profesora) }.
- * Vraca [{ id, naslov, kako, posle?, autocad, gotovo: true | false | null, vezbanje? }]; gotovo = null: korak nema proveru.
+ * stanje: { jedinica?: 'mm', poslato?: boolean (ovaj crtez je kod profesora), ent?: objekti crteza, pracenje?: stanje iz
+ *   pratiBrisanja; ent i pracenje daju kvacicu "jednim okvirom" u vezbi izbora V18 }.
+ * Vraca [{ id, naslov, kako, posle?, autocad, gotovo: true | false | null, vezbanje?, upozorenje? }]; gotovo = null: korak nema proveru.
  */
 function koraciVezbe(v, ocekivano, rez, stanje) {
   const st = stanje || {}, jed = st.jedinica || (v && v.jedinica) || 'mm';
   const q = (ime) => (rez && rez.pogledi ? rez.pogledi[ime] : null);
   const out = [];
-  if (v && v.ravna) (v.koraci || []).forEach((k, i) => out.push(korakRavne(k, i, ocekivano.nacrt, q('nacrt'))));
+  const okv = { prisutni: st.ent ? new Set(st.ent.map((x) => x.id)) : null, pracenje: st.pracenje };
+  if (v && v.ravna) (v.koraci || []).forEach((k, i) => out.push(korakRavne(k, i, ocekivano.nacrt, q('nacrt'), okv)));
   else for (const ime of POGLEDI) out.push(...koraciPogleda(ime, ocekivano[ime], q(ime), jed));
   const nacrtano = !!rez && POGLEDI.some((ime) => q(ime) && !q(ime).prazan);
   const bezViska = !!rez && POGLEDI.every((ime) => !q(ime) || G.TIPOVI.every((t) => q(ime)[t].suvisno.length === 0));
@@ -2882,7 +2989,7 @@ function koraciVezbe(v, ocekivano, rez, stanje) {
   return out;
 }
 
-module.exports = { koraciVezbe, tekstUnosa, konturaJePravougaonik, mnozina, SLOJEVI };
+module.exports = { koraciVezbe, novoPracenje, pratiBrisanja, stanjeOkvira, NAZIV_SMERA, tekstUnosa, konturaJePravougaonik, mnozina, SLOJEVI };
 
 };
   defs["katalog/svg.js"] = function (module, exports, require) {

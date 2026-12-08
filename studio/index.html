@@ -7,7 +7,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2314181f'/%3E%3Cpath d='M7 25V11h10v6h8v8z' fill='none' stroke='%234fb3ff' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E">
 <meta name="theme-color" content="#14181f">
 <title>cad-lab studio · tri projekcije</title>
-<link rel="stylesheet" href="studio.css?v=9177857628">
+<link rel="stylesheet" href="studio.css?v=ceb9ec113b">
 </head>
 <body class="studio">
 <noscript><p style="padding:16px">cad-lab studio radi samo sa uključenim JavaScript-om. Uključi ga u podešavanjima pregledača, pa osveži stranicu.</p></noscript>
@@ -55,6 +55,7 @@
       <div id="korakSadaKako" class="korak-sada-kako"></div>
     </div>
     <p id="zadatakCilj" class="cilj"></p>
+    <button id="vratiScenu" type="button" class="dugme malo vrati-scenu" hidden title="Vraća crtež kakav je bio na početku vežbe">Vrati početni crtež</button>
     <div id="zadatakSvg" class="zadatak-svg"></div>
     <details id="zadatakKoraci" class="panel-odeljak" open>
       <summary>Koraci do kraja vežbe <span id="koraciBroj" class="koraci-broj" title="Urađeni koraci / koraci sa proverom"></span></summary>
@@ -90,6 +91,7 @@
         <li><b>Sa izabranim objektima:</b> <code>E</code> ↵ ili Delete briše, <code>M</code> pomera, <code>CO</code> kopira. Dugme sloja (Vidljive, Nevidljive, Ose) prebacuje ih na taj sloj.</li>
         <li>Shift + klik skida objekat iz izbora; na telefonu dodir na već izabran objekat. Esc poništava izbor.</li>
         <li>Isti okvir radi i unutar komandi Briši, Pomeri, Kopiraj, Ogledalo i Niz.</li>
+        <li><b>Vežba:</b> <a href="./?vezba=V18">V18 · Izbor okvirom</a>. Dva zadatka, a svaki rešava samo jedan smer okvira.</li>
         <li><b>U AutoCAD-u</b> je isto: klik, pa klik daje okvir, a smer bira Window ili Crossing. Prevlačenje sa pritisnutim tasterom tamo crta slobodnu petlju (lasso) sa istim pravilom smera.</li>
       </ul>
     </details>
@@ -237,7 +239,7 @@
   </div>
 </dialog>
 
-<script src="cadlab.bundle.js?v=9177857628"></script>
-<script src="app.js?v=9177857628"></script>
+<script src="cadlab.bundle.js?v=ceb9ec113b"></script>
+<script src="app.js?v=ceb9ec113b"></script>
 </body>
 </html>

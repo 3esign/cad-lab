@@ -104,13 +104,23 @@
     const red = JSON.stringify({ t: new Date().toISOString(), sid: SESIJA, indeks: S.indeks, vezba: S.vezba, ev, ...podaci });
     const k = kljuc('dnevnik');
     upisi(k, skratiDnevnik((localStorage.getItem(k) || '') + red + '\n'));
+    // F53: vezba izbora prati da li je visak obrisan jednim okvirom (motor upisuje crtez pre dogadjaja brisanja)
+    if (S.v && S.v.pocetak && S.pracenje && PRACENI.has(ev)) {
+      KOR.pratiBrisanja(S.pracenje, ev, podaci);
+      if (ev === 'brisanje') { sacuvajCrtez(); osveziKorake(); }
+    }
   }
+  const PRACENI = new Set(['prozor', 'izbor', 'komanda', 'brisanje']);
   function sacuvajCrtez() {
-    upisi(kljuc('crtez'), JSON.stringify({ ent: S.ent, nextId: S.nextId, ime: S.ime }));
+    upisi(kljuc('crtez'), JSON.stringify({ ent: S.ent, nextId: S.nextId, ime: S.ime, ...(S.v && S.v.pocetak ? { pracenje: S.pracenje } : {}) }));
   }
   function ucitajCrtez() {
-    try { const d = JSON.parse(localStorage.getItem(kljuc('crtez')) || 'null'); S.ent = d ? d.ent : []; S.nextId = d ? d.nextId : 1; S.ime = (d && d.ime) || localStorage.getItem('cadlab.ime') || ''; }
-    catch (_) { S.ent = []; S.nextId = 1; S.ime = localStorage.getItem('cadlab.ime') || ''; }
+    let d = null;
+    try { d = JSON.parse(localStorage.getItem(kljuc('crtez')) || 'null'); } catch (_) { d = null; }
+    S.ent = d && Array.isArray(d.ent) ? d.ent : []; S.nextId = d && d.nextId ? d.nextId : 1; S.ime = (d && d.ime) || localStorage.getItem('cadlab.ime') || '';
+    // F53: vezba izbora pocinje gotovom scenom (prvo otvaranje); posle toga vazi sacuvan crtez
+    S.pracenje = (d && d.pracenje) || KOR.novoPracenje();
+    if (!d && S.v && S.v.pocetak) S.ent = RV.pocetnaScena(S.v);
     S.undo = [];
   }
 
@@ -135,6 +145,7 @@
     $('zadatakCilj').textContent = `${v.cilj} Komande: ${v.komande.join(', ')}.`;
     if (v.uputstvo) { const a = document.createElement('a'); a.href = v.uputstvo; a.target = '_blank'; a.rel = 'noopener'; a.textContent = ' Koraci vežbe →'; $('zadatakCilj').appendChild(a); }
     $('zadatakSvg').innerHTML = v.ravna ? RV.svgRavne(v) : SVG.listZadatka(v, S.telo, { indeks: S.indeks });
+    $('vratiScenu').hidden = !v.pocetak;
     upisi('cadlab.indeks', S.indeks); upisi('cadlab.vezba', S.vezba);
     preseliStariKljuc(); ucitajCrtez(); prekiniKom(); ocistiProveru();
     osveziKorake();
@@ -167,6 +178,7 @@
   }
   function zumVezba() {
     const r = S.raspored, o = S.ocekivano;
+    if (S.v && S.v.prikaz) return zumOkvir(...S.v.prikaz);
     if (S.v && S.v.ravna) { const uv = 5 * RV.razmeraZaglavlja(S.v.id); return zumOkvir(-uv, -uv, o.nacrt.sirina + uv, o.nacrt.visina + uv); }
     zumOkvir(Math.min(r.nacrt.x, r.tlocrt.x) - 5, r.tlocrt.y - 5, r.bokocrt.x + o.bokocrt.sirina + 5, Math.max(o.nacrt.visina, o.bokocrt.visina) + 5);
   }
@@ -882,27 +894,34 @@
     const kt = PK.oceniKoteStudija(S.ent, S.vezba, S.indeks);
     const kote = kt ? `<div class="${kt.poeni === 100 ? 'ok' : 'ne'}">${kt.poeni === 100 ? '✓' : '✗'} Kote: ${kt.poeni} / 100 (${kt.kota})</div>`
       + kt.greske.concat(kt.preporuke.map((p) => 'preporuka: ' + p)).map((g) => `<div class="sitno">${g.replace(/[<>&]/g, (z) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' })[z])}</div>`).join('') : '';
+    // F53: vezba izbora: uz poene kartica kaze da li je svaki zadatak resen jednim okvirom
+    const prisutni = new Set(S.ent.map((e) => e.id));
+    const zadaciOkvira = S.v && S.v.pocetak ? S.v.koraci.filter((k) => k.okvir).map((k) => KOR.stanjeOkvira(k.okvir, prisutni, S.pracenje)) : [];
+    const redoviOkvira = zadaciOkvira.map((so, i) => (so.gotovo ? `<div class="ok">✓ Zadatak ${i + 1}: jednim okvirom (${KOR.NAZIV_SMERA[so.smer]})</div>`
+      : `<div class="ne">✗ Zadatak ${i + 1}: nije rešen jednim okvirom</div>${so.upozorenje ? `<div class="sitno">${saKodom(so.upozorenje)}</div>` : ''}`)).join('');
     const el = $('ocena');
     // F40: objasnjenje poredjenja je na telefonu sklopljeno (kartica je inace prekrivala vise od pola platna)
     const napomena = (t) => `<details class="ocena-napomena"${matchMedia(MALI_EKRAN).matches ? '' : ' open'}><summary>Kako se poredi</summary><div class="sitno">${t}</div></details>`;
-    el.innerHTML = `<div class="ocena-glava"><div class="poeni ${r.tacno ? 'ok' : ''}">${r.poeni} / 100</div><button type="button" class="dugme malo ocena-zatvori" aria-label="Zatvori ocenu">×</button></div>${S.v && S.v.ravna ? red('nacrt', 'Crtež') + legenda + napomena('Crtež se poredi bez obzira gde je nacrtan. ' + (S.v.napomena || 'Obriši sve što nije deo zadatka.')) : red('nacrt', P.NAZIVI_POGLEDA.nacrt) + red('tlocrt', P.NAZIVI_POGLEDA.tlocrt) + red('bokocrt', P.NAZIVI_POGLEDA.bokocrt) + legenda + kote + napomena('Pogled se poredi bez obzira gde je nacrtan; nevidljive ivice idu na sloj Nevidljive, ose na sloj Ose (prelaze konturu 2–5 mm). Kote (DLI) se hvataju OSNAP-om za ivice i ocenjuju posebno.')}`;
+    el.innerHTML = `<div class="ocena-glava"><div class="poeni ${r.tacno ? 'ok' : ''}">${r.poeni} / 100</div><button type="button" class="dugme malo ocena-zatvori" aria-label="Zatvori ocenu">×</button></div>${S.v && S.v.ravna ? red('nacrt', 'Crtež') + redoviOkvira + legenda + napomena('Crtež se poredi bez obzira gde je nacrtan. ' + (S.v.napomena || 'Obriši sve što nije deo zadatka.')) : red('nacrt', P.NAZIVI_POGLEDA.nacrt) + red('tlocrt', P.NAZIVI_POGLEDA.tlocrt) + red('bokocrt', P.NAZIVI_POGLEDA.bokocrt) + legenda + kote + napomena('Pogled se poredi bez obzira gde je nacrtan; nevidljive ivice idu na sloj Nevidljive, ose na sloj Ose (prelaze konturu 2–5 mm). Kote (DLI) se hvataju OSNAP-om za ivice i ocenjuju posebno.')}`;
     el.hidden = false;
     const det = el.querySelector('.ocena-napomena');
     if (det) det.addEventListener('toggle', () => { if (uklopiUzKarticu()) crtaj(); });
     osveziOznakeCip();
     uklopiUzKarticu();
     crtaj();
-    zapisi('proveri', { poeni: r.poeni, tacno: r.tacno, pokrivenost: r.pokrivenost, visak: r.visak, entiteta: S.ent.length, ...(kt ? { kote: kt.poeni, kota: kt.kota } : {}), ...(ps.ima ? { pogresanSloj: Object.keys(ps.pogledi) } : {}) });
+    zapisi('proveri', { poeni: r.poeni, tacno: r.tacno, pokrivenost: r.pokrivenost, visak: r.visak, entiteta: S.ent.length, ...(kt ? { kote: kt.poeni, kota: kt.kota } : {}), ...(ps.ima ? { pogresanSloj: Object.keys(ps.pogledi) } : {}), ...(zadaciOkvira.length ? { jednimOkvirom: zadaciOkvira.map((so) => so.gotovo) } : {}) });
   };
 
   // ------------------------------------------------------------ koraci vezbe u panelu Zadatak (F50, katalog/koraci.js)
   /** Koraci ciji je opis student sam otvorio ili zatvorio (po vezbi): gotov korak je inace sklopljen na naslov. */
   const korakRucno = new Map();
+  /** F53: korak vezbe izbora koji nije resen kako zadatak trazi (pogresan smer, vise okvira) kaze zasto. */
+  const upozorenjeKoraka = (k) => (k.upozorenje ? `<div class="korak-upozorenje">${saKodom(k.upozorenje)}</div>` : '');
   function osveziKorake() {
     const lista = $('koraciLista');
     if (!lista || !S.v || !S.ocekivano) return;
     const pt = poslednjaPotvrda();
-    const koraci = KOR.koraciVezbe(S.v, S.ocekivano, G.oceni(S.ocekivano, predato()), { jedinica: jedinica(), poslato: !!pt && istiPotpis(pt.potpis) });
+    const koraci = KOR.koraciVezbe(S.v, S.ocekivano, G.oceni(S.ocekivano, predato()), { jedinica: jedinica(), poslato: !!pt && istiPotpis(pt.potpis), ent: S.ent, pracenje: S.pracenje });
     const saProverom = koraci.filter((k) => k.gotovo != null), gotovih = saProverom.filter((k) => k.gotovo).length;
     const sledeci = koraci.find((k) => k.gotovo === false);
     $('koraciBroj').textContent = `${gotovih} / ${saProverom.length}`;
@@ -911,14 +930,14 @@
     sada.hidden = false; sada.classList.toggle('gotovo', !sledeci);
     $('korakSadaOznaka').textContent = sledeci ? `Sledeći korak · urađeno ${gotovih} / ${saProverom.length}` : `Urađeno ${gotovih} / ${saProverom.length}`;
     $('korakSadaNaslov').textContent = sledeci ? `${koraci.indexOf(sledeci) + 1}. ${sledeci.naslov}` : '✓ Svi koraci su urađeni.';
-    $('korakSadaKako').innerHTML = sledeci ? saKodom(sledeci.kako) : '';
+    $('korakSadaKako').innerHTML = sledeci ? upozorenjeKoraka(sledeci) + saKodom(sledeci.kako) : '';
     lista.innerHTML = koraci.map((k) => {
       const rucno = korakRucno.get(S.vezba + '|' + k.id);
       const otvoren = rucno != null ? rucno : !k.gotovo;
       const klase = ['korak', k.gotovo ? 'gotov' : '', k === sledeci ? 'sledeci' : '', k.vezbanje ? 'vezbanje' : '', otvoren ? 'otvoren' : ''].filter(Boolean).join(' ');
       const znak = k.gotovo ? '✓' : k.gotovo === false ? '○' : '·';
       return `<li class="${klase}" data-korak="${k.id}"><button type="button" class="korak-naslov" aria-expanded="${otvoren}"><span class="korak-znak" aria-hidden="true">${znak}</span><span>${bezHtml(k.naslov)}${k.gotovo ? '<span class="sr"> (gotovo)</span>' : ''}</span></button>`
-        + `<div class="korak-telo"><div class="korak-kako">${saKodom(k.kako)}</div>${k.posle ? `<div class="korak-posle">${saKodom(k.posle)}</div>` : ''}${k.autocad ? `<div class="korak-acad"><b>U AutoCAD-u:</b> ${saKodom(k.autocad)}</div>` : ''}</div></li>`;
+        + `<div class="korak-telo">${upozorenjeKoraka(k)}<div class="korak-kako">${saKodom(k.kako)}</div>${k.posle ? `<div class="korak-posle">${saKodom(k.posle)}</div>` : ''}${k.autocad ? `<div class="korak-acad"><b>U AutoCAD-u:</b> ${saKodom(k.autocad)}</div>` : ''}</div></li>`;
     }).join('');
   }
   $('sviKoraci').addEventListener('click', (ev) => {
@@ -941,6 +960,14 @@
     osveziOznakeCip();
   };
   $('sakrijOznake').onclick = ocistiProveru;
+  /** F53: vezba izbora: vraca pocetnu scenu (jedan UNDO vraca crtez od pre toga) i brise pracenje brisanja. */
+  $('vratiScenu').onclick = () => {
+    if (!S.v || !S.v.pocetak) return;
+    M.prekini(true); M.snimak();
+    S.ent = RV.pocetnaScena(S.v); S.izbor = []; S.prozorIzbora = null; S.pracenje = KOR.novoPracenje();
+    sacuvajCrtez(); zapisi('scena', { vracena: true, n: S.ent.length }); crtezIzmenjen(); osvezi();
+    poruka('Početni crtež je vraćen. ↶ (U) vraća crtež od pre toga.');
+  };
 
   // ------------------------------------------------------------ dnevnik dijalog
   const dlg = $('dnevnikDlg');

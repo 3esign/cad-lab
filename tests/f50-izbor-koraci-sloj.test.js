@@ -312,7 +312,7 @@ test('f50: tekst koraka sa unosom je tacno taj unos; svaki korak ravne vezbe ima
   assert.equal(KOR.tekstUnosa(['C', '20,30', '5', '', '80,30', '5']), '`C` ↵ `20,30` ↵ `5` ↵ ↵ `80,30` ↵ `5` ↵');
   for (const v of RV.RAVNE) {
     const O = RV.ocekivanoRavne(v).pogledi, koraci = KOR.koraciVezbe(v, O, null, {});
-    assert.ok(v.koraci.length >= 6, v.id);
+    assert.ok(v.koraci.length >= (v.pocetak ? 2 : 6), v.id);   // F53: vezba izbora V18 ima dva zadatka, vezbe crtanja bar sest koraka
     v.koraci.forEach((k, i) => {
       assert.ok(k.naslov && (k.unos || k.kako), `${v.id} korak ${i + 1}`);
       if (k.unos) assert.ok(koraci[i].kako.startsWith(KOR.tekstUnosa(k.unos)), `${v.id} korak ${i + 1}`);
@@ -322,7 +322,8 @@ test('f50: tekst koraka sa unosom je tacno taj unos; svaki korak ravne vezbe ima
       }
       assert.equal(koraci[i].gotovo, null, 'bez ocene nema kvacica');
     });
-    // svaka ocekivana linija i svaki luk pripadaju bar jednom koraku
+    // svaka ocekivana linija i svaki luk pripadaju bar jednom koraku (F53: V18 nista ne crta; njen pokrivac je u f53, visak + ostaje = scena)
+    if (v.pocetak) continue;
     const linije = new Set(v.koraci.flatMap((k) => (k.deo && k.deo.linije) || [])), lukovi = new Set(v.koraci.flatMap((k) => (k.deo && k.deo.lukovi) || []));
     assert.equal(linije.size, O.nacrt.vidljive.length, v.id + ': sve linije su u koracima');
     assert.equal(lukovi.size, O.nacrt.lukovi.vidljive.length, v.id + ': svi lukovi su u koracima');

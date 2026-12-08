@@ -43,7 +43,7 @@ function nacrtajVikendicu(k = 1) {
 test('f47: V20 je ravna vezba u cm; V00 i dalje u mm; oznaka je oblika koji server prima', () => {
   const v = RV.nadjiRavnu('V20');
   assert.ok(v && v.ravna && v.jedinica === 'cm' && v.razmeraZaglavlja === 10);
-  assert.deepEqual(RV.RAVNE.map((x) => x.id), ['V00', 'V20']);
+  assert.deepEqual(RV.RAVNE.map((x) => x.id), ['V00', 'V18', 'V20']);   // F53: V18 je vezba izbora (scena, bez crtanja)
   for (const x of RV.RAVNE) assert.match(x.id, /^V\d{2}$/, 'server predaja prima samo V + dve cifre');
   assert.equal(RV.jedinicaVezbe('V20'), 'cm'); assert.equal(RV.jedinicaVezbe('V00'), 'mm'); assert.equal(RV.jedinicaVezbe('V05'), 'mm'); assert.equal(RV.jedinicaVezbe('nema'), 'mm');
   assert.equal(RV.razmeraZaglavlja('V20'), 10); assert.equal(RV.razmeraZaglavlja('V00'), 1); assert.equal(RV.razmeraZaglavlja('V05'), 1);

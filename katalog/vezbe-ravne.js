@@ -61,6 +61,51 @@ const RAVNE = [
     },
   },
   {
+    // F53: vezba izbora. Na platnu je gotova scena (`pocetak`) sa viskom; svaki zadatak se resava jednim okvirom,
+    // a samo jedan smer okvira bira tacno visak (dokaz u tests/f53-vezba-izbora.test.js: svaki okvir drugog smera
+    // koji zahvati ceo visak zahvati i nesto sto ostaje). Ocena poredi ono sto ostane sa `crtez`.
+    id: 'V18', nivo: 0, naziv: 'Izbor okvirom: Window i Crossing', ravna: true,
+    cilj: 'Na platnu je gotov crtež sa viškom. U svakom zadatku obriši višak jednim okvirom: smer okvira odlučuje šta se bira, a ostatak crteža mora da ostane.',
+    komande: ['ERASE', 'UNDO', 'ZOOM'],
+    poruka: 'Crtež je već na platnu. Obriši višak jednim okvirom po zadatku; koraci su u panelu Zadatak.',
+    napomena: 'Ostaju dve ploče: ivica, srednja linija i dva otvora. Krugovi u levoj ploči i pomoćne linije u desnoj su višak.',
+    prikaz: [-12, -26, 202, 86],
+    // pocetna scena: Z1–Z5 i Z9–Z14 ostaju, Z6–Z8 i Z15–Z17 su visak (`okvir.visak` u koracima)
+    pocetak: [
+      { id: 'Z1', type: 'LINE', p1: { x: 0, y: 0 }, p2: { x: 80, y: 0 } }, { id: 'Z2', type: 'LINE', p1: { x: 80, y: 0 }, p2: { x: 80, y: 50 } },
+      { id: 'Z3', type: 'LINE', p1: { x: 80, y: 50 }, p2: { x: 0, y: 50 } }, { id: 'Z4', type: 'LINE', p1: { x: 0, y: 50 }, p2: { x: 0, y: 0 } },
+      { id: 'Z5', type: 'LINE', p1: { x: 0, y: 25 }, p2: { x: 80, y: 25 } },
+      { id: 'Z6', type: 'CIRCLE', center: { x: 20, y: 37 }, r: 4 }, { id: 'Z7', type: 'CIRCLE', center: { x: 40, y: 13 }, r: 4 },
+      { id: 'Z8', type: 'CIRCLE', center: { x: 60, y: 37 }, r: 4 },
+      { id: 'Z9', type: 'LINE', p1: { x: 110, y: 0 }, p2: { x: 190, y: 0 } }, { id: 'Z10', type: 'LINE', p1: { x: 190, y: 0 }, p2: { x: 190, y: 50 } },
+      { id: 'Z11', type: 'LINE', p1: { x: 190, y: 50 }, p2: { x: 110, y: 50 } }, { id: 'Z12', type: 'LINE', p1: { x: 110, y: 50 }, p2: { x: 110, y: 0 } },
+      { id: 'Z13', type: 'CIRCLE', center: { x: 135, y: 25 }, r: 6 }, { id: 'Z14', type: 'CIRCLE', center: { x: 165, y: 25 }, r: 6 },
+      { id: 'Z15', type: 'LINE', p1: { x: 122, y: -20 }, p2: { x: 122, y: 80 }, layer: 'OSE' },
+      { id: 'Z16', type: 'LINE', p1: { x: 150, y: -20 }, p2: { x: 150, y: 80 }, layer: 'OSE' },
+      { id: 'Z17', type: 'LINE', p1: { x: 178, y: -20 }, p2: { x: 178, y: 80 }, layer: 'OSE' },
+    ],
+    koraci: [
+      { naslov: 'Zadatak 1: obriši tri kruga jednim okvirom', okvir: { visak: ['Z6', 'Z7', 'Z8'], ostaje: ['Z1', 'Z2', 'Z3', 'Z4', 'Z5'], smer: 'window' },
+        kako: 'Krugovi su sa obe strane srednje linije, pa svaki okvir oko njih seče tu liniju. Crossing (zdesna nalevo) bi uzeo i nju. Zato Window: bez komande klikni u prazno ispod ploče, malo desno od njene leve ivice, pa iznad ploče, malo levo od desne ivice. Plavi okvir obuhvata sva tri kruga, a ivice i srednju liniju samo seče, pa ih ne bira. Zatim `E` ↵ ili Delete.',
+        posle: 'Srednja linija ostaje, jer nije cela u okviru. Ako je nestala, ↶ (`U` ↵) vraća, pa probaj drugi smer.',
+        autocad: 'Isto: klik, pa klik. Prevlačenje sa pritisnutim tasterom tamo crta slobodnu petlju (lasso), sa istim pravilom smera.' },
+      { naslov: 'Zadatak 2: obriši tri pomoćne linije jednim okvirom', okvir: { visak: ['Z15', 'Z16', 'Z17'], ostaje: ['Z9', 'Z10', 'Z11', 'Z12', 'Z13', 'Z14'], smer: 'crossing' },
+        kako: 'Pomoćne linije (crta-tačka) idu preko cele desne ploče. Okvir koji ih ceo obuhvata uzeo bi i oba otvora, pa Window ne može. Zato Crossing: klikni u prazno iznad ploče, desno od poslednje linije, pa levo od prve linije, malo niže. Uski zeleni isprekidani okvir seče sve tri linije, a ploču i otvore ne dira. Zatim `E` ↵ ili Delete.',
+        posle: 'Otvori i ivica ploče ostaju, jer okvir nije dodirnuo nijedan od njih.',
+        autocad: 'Isto: zdesna nalevo je Crossing (zelen okvir).' },
+    ],
+    crtez: {
+      vidljive: [
+        duz(0, 0, 80, 0), duz(80, 0, 80, 50), duz(80, 50, 0, 50), duz(0, 50, 0, 0), duz(0, 25, 80, 25),
+        duz(110, 0, 190, 0), duz(190, 0, 190, 50), duz(190, 50, 110, 50), duz(110, 50, 110, 0),
+      ],
+      lukovi: [{ cx: 135, cy: 25, r: 6 }, { cx: 165, cy: 25, r: 6 }],
+      sirina: 190, visina: 50,
+      slika: { m: 34, s: 2, dole: 0 },
+      mere: [natpis(40, -30, '1 · obriši 3 kruga'), natpis(150, -30, '2 · obriši 3 pomoćne linije')],
+    },
+  },
+  {
     // Osnova vikendice 8 × 5 m (40 m²) u centimetrima: spoljni zid 30, ulazna vrata 90 sa krilom i lukom, prozor 150.
     id: 'V20', nivo: 1, naziv: 'Vikendica: osnova 8 × 5 m (crta se u cm)', ravna: true, jedinica: 'cm', razmeraZaglavlja: 10,
     cilj: 'Osnova vikendice 800 × 500 cm (8 × 5 m, 40 m²): zid debljine 30, vrata 90 sa krilom i lukom otvaranja, prozor 150. Crta se u centimetrima, 1:1. Mere su iste za sve.',
@@ -124,6 +169,11 @@ function svgRavne(v) {
   const W = (c.sirina + 2 * m) * s, H = (c.visina + 2 * m + dole) * s;
   const X = (x) => +((x + m) * s).toFixed(1), Y = (y) => +((c.visina + m - y) * s).toFixed(1);
   const lin = c.vidljive.map((d) => `<line x1="${X(d.x1)}" y1="${Y(d.y1)}" x2="${X(d.x2)}" y2="${Y(d.y2)}"/>`).join('');
+  // vezba sa pocetnom scenom (V18): visak je crven; pomocne linije (sloj OSE) su crta-tacka
+  const visak = new Set(viskovi(v));
+  const scena = (v.pocetak || []).filter((e) => visak.has(e.id)).map((e) => (e.type === 'LINE'
+    ? `<line x1="${X(e.p1.x)}" y1="${Y(e.p1.y)}" x2="${X(e.p2.x)}" y2="${Y(e.p2.y)}"${e.layer === 'OSE' ? ' stroke-dasharray="9 3 2 3"' : ''}/>`
+    : `<circle cx="${X(e.center.x)}" cy="${Y(e.center.y)}" r="${+(e.r * s).toFixed(1)}"/>`)).join('');
   const luk = c.lukovi.map((l) => {
     if (typeof l.a !== 'number') return `<circle cx="${X(l.cx)}" cy="${Y(l.cy)}" r="${+(l.r * s).toFixed(1)}"/>`;
     const p = (u) => `${X(l.cx + l.r * Math.cos(u))} ${Y(l.cy + l.r * Math.sin(u))}`;
@@ -133,7 +183,15 @@ function svgRavne(v) {
   const mere = (c.mere || []).map((n) => `<text x="${X(n.x)}" y="${Y(n.y)}" text-anchor="${n.a}">${n.t}</text>`).join('');
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${+W.toFixed(1)} ${+H.toFixed(1)}" role="img" aria-label="${v.id} ${v.naziv}: gotov crtež sa merama">`
     + `<g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">${lin}${luk}</g>`
+    + (scena ? `<g fill="none" stroke="#d64541" stroke-width="1.6" stroke-linecap="round">${scena}</g>` : '')
     + `<g fill="currentColor" font-size="11" font-family="system-ui, sans-serif" opacity=".8">${mere}</g></svg>`;
+}
+
+/** Oznake objekata pocetne scene koje su visak (unija `okvir.visak` svih koraka); prazno za vezbe bez scene. */
+const viskovi = (v) => ((v && v.koraci) || []).flatMap((k) => (k.okvir ? k.okvir.visak : []));
+/** Pocetna scena kao objekti studija (sloj VIDLJIVE ako nije dat, pogled nacrt), nova kopija pri svakom pozivu. */
+function pocetnaScena(v) {
+  return ((v && v.pocetak) || []).map((e) => JSON.parse(JSON.stringify({ layer: 'VIDLJIVE', pogled: 'nacrt', ...e })));
 }
 
 const nadjiRavnu = (id) => RAVNE.find((v) => v.id === String(id || '').toUpperCase()) || null;
@@ -163,4 +221,4 @@ function savetJedinice(v, ocekivano, nacrtano) {
   return '';
 }
 
-module.exports = { RAVNE, ocekivanoRavne, svgRavne, nadjiRavnu, jedinicaVezbe, razmeraZaglavlja, savetJedinice };
+module.exports = { RAVNE, ocekivanoRavne, svgRavne, viskovi, pocetnaScena, nadjiRavnu, jedinicaVezbe, razmeraZaglavlja, savetJedinice };

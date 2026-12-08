@@ -102,6 +102,10 @@ button, input, select { font: inherit; color: inherit; }
 .korak.otvoren .korak-telo { display: block; }
 .korak-posle, .korak-acad { margin-top: 3px; color: #4f4f48; }
 .korak-acad { font-size: 12px; }
+/* F53: vezba izbora: zadatak resen drugacije nego sto trazi (pogresan smer, vise okvira) */
+.korak-upozorenje { margin: 2px 0 4px; padding: 3px 6px; border-left: 3px solid #c0392b; background: #fbeceb; color: #7a1f16; border-radius: 0 4px 4px 0; }
+.dugme.vrati-scenu { align-self: flex-start; margin: 0 10px 6px; min-height: 32px; background: #fff; color: #1a1a1a; border-color: #b9b9ae; }
+.vrati-scenu[hidden] { display: none; }
 .korak.gotov { border-left-color: #2e9e62; }
 .korak.gotov .korak-naslov { color: #55554e; font-weight: 500; }
 .korak.gotov .korak-znak { color: #2e9e62; font-weight: 700; }
