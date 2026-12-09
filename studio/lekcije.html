@@ -7,7 +7,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2314181f'/%3E%3Cpath d='M7 25V11h10v6h8v8z' fill='none' stroke='%234fb3ff' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E">
 <meta name="theme-color" content="#14181f">
 <title>Lekcije: jedinice, razmera, štampa · cad-lab studio</title>
-<link rel="stylesheet" href="studio.css?v=ceb9ec113b">
+<link rel="stylesheet" href="studio.css?v=98ed09c005">
 <style>
   html, body { overflow: auto; height: auto; min-height: 100%; }
   body { display: block; }
@@ -27,6 +27,9 @@
   .sadrzaj { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 12px 0 0; padding: 10px 12px; background: var(--panel); border: 1px solid var(--ivica); border-radius: 10px; font-size: 14px; }
   .karta { background: var(--panel); border: 1px solid var(--ivica); border-radius: 10px; padding: 12px 14px; margin: 10px 0; }
   .vazno { border-left: 3px solid var(--zuto); background: rgba(255, 209, 102, .08); border-radius: 0 6px 6px 0; padding: 8px 12px; margin: 10px 0; }
+  /* F57: na vrhu svake lekcije: šta učiš, zašto, kako vežbaš */
+  .o-lekciji { border: 1px solid var(--ivica); border-left: 3px solid var(--dobro); border-radius: 0 8px 8px 0; padding: 6px 12px; margin: 8px 0 12px; background: rgba(76, 211, 138, .07); }
+  .o-lekciji p { margin: 4px 0; }
   .zadatak-nedelje { border-left: 3px solid var(--akcent); background: rgba(79, 179, 255, .08); border-radius: 0 6px 6px 0; padding: 8px 12px; margin: 12px 0; }
   code, kbd { font-family: ui-monospace, Consolas, monospace; background: var(--poz); border: 1px solid var(--ivica); border-radius: 4px; padding: 0 5px; white-space: nowrap; font-size: 13px; }
   .tabela-okvir { overflow-x: auto; }
@@ -78,7 +81,7 @@
     .uput a { color: #000; }
     .cela-slika svg { color: #000; max-width: 300px; }
     figure, table { break-inside: avoid; }
-    .karta, .sadrzaj, .vazno, .zadatak-nedelje, code, kbd { background: #fff !important; border-color: #999; color: #000; }
+    .karta, .sadrzaj, .vazno, .zadatak-nedelje, .o-lekciji, code, kbd { background: #fff !important; border-color: #999; color: #000; }
     .red, .sadrzaj, #kalkulator-deo, #samoprovera-deo { display: none; }
     th, table.ishod th { color: #000; }
     h2 { break-after: avoid; } li, tr { break-inside: avoid; }
@@ -172,6 +175,11 @@
   <p class="sitno">Crtaš u milimetrima? Faktor je cela razmera: 100 za 1:100. U metrima je 0.1. Brojeve za svaku kombinaciju daje <a href="#kalkulator">kalkulator</a>, a zašto AutoCAD ipak ume da zbuni piše u odeljku <a href="#zabune">Zabune</a>.</p>
 
   <h2 id="jedinice"><span class="oznaka-lekcije">1</span>Jedinice</h2>
+  <div class="o-lekciji">
+    <p><b>Šta učiš:</b> šta je „jedinica“ u AutoCAD-u i kako da odlučiš da je jedna jedinica jedan centimetar.</p>
+    <p><b>Zašto je to važno:</b> AutoCAD pamti samo brojeve, bez metara i centimetara. Ako ti crtaš u centimetrima, a kolega u milimetrima, isti zid je kod njega deset puta veći. Zato se jedinica bira pre prve linije.</p>
+    <p><b>Kako vežbaš:</b> u Studiju otvori vežbu <a href="./?vezba=V20">V20</a> i nacrtaj zid od 8 m kao <code>800</code>. U AutoCAD-u ga izmeri komandom <code>DI</code> <kbd>↵</kbd>: treba da piše <code>Distance = 800.00</code>.</p>
+  </div>
   <p>AutoCAD ne zna za milimetre ni metre. On pamti samo <b>brojeve</b>: linija dužine 500 je 500 „jedinica“. Šta je jedna jedinica, odlučuješ ti, i toga se držiš u celom crtežu.</p>
   <ul>
     <li><b>Crta se uvek 1:1.</b> Zid od 8 m crtaš kao 8 m, ne kao umanjenu sliku. Razmera dolazi tek pri štampi.</li>
@@ -208,6 +216,11 @@
   <p class="sitno">U AutoCAD-u se decimale kucaju sa tačkom (<code>0.9</code>). Zarez razdvaja X i Y koordinatu (<code>800,500</code>).</p>
 
   <h2 id="razmera"><span class="oznaka-lekcije">2</span>Razmera</h2>
+  <div class="o-lekciji">
+    <p><b>Šta učiš:</b> šta znači razmera 1:100 i kako crtež u pravoj veličini staje na list papira.</p>
+    <p><b>Zašto je to važno:</b> kuća ne staje na papir. Razmera kaže koliko je puta crtež manji od stvarnosti. Zato majstor lenjirom na papiru izmeri pravu meru: u 1:100 je 1 cm na papiru 1 m u stvarnosti.</p>
+    <p><b>Kako vežbaš:</b> u <a href="#kalkulator">kalkulatoru</a> izaberi jedinicu i razmeru i pogledaj koje brojeve kucaš. Onda proveri sebe: zid od 5 m u razmeri 1:100 na papiru meri 5 cm.</p>
+  </div>
   <p>Razmera <b>1:100</b> znači da je na papiru sve 100 puta manje nego u stvarnosti: <b>1 cm na papiru je 1 m u stvarnosti</b>. Razmera je odnos crteža i papira, pa se zadaje tek kad crtež ide na papir. U Modelu i dalje crtaš 1:1.</p>
   <div class="tabela-okvir">
   <table>
@@ -241,6 +254,11 @@
   <div class="vazno"><b>Zamka sa centimetrima:</b> za 1:100 se u AutoCAD-u bira <b>1:10</b> (ili kuca „1 mm = 10 units“). AutoCAD računa papir u milimetrima, a tvoja jedinica je 10 mm. Ako u listi izabereš 1:100, zid od 5 m izlazi dug 5 mm umesto 50 mm: dobio si 1:1000. Zašto je tako, piše u odeljku <a href="#lista">Lista razmera</a>. Brojeve za bilo koju kombinaciju daje <a href="#kalkulator">kalkulator</a>.</div>
 
   <h2 id="stampa"><span class="oznaka-lekcije">3</span>Štampa</h2>
+  <div class="o-lekciji">
+    <p><b>Šta učiš:</b> kako crtež iz AutoCAD-a postaje PDF ili list papira, u tačnoj razmeri.</p>
+    <p><b>Zašto je to važno:</b> crtež na ekranu ne možeš da poneseš na gradilište. Tek odštampan u razmeri postaje dokument po kome se gradi.</p>
+    <p><b>Kako vežbaš:</b> odštampaj vikendicu u PDF <a href="#brzi-put">brzim putem</a>, pa lenjirom izmeri odštampan list: zid od 8 m treba da meri 8 cm. Ako ne meri, prođi <a href="#kontrola">kontrolnu listu</a>.</p>
+  </div>
   <p>Postoje dva puta. Brzi put štampa pravo iz Modela i dovoljan je za A4 u ponedeljak. Pravi put ide preko Layout-a, sa okvirom i zaglavljem, i njime se radi konačni A3.</p>
 
   <h3 id="brzi-put">Brzi put: iz Modela u PDF (A4, 1:100, crtež u cm)</h3>
@@ -384,7 +402,7 @@
     <a class="dugme" href="uputstva/Uputstvo_Autodesk_2025_Union_Nikola_Tesla_FGM.html">Kako do AutoCAD-a 2025</a>
   </div>
 </main>
-<script src="razmera.js?v=ceb9ec113b"></script>
-<script src="lekcije.js?v=ceb9ec113b"></script>
+<script src="razmera.js?v=98ed09c005"></script>
+<script src="lekcije.js?v=98ed09c005"></script>
 </body>
 </html>

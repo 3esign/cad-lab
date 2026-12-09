@@ -24,6 +24,7 @@
   const UP = R('katalog/upitnik.js');
   const SL = R('predaja/slanje.js');
   const KOR = R('katalog/koraci.js');
+  const OBJ = R('katalog/objasnjenja.js');
   const J = R('studio/jezik.js');
 
   const $ = (id) => document.getElementById(id);
@@ -146,6 +147,7 @@
     if (v.uputstvo) { const a = document.createElement('a'); a.href = v.uputstvo; a.target = '_blank'; a.rel = 'noopener'; a.textContent = ' Koraci vežbe →'; $('zadatakCilj').appendChild(a); }
     $('zadatakSvg').innerHTML = v.ravna ? RV.svgRavne(v) : SVG.listZadatka(v, S.telo, { indeks: S.indeks });
     $('vratiScenu').hidden = !v.pocetak;
+    prikaziObjasnjenje(v);
     upisi('cadlab.indeks', S.indeks); upisi('cadlab.vezba', S.vezba);
     preseliStariKljuc(); ucitajCrtez(); prekiniKom(); ocistiProveru();
     osveziKorake();
@@ -911,6 +913,31 @@
     crtaj();
     zapisi('proveri', { poeni: r.poeni, tacno: r.tacno, pokrivenost: r.pokrivenost, visak: r.visak, entiteta: S.ent.length, ...(kt ? { kote: kt.poeni, kota: kt.kota } : {}), ...(ps.ima ? { pogresanSloj: Object.keys(ps.pogledi) } : {}), ...(zadaciOkvira.length ? { jednimOkvirom: zadaciOkvira.map((so) => so.gotovo) } : {}) });
   };
+
+  // ------------------------------------------------------------ F57: „O vežbi“ u panelu Zadatak (katalog/objasnjenja.js)
+  /** Tekst objasnjenja: `ovako` je kod, **ovako** je naglasak. */
+  const saNaglaskom = (t) => saKodom(t).replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
+  /** Vezbe ciji je okvir student sklopio: ostaje sklopljen i posle osvezavanja stranice. */
+  const O_SKLOPLJENO = 'cadlab.oVezbiSklopljeno';
+  const sklopljeneObj = () => { try { return JSON.parse(localStorage.getItem(O_SKLOPLJENO) || '[]'); } catch (_) { return []; } };
+  function prikaziObjasnjenje(v) {
+    const det = $('oVezbi'), o = OBJ.objasnjenjeVezbe(v.id);
+    det.hidden = !o;
+    if (!o) return;
+    const deo = (naslov, telo) => `<div class="o-deo"><div class="o-naslov">${naslov}</div>${telo}</div>`;
+    const podsetnik = v.ravna ? '' : `<details class="o-podsetnik"${v.id === 'V01' ? ' open' : ''}><summary>${OBJ.TRI_POGLEDA.naslov}</summary>`
+      + OBJ.TRI_POGLEDA.tekst.map((t) => `<p>${saNaglaskom(t)}</p>`).join('') + '</details>';
+    $('oVezbiTelo').innerHTML = deo('Šta učiš', `<p>${saNaglaskom(o.uci)}</p>`) + deo('Zašto je to važno', `<p>${saNaglaskom(o.zasto)}</p>`)
+      + podsetnik + deo('Kako se radi', `<ol>${o.kako.map((t) => `<li>${saNaglaskom(t)}</li>`).join('')}</ol>`)
+      + '<p class="panel-sitno">Tačno šta se kuca za svaki deo piše u koracima ispod crteža.</p>';
+    det.open = !sklopljeneObj().includes(v.id);
+  }
+  $('oVezbi').addEventListener('toggle', () => {
+    if (!S.v) return;
+    const s = sklopljeneObj().filter((id) => id !== S.v.id);
+    if (!$('oVezbi').open) s.push(S.v.id);
+    upisi(O_SKLOPLJENO, JSON.stringify(s));
+  });
 
   // ------------------------------------------------------------ koraci vezbe u panelu Zadatak (F50, katalog/koraci.js)
   /** Koraci ciji je opis student sam otvorio ili zatvorio (po vezbi): gotov korak je inace sklopljen na naslov. */

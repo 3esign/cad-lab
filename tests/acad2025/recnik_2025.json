@@ -4,17 +4,23 @@
  "pokretanja": {
   "recnik": {
    "status": 0,
+   "sekundi": 25.6,
+   "escQuitPosle_s": null,
+   "ubijenRokom": false,
    "pad": false,
    "prijavaZatvorena": true
   },
   "recnik-izbor": {
-   "status": null,
-   "pad": true,
+   "status": 0,
+   "sekundi": 8.6,
+   "escQuitPosle_s": 4.4,
+   "ubijenRokom": false,
+   "pad": false,
    "prijavaZatvorena": true
   }
  },
  "izmereno": "2026-12-09",
- "izlaz": "10477 znakova",
+ "izlaz": "10453 znakova",
  "pojmova": 58,
  "dokaza": 106,
  "palo": [],

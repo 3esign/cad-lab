@@ -71,20 +71,44 @@ L.push('_.ZOOM', '_E');
 L.push('_.-PLOT', '_Y', 'Model', 'DWG To PDF.pc3', A4, '_M', '_L', '_N', '_W', '0,0', '2970,2100', '1=10', '_C', '_Y', '?', 'monochrome.ctb', '_Y', '_A', win(path.join(radni, 'recnik.pdf')), '_N', '_Y');
 L.push('_.QUIT', '_Y');
 const accore = DWG.nadjiAccoreconsole();
-function pokreni(ime, redovi, rok) {
+// F56: stdin ostaje otvoren. Kad skripti nestane redova dok komanda ceka unos, accoreconsole sa zatvorenim stdin-om
+// padne (F55: 0xE0000001 u KERNELBASE.dll, pa CER drzi proces). Sa otvorenim stdin-om on samo ceka; posle `zastoj` ms
+// bez novog izlaza saljemo Esc + _.QUIT _Y i proces izlazi cisto. `rok` je poslednja kocnica (kill), a
+// CER.pospremiPad ostaje osigurac ako ipak padne.
+const ESC_QUIT = '\x1b\r\n_.QUIT\r\n_Y\r\n';
+function pokreni(ime, redovi, { zastoj = 5000, rok = 180000 } = {}) {
   const scr = path.join(radni, ime + '.scr');
   fs.writeFileSync(scr, redovi.join('\n') + '\n');
-  const p = cp.spawnSync(accore, ['/i', win(sablon), '/s', win(scr), '/l', 'en-US', '/isolate', 'svemir-f52', win(path.join(radni, 'acad-user'))],
-    { env: { ...process.env, MSYS2_ARG_CONV_EXCL: '*' }, timeout: rok, maxBuffer: 64 << 20, cwd: radni });
-  const out = Buffer.concat([p.stdout || Buffer.alloc(0)]).toString('utf16le').replace(/\r/g, '').replace(/\0/g, '');
-  fs.writeFileSync(path.join(radni, ime + '.txt'), out);
-  // pad pri gasenju ne menja status (ostaje 0): trag je senddmp ovog pid-a; zabelezi ga i zatvori prozor prijave
-  const pad = CER.pospremiPad(p.pid);
-  return { status: p.status, out, pad };
+  return new Promise((resolve) => {
+    const t0 = Date.now(), sek = () => +((Date.now() - t0) / 1000).toFixed(1);
+    const p = cp.spawn(accore, ['/i', win(sablon), '/s', win(scr), '/l', 'en-US', '/isolate', 'svemir-f52', win(path.join(radni, 'acad-user'))],
+      { stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, MSYS2_ARG_CONV_EXCL: '*' }, cwd: radni, windowsHide: true });
+    const delovi = [];
+    let poslednji = Date.now(), najduzaTisina = 0, esc = null, ubijen = false;
+    const vreme = [];   // <ime>.vreme.txt: sekunda svakog dela izlaza, da se vidi gde je tisina
+    p.stdout.on('data', (d) => { const t = Date.now(); najduzaTisina = Math.max(najduzaTisina, t - poslednji); poslednji = t; delovi.push(d); vreme.push(sek().toFixed(1) + '\t' + d.toString('utf16le').replace(/\0/g, '').replace(/\s+/g, ' ').trim().slice(0, 120)); });
+    p.stderr.on('data', () => {});
+    p.stdin.on('error', () => {});   // proces moze izaci pre upisa
+    const nadzor = setInterval(() => {
+      if (esc == null && Date.now() - poslednji >= zastoj) { esc = sek(); vreme.push(esc.toFixed(1) + '\t>>> zastoj: saljem Esc + _.QUIT _Y'); try { p.stdin.write(ESC_QUIT); } catch {} }
+      if (!ubijen && Date.now() - t0 >= rok) { ubijen = true; try { p.kill(); } catch {} }
+    }, 250);
+    p.on('close', (status) => {
+      clearInterval(nadzor);
+      const out = Buffer.concat(delovi).toString('utf16le').replace(/\r/g, '').replace(/\0/g, '');
+      fs.writeFileSync(path.join(radni, ime + '.txt'), out);
+      fs.writeFileSync(path.join(radni, ime + '.vreme.txt'), vreme.join('\n') + '\n');
+      const pad = CER.pospremiPad(p.pid);   // osigurac: ako je ipak palo, zabelezi i zatvori prozor prijave
+      resolve({ status, out, pad, sekundi: sek(), escQuitPosle_s: esc, ubijenRokom: ubijen, najduzaTisina_s: +(najduzaTisina / 1000).toFixed(1) });
+    });
+  });
 }
-const r = pokreni('recnik', L, 120000);
-// "?" u izboru objekata ispisuje sve nacine izbora, ali neispravan unos zaustavlja skriptu: zasebno, kratko, prekida se rokom
-const izbor = pokreni('recnik-izbor', ['_.LINE', '0,0', '100,0', '', '_.SELECT', '?'], 30000);
+(async () => {
+// glavna skripta se zavrsava svojim QUIT-om; najduza zakonita tisina je u -PLOT (ucitavanje velicina papira za
+// DWG To PDF.pc3, izmereno do 22 s 09.12.2026), pa je prag 60 s. Ako joj ipak zatreba Esc + QUIT, mera nije uspela.
+const r = await pokreni('recnik', L, { zastoj: 60000 });
+// "?" u izboru objekata ispisuje sve nacine izbora; neispravan unos zaustavlja skriptu, pa zastoj zavrsava Esc + QUIT
+const izbor = await pokreni('recnik-izbor', ['_.LINE', '0,0', '100,0', '', '_.SELECT', '?'], { zastoj: 3000, rok: 60000 });
 const izlaz = r.out + '\n' + izbor.out;
 const REZ = {};
 for (const l of izlaz.split('\n')) { const m = /^REZ (\S+ \S+) ?(.*)$/.exec(l.trim()); if (m) REZ[m[1]] = m[2]; }
@@ -116,14 +140,19 @@ const verzija = (/AutoCAD Core Engine Console - ([^\n]+)/.exec(izlaz) || /Versio
 const o = {
   izvor: 'AutoCAD 2025 en-US: acad.cuix (UserDataCache/en-US/Support), accoreconsole sa acadiso.dwt, acad.pgp; tests/acad2025/meri-recnik.cjs',
   accoreconsole: verzija,
-  pokretanja: Object.fromEntries([['recnik', r], ['recnik-izbor', izbor]].map(([k, v]) => [k, { status: v.status, pad: v.pad.pao, prijavaZatvorena: v.pad.ugaseno.length === v.pad.senddmp.length && !v.pad.greska }])), izmereno: new Date().toISOString().slice(0, 10), izlaz: izlaz.length + ' znakova',
+  pokretanja: Object.fromEntries([['recnik', r], ['recnik-izbor', izbor]].map(([k, v]) => [k, { status: v.status, sekundi: v.sekundi, escQuitPosle_s: v.escQuitPosle_s, ubijenRokom: v.ubijenRokom, pad: v.pad.pao, prijavaZatvorena: v.pad.ugaseno.length === v.pad.senddmp.length && !v.pad.greska }])), izmereno: new Date().toISOString().slice(0, 10), izlaz: izlaz.length + ' znakova',
   pojmova: RECNIK.POJMOVI.length, dokaza: Object.keys(rez).length, palo: Object.entries(rez).filter(([, v]) => !v.ok).map(([k]) => k),
   dokazi: rez,
 };
 fs.writeFileSync(path.join(__dirname, 'recnik_2025.json'), JSON.stringify(o, null, 1) + '\n');
 console.log(`accoreconsole status ${r.status} · ${o.dokaza} dokaza · palo ${o.palo.length}`);
 for (const [k, v] of [['recnik', r], ['recnik-izbor', izbor]]) {
-  if (v.pad.pao) console.log(`  PAD ${k} (status ${v.status}${v.status === null ? ', prekinuto rokom' : ''}): AutoCAD je pao i pokrenuo prijavu pada (senddmp ${v.pad.senddmp.join(',')}); prozor prijave zatvoren: ${v.pad.ugaseno.join(',') || 'NE'}`);
+  console.log(`  ${k}: status ${v.status}, ${v.sekundi} s${v.escQuitPosle_s != null ? `, zastoj: Esc + QUIT posle ${v.escQuitPosle_s} s` : ''}${v.ubijenRokom ? ', UBIJEN ROKOM' : ''}, najduza tisina u izlazu ${v.najduzaTisina_s} s`);
+  if (v.pad.pao) console.log(`  PAD ${k} (status ${v.status}): AutoCAD je pao i pokrenuo prijavu pada (senddmp ${v.pad.senddmp.join(',')}); prozor prijave zatvoren: ${v.pad.ugaseno.join(',') || 'NE'}`);
   if (v.pad.greska) console.log(`  PAD ${k}: ${v.pad.greska}`);
+  if (v.pad.pao || v.ubijenRokom || v.status !== 0) process.exitCode = 1;
+  if (k === 'recnik' && v.escQuitPosle_s != null) { console.log('  GRESKA recnik: skripta nije stigla do svog QUIT (zastoj)'); process.exitCode = 1; }   // pad, rok ili los izlaz vise nisu "uspesna mera"
 }
 for (const k of o.palo) console.log('  PALO', k, JSON.stringify(rez[k].nadjeno));
+if (o.palo.length) process.exitCode = 1;
+})();
