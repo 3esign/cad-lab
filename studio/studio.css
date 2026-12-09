@@ -73,12 +73,34 @@ button, input, select { font: inherit; color: inherit; }
 .oznake-cip { position: absolute; right: 8px; top: 8px; z-index: 3; background: rgba(28,34,44,.92); border-color: #ff4d4d; color: var(--tekst); font-size: 12px; }
 .oznake-cip[hidden] { display: none; }
 
-.zadatak { width: 38%; max-width: 520px; background: #f7f7f2; color: #1a1a1a; border-left: 1px solid var(--ivica); display: flex; flex-direction: column; overflow: auto; }
+/* F58: sirinu panela menja rucica (--panel-sirina i --panel-max upisuje app.js na .radno, pamti se); telefon ima svoja pravila ispod */
+.zadatak { width: var(--panel-sirina, 38%); max-width: var(--panel-max, 520px); background: #f7f7f2; color: #1a1a1a; border-left: 1px solid var(--ivica); display: flex; flex-direction: column; overflow: auto; }
 .zadatak[hidden] { display: none; }
 .zadatak-glava { display: flex; justify-content: space-between; align-items: center; padding: 6px 10px; font-weight: 600; background: #e9e9e2; position: sticky; top: 0; }
 .zadatak-glava .dugme { background: #fff; color: #111; border-color: #bbb; }
 .cilj { margin: 6px 10px; font-size: 13px; color: #444; }
 .zadatak-svg svg { width: 100%; height: auto; display: block; max-height: 46vh; }
+/* F58: rucica na levoj ivici panela (povuci: sire/uze, dvoklik: podrazumevano) i uvecan prikaz crteza */
+.rucica-panela { flex: none; width: 10px; margin: 0 -5px; position: relative; z-index: 5; cursor: col-resize; touch-action: none; }
+.rucica-panela[hidden] { display: none; }
+.rucica-panela::after { content: ''; position: absolute; left: 3px; top: 50%; width: 4px; height: 44px; margin-top: -22px; border-radius: 2px; background: #5a6577; }
+.rucica-panela:hover::after, .rucica-panela:focus-visible::after, body.vuce-panel .rucica-panela::after { background: var(--akcent); }
+body.vuce-panel, body.vuce-panel * { cursor: col-resize !important; user-select: none; }
+.crtez-okvir { position: relative; }
+.zadatak-svg { cursor: zoom-in; }
+.uvecaj-dugme { position: absolute; right: 6px; top: 6px; background: rgba(255,255,255,.92); color: #111; border-color: #aaa; font-size: 12.5px; }
+.uvecanje { padding: 0; border: 1px solid var(--ivica); border-radius: 10px; width: calc(100vw - 24px); height: calc(var(--vvh, 100dvh) - 24px); max-width: none; max-height: none; background: #f7f7f2; color: #1a1a1a; overflow: hidden; }
+.uvecanje[open] { display: flex; flex-direction: column; }
+.uvecanje::backdrop { background: rgba(0,0,0,.6); }
+.uvecanje-traka { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 6px 10px; background: #e9e9e2; border-bottom: 1px solid #d9d9d0; }
+.uvecanje-traka .dugme { background: #fff; color: #111; border-color: #bbb; min-width: 34px; min-height: 32px; white-space: nowrap; }
+.uvecanje-naslov { font-size: 14px; }
+.uvecanje-pomoc { font-size: 12px; color: #5c5c55; margin-right: auto; }
+.uvecanje-zum { display: inline-flex; gap: 4px; }
+.uvecanje-prozor { flex: 1; position: relative; overflow: hidden; touch-action: none; cursor: grab; background: #ecece6; }
+.uvecanje-prozor.vuce { cursor: grabbing; }
+.uvecanje-slika { position: absolute; left: 0; top: 0; width: 100%; height: 100%; transform-origin: 0 0; background: #fff; box-shadow: 0 0 0 1px #d9d9d0; }
+.uvecanje-slika svg { width: 100%; height: 100%; max-height: none; display: block; }
 /* F50: sledeci korak na vrhu panela (vidi se bez skrolovanja), spisak svih koraka ispod crteza */
 .korak-sada { margin: 6px 10px 2px; padding: 6px 9px 7px; background: #e8f1fa; border-left: 3px solid #1c7fd6; border-radius: 0 6px 6px 0; font-size: 13px; line-height: 1.4; color: #1f1f1f; }
 .korak-sada[hidden] { display: none; }
@@ -190,6 +212,14 @@ button, input, select { font: inherit; color: inherit; }
 .sitno { font-size: 13px; color: var(--tiho); }
 
 /* Telefon: zadatak kao gornji panel preko platna, kompaktan donji panel sa horizontalnim skrolom */
+@media (max-width: 760px), (max-height: 500px) {
+  .rucica-panela { display: none; }
+  .uvecanje { width: 100vw; height: var(--vvh, 100dvh); margin: 0; inset: 0; border: 0; border-radius: 0; }
+  .uvecanje-traka { padding: 4px 6px; flex-wrap: nowrap; }
+  .uvecanje-naslov { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13px; }
+  .uvecanje-pomoc { display: none; }
+  .uvecanje-traka .dugme { min-height: 38px; min-width: 38px; }
+}
 @media (max-width: 760px) {
   .zadatak { position: absolute; left: 0; right: 0; top: 0; width: auto; max-width: none; max-height: 46%; border-left: 0; border-bottom: 2px solid var(--akcent); z-index: 4; }
   .traka { padding: 4px 6px; gap: 4px 6px; }

@@ -26,6 +26,7 @@
   const KOR = R('katalog/koraci.js');
   const OBJ = R('katalog/objasnjenja.js');
   const J = R('studio/jezik.js');
+  const PN = R('studio/panel.js');
 
   const $ = (id) => document.getElementById(id);
   /** Slojevi kako ih student vidi na dugmadima, i tip linije u oceni (grader) koji im odgovara. */
@@ -730,7 +731,7 @@
     } else if (ev.key === 'Escape') { unos.value = ''; prekiniKom(); }
   });
   document.addEventListener('keydown', (ev) => {
-    if (ev.target === unos || ev.target.tagName === 'INPUT' || ev.target.tagName === 'SELECT' || $('dnevnikDlg').open) return;
+    if (ev.target === unos || ev.target.tagName === 'INPUT' || ev.target.tagName === 'SELECT' || $('dnevnikDlg').open || $('uvecanjeDlg').open) return;   // F58: Esc u uvecanju zatvara samo uvecanje, komanda ostaje
     if (ev.key === 'F8') { ev.preventDefault(); prekidac('ortho'); return; }
     if (ev.key === 'F3') { ev.preventDefault(); prekidac('osnap'); return; }
     if (ev.key === 'F12') { ev.preventDefault(); prekidac('dyn'); return; }
@@ -796,9 +797,107 @@
   inIndeks.addEventListener('change', () => { const t = inIndeks.value.trim(); if (!t) return; S.indeks = t; ucitajVezbu(); osveziPrijavu(); });
 
   const panel = $('zadatak');
-  function prikaziZadatak(da) { panel.hidden = !da; $('btnZadatak').setAttribute('aria-pressed', String(da)); requestAnimationFrame(() => { osveziPlatno(); crtaj(); }); }
+  function prikaziZadatak(da) { panel.hidden = !da; $('rucicaPanela').hidden = !da; $('btnZadatak').setAttribute('aria-pressed', String(da)); requestAnimationFrame(() => { osveziPlatno(); crtaj(); }); }
   $('btnZadatak').onclick = () => prikaziZadatak(panel.hidden);
   $('zatvoriZadatak').onclick = () => prikaziZadatak(false);
+
+  // ------------------------------------------------------------ F58: sirina panela (rucica na levoj ivici, pamti se)
+  // Sirinu nose promenljive --panel-sirina i --panel-max na .radno (studio.css); na telefonu panel ima svoja pravila i rucice nema.
+  const radno = document.querySelector('.radno'), rucica = $('rucicaPanela');
+  const sirinaRadnog = () => radno.getBoundingClientRect().width;
+  const sirinaPanela = () => Math.round(panel.getBoundingClientRect().width);
+  /** Postavlja sirinu panela (px, u granicama) ili podrazumevanu (null); pamti je ako je pamti=true. */
+  function postaviSirinu(px, pamti) {
+    const w = px == null ? null : PN.sirina(px, sirinaRadnog());
+    if (w == null) { radno.style.removeProperty('--panel-sirina'); radno.style.removeProperty('--panel-max'); }
+    else { radno.style.setProperty('--panel-sirina', w + 'px'); radno.style.setProperty('--panel-max', 'none'); }
+    if (pamti) { if (w == null) localStorage.removeItem(PN.KLJUC); else upisi(PN.KLJUC, String(w)); }
+    rucica.setAttribute('aria-valuemin', String(PN.MIN)); rucica.setAttribute('aria-valuemax', String(PN.maks(sirinaRadnog())));
+    rucica.setAttribute('aria-valuenow', String(sirinaPanela()));
+    return w;
+  }
+  /** Zapamcena sirina, svedena na sadasnji prozor (posle promene velicine prozora ponovo se svodi). */
+  const primeniZapamcenu = () => postaviSirinu(PN.procitaj(localStorage.getItem(PN.KLJUC), sirinaRadnog()), false);
+  let rucVuca = null;
+  rucica.addEventListener('pointerdown', (ev) => {
+    if (ev.button !== 0) return;
+    ev.preventDefault();
+    rucVuca = { id: ev.pointerId, x: ev.clientX, w: sirinaPanela(), pomereno: false };
+    rucica.setPointerCapture(ev.pointerId); document.body.classList.add('vuce-panel');
+  });
+  rucica.addEventListener('pointermove', (ev) => {
+    if (!rucVuca || ev.pointerId !== rucVuca.id || (ev.clientX === rucVuca.x && !rucVuca.pomereno)) return;
+    rucVuca.pomereno = true; postaviSirinu(PN.prevuci(rucVuca.w, rucVuca.x, ev.clientX, sirinaRadnog()), false);
+  });
+  const pustiRucicu = (ev) => {
+    if (!rucVuca || ev.pointerId !== rucVuca.id) return;
+    const bilo = rucVuca.pomereno; rucVuca = null; document.body.classList.remove('vuce-panel');
+    if (bilo) postaviSirinu(sirinaPanela(), true);   // pamti se tek pravo povlacenje, ne obican klik na rucicu
+  };
+  rucica.addEventListener('pointerup', pustiRucicu); rucica.addEventListener('pointercancel', pustiRucicu);
+  rucica.addEventListener('dblclick', () => postaviSirinu(null, true));
+  rucica.addEventListener('keydown', (ev) => {
+    const w = sirinaPanela(), nova = { ArrowLeft: w + PN.KORAK, ArrowRight: w - PN.KORAK, Home: PN.MIN, End: PN.maks(sirinaRadnog()) }[ev.key];
+    if (nova == null) return;
+    ev.preventDefault(); ev.stopPropagation(); postaviSirinu(nova, true);
+  });
+
+  // ------------------------------------------------------------ F58: uvecan crtez zadatka (preko celog ekrana)
+  const uvDlg = $('uvecanjeDlg'), uvProzor = $('uvecanjeProzor'), uvSlika = $('uvecanjeSlika');
+  let uv = { s: 1, x: 0, y: 0 }, uvO = null;   // stanje zuma i okvir { W, H, cw, ch } (studio/panel.js)
+  const uvPrsti = new Map();   // jedan prst ili mis: pomeranje; dva prsta: zum i pomeranje
+  /** Meri prozor i daje slici velicinu celog crteza u njemu (po viewBox-u SVG-a). */
+  const uvOkvir = () => {
+    const r = uvProzor.getBoundingClientRect(), g = uvSlika.querySelector('svg'), vb = g && g.viewBox && g.viewBox.baseVal;
+    const o = PN.okvir(r.width, r.height, vb && vb.width, vb && vb.height);
+    uvSlika.style.width = o.cw + 'px'; uvSlika.style.height = o.ch + 'px';
+    return o;
+  };
+  const uvTacka = (ev) => { const r = uvProzor.getBoundingClientRect(); return { x: ev.clientX - r.left, y: ev.clientY - r.top }; };
+  const uvPrikazi = () => { uvSlika.style.transform = PN.transformacija(uv); };
+  const uvCeo = () => { uv = PN.ceo(uvO); uvPrikazi(); };
+  const uvPocetak = () => { uvO = uvOkvir(); uv = PN.pocetak(uvO); uvPrikazi(); };
+  const uvZum = (faktor, p) => { p = p || { x: uvO.W / 2, y: uvO.H / 2 }; uv = PN.zum(uv, faktor, p.x, p.y, uvO); uvPrikazi(); };
+  function otvoriUvecanje() {
+    const svg = $('zadatakSvg').innerHTML;
+    if (!svg.trim() || uvDlg.open) return;
+    uvSlika.innerHTML = svg;
+    $('uvecanjeNaslov').textContent = $('zadatakNaslov').textContent;
+    uvDlg.showModal();
+    uvPocetak();   // posle showModal: prozor tek tada ima meru
+  }
+  $('uvecajCrtez').addEventListener('click', otvoriUvecanje);
+  $('zadatakSvg').addEventListener('click', otvoriUvecanje);
+  $('zatvoriUvecanje').addEventListener('click', () => uvDlg.close());
+  uvDlg.addEventListener('click', (ev) => { if (ev.target === uvDlg) uvDlg.close(); });   // klik na tamnu pozadinu oko prozora
+  uvDlg.addEventListener('close', () => { uvSlika.innerHTML = ''; uvPrsti.clear(); uvProzor.classList.remove('vuce'); });
+  uvDlg.querySelectorAll('[data-zum]').forEach((b) => b.addEventListener('click', () => {
+    if (b.dataset.zum === 'ceo') uvCeo(); else uvZum(b.dataset.zum === 'vise' ? PN.ZUM_KORAK : 1 / PN.ZUM_KORAK);
+  }));
+  uvDlg.addEventListener('keydown', (ev) => {   // Esc zatvara sam dijalog (cancel); komandna linija ga ne dobija (cuvar u keydown iznad)
+    if (ev.key === '+' || ev.key === '=') uvZum(PN.ZUM_KORAK);
+    else if (ev.key === '-') uvZum(1 / PN.ZUM_KORAK);
+    else if (ev.key === '0') uvCeo();
+    else return;
+    ev.preventDefault();
+  });
+  uvProzor.addEventListener('wheel', (ev) => { ev.preventDefault(); uvZum(Math.exp(-ev.deltaY * 0.0015), uvTacka(ev)); }, { passive: false });
+  uvProzor.addEventListener('dblclick', (ev) => { if (uv.s > 1.01) uvCeo(); else uvZum(2.5, uvTacka(ev)); });
+  uvProzor.addEventListener('pointerdown', (ev) => {
+    if (ev.pointerType === 'mouse' && ev.button !== 0) return;
+    uvProzor.setPointerCapture(ev.pointerId); uvPrsti.set(ev.pointerId, uvTacka(ev)); uvProzor.classList.add('vuce');
+  });
+  uvProzor.addEventListener('pointermove', (ev) => {
+    if (!uvPrsti.has(ev.pointerId)) return;
+    const pre = [...uvPrsti.values()];
+    uvPrsti.set(ev.pointerId, uvTacka(ev));
+    const posle = [...uvPrsti.values()];
+    uv = posle.length >= 2 ? PN.stipanje(uv, pre.slice(0, 2), posle.slice(0, 2), uvO)
+      : PN.pomeri(uv, posle[0].x - pre[0].x, posle[0].y - pre[0].y, uvO);
+    uvPrikazi();
+  });
+  const pustiPrst = (ev) => { uvPrsti.delete(ev.pointerId); if (!uvPrsti.size) uvProzor.classList.remove('vuce'); };
+  uvProzor.addEventListener('pointerup', pustiPrst); uvProzor.addEventListener('pointercancel', pustiPrst);
 
   // ------------------------------------------------------------ auto-provera
   function predato() { return PK.predatoIzEntiteta(S.ent); }
@@ -1324,11 +1423,16 @@
     document.body.classList.toggle('tastatura', matchMedia('(pointer: coarse)').matches && [unos, dA, dB].includes(document.activeElement) && najvisa - h > 120);
     if (S.v) osveziPlatno();   // pre ucitane vezbe nema sta da se crta
   }
-  window.addEventListener('resize', () => { vidljivo(); osveziPlatno(); crtaj(); });
+  window.addEventListener('resize', () => {
+    vidljivo(); primeniZapamcenu();
+    if (uvDlg.open) uvPocetak();   // okretanje telefona ili nova velicina prozora: crtez se ponovo smesta
+    osveziPlatno(); crtaj();
+  });
   if (window.visualViewport) { window.visualViewport.addEventListener('resize', vidljivo); window.visualViewport.addEventListener('scroll', vidljivo); }
   unos.addEventListener('focus', vidljivo); unos.addEventListener('blur', vidljivo);
   vidljivo();
-  if (matchMedia(MALI_EKRAN).matches) panel.hidden = true, $('btnZadatak').setAttribute('aria-pressed', 'false');
+  if (matchMedia(MALI_EKRAN).matches) panel.hidden = true, rucica.hidden = true, $('btnZadatak').setAttribute('aria-pressed', 'false');
+  primeniZapamcenu();   // F58: zapamcena sirina panela
   // link/QR moze da nosi indeks i vezbu: index.html?indeks=2024/0123&vezba=V05
   const q = new URLSearchParams(location.search);
   // lokalno (fajl ili localhost): samoproba i ?api= za probu predaje; mora pre posaljiIzReda() ispod (TDZ)
@@ -1346,7 +1450,7 @@
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { pokusajReda = 0; posaljiIzReda(); } });
   window.addEventListener('pageshow', (e) => { if (e.persisted) { osveziPrijavu(); pokusajReda = 0; posaljiIzReda(); } });
   // ulaz za automatske provere (headless): window.cadlabStudio
-  window.cadlabStudio = { S, VERZIJA, postaviJezik, izborKlik, klikSloja, klikPogleda, osveziKorake, biraSada: () => M.biraSada(), uProzoruSada: (p) => M.uProzoruSada(p), pogresanSloj: () => G.pogresanSloj(S.ocekivano, predato()), vidljivo, potpisCrteza, potpisCrtezaStari, uklopiUzKarticu, prikaziPotvrdu, zumOkvir, zumSve, ocistiProveru, crtezIzmenjen, ponisti, razlika: () => S.proveraRazlika, predaj, tacka, pokreni, predato, paket, kljuc, okvirCrtanja, zaglavlje: () => zaglavljeStudija(), pregled: (p) => M.pregled(p, okvirPogleda(S.view, W() / 2, H() / 2, W(), H())), prozor: (p) => M.prozor(p), oceni: () => G.oceni(S.ocekivano, predato()), oceniKote: () => PK.oceniKoteStudija(S.ent, S.vezba, S.indeks), upisiIme, otvoriUredjivac, poljeNaEkranu, poljeZaglavljaNa, psvtKljuc: kljucPsvt, psvtStanje, psvtOceni, nedelja0ZaPaket, posaljiProfesoru, prijavaStudija, posaljiIzReda, osveziRed, stavkeReda };
+  window.cadlabStudio = { S, VERZIJA, postaviJezik, izborKlik, klikSloja, klikPogleda, osveziKorake, postaviSirinu, primeniZapamcenu, uvecanje: () => ({ otvoren: uvDlg.open, ...uv, okvir: uvO }), biraSada: () => M.biraSada(), uProzoruSada: (p) => M.uProzoruSada(p), pogresanSloj: () => G.pogresanSloj(S.ocekivano, predato()), vidljivo, potpisCrteza, potpisCrtezaStari, uklopiUzKarticu, prikaziPotvrdu, zumOkvir, zumSve, ocistiProveru, crtezIzmenjen, ponisti, razlika: () => S.proveraRazlika, predaj, tacka, pokreni, predato, paket, kljuc, okvirCrtanja, zaglavlje: () => zaglavljeStudija(), pregled: (p) => M.pregled(p, okvirPogleda(S.view, W() / 2, H() / 2, W(), H())), prozor: (p) => M.prozor(p), oceni: () => G.oceni(S.ocekivano, predato()), oceniKote: () => PK.oceniKoteStudija(S.ent, S.vezba, S.indeks), upisiIme, otvoriUredjivac, poljeNaEkranu, poljeZaglavljaNa, psvtKljuc: kljucPsvt, psvtStanje, psvtOceni, nedelja0ZaPaket, posaljiProfesoru, prijavaStudija, posaljiIzReda, osveziRed, stavkeReda };
   // samoproba sama otkuca resenje vezbe: ucitava se samo lokalno (fajl ili localhost), nikad sa javne adrese
   if (LOKALNO && /[?&]proba=1/.test(location.search)) { const sc = document.createElement('script'); sc.src = 'proba.js'; document.body.appendChild(sc); }
 })();

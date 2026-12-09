@@ -7,7 +7,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2314181f'/%3E%3Cpath d='M7 25V11h10v6h8v8z' fill='none' stroke='%234fb3ff' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E">
 <meta name="theme-color" content="#14181f">
 <title>cad-lab studio · tri projekcije</title>
-<link rel="stylesheet" href="studio.css?v=98ed09c005">
+<link rel="stylesheet" href="studio.css?v=0365803d00">
 </head>
 <body class="studio">
 <noscript><p style="padding:16px">cad-lab studio radi samo sa uključenim JavaScript-om. Uključi ga u podešavanjima pregledača, pa osveži stranicu.</p></noscript>
@@ -47,6 +47,7 @@
     <button id="sakrijOznake" type="button" class="dugme malo oznake-cip" hidden title="Ukloni crvene i narandžaste oznake provere sa platna">Oznake grešaka ×</button>
     <div id="ocena" class="ocena" hidden></div>
   </div>
+  <div id="rucicaPanela" class="rucica-panela" role="separator" aria-orientation="vertical" aria-controls="zadatak" aria-label="Širina panela Zadatak" tabindex="0" title="Povuci levo ili desno: širi ili uži panel Zadatak. Dvoklik vraća podrazumevanu širinu."></div>
   <aside id="zadatak" class="zadatak">
     <div class="zadatak-glava"><span id="zadatakNaslov"></span><button id="zatvoriZadatak" class="dugme malo" aria-label="Sakrij zadatak">×</button></div>
     <div id="korakSada" class="korak-sada" hidden>
@@ -60,7 +61,10 @@
     </details>
     <p id="zadatakCilj" class="cilj"></p>
     <button id="vratiScenu" type="button" class="dugme malo vrati-scenu" hidden title="Vraća crtež kakav je bio na početku vežbe">Vrati početni crtež</button>
-    <div id="zadatakSvg" class="zadatak-svg"></div>
+    <div class="crtez-okvir">
+      <div id="zadatakSvg" class="zadatak-svg" title="Klik: uvećan crtež preko celog ekrana"></div>
+      <button id="uvecajCrtez" type="button" class="dugme malo uvecaj-dugme" title="Crtež preko celog ekrana: točkić ili dva prsta za zum, povlačenje za pomeranje">Uvećaj ⤢</button>
+    </div>
     <details id="zadatakKoraci" class="panel-odeljak" open>
       <summary>Koraci do kraja vežbe <span id="koraciBroj" class="koraci-broj" title="Urađeni koraci / koraci sa proverom"></span></summary>
       <p class="panel-sitno">Kvačica stiže sama kad je taj deo nacrtan. Dodir na naslov otvara ili sklapa opis.</p>
@@ -159,6 +163,20 @@
   </div>
 </footer>
 
+<dialog id="uvecanjeDlg" class="uvecanje" aria-labelledby="uvecanjeNaslov">
+  <div class="uvecanje-traka">
+    <strong id="uvecanjeNaslov" class="uvecanje-naslov"></strong>
+    <span class="uvecanje-pomoc">Točkić ili dva prsta: zum · povuci: pomeri · Esc: zatvori</span>
+    <span class="uvecanje-zum" role="group" aria-label="Zum crteža">
+      <button type="button" class="dugme malo" data-zum="manje" aria-label="Umanji">−</button>
+      <button type="button" class="dugme malo" data-zum="vise" aria-label="Uvećaj">+</button>
+      <button type="button" class="dugme malo" data-zum="ceo" title="Ceo crtež u prozoru">Ceo crtež</button>
+    </span>
+    <button id="zatvoriUvecanje" type="button" class="dugme malo" aria-label="Zatvori uvećan crtež">×</button>
+  </div>
+  <div id="uvecanjeProzor" class="uvecanje-prozor"><div id="uvecanjeSlika" class="uvecanje-slika"></div></div>
+</dialog>
+
 <dialog id="dnevnikDlg" class="dlg">
   <h2>Predaja</h2>
   <div id="potvrdaPrijema" class="potvrda" role="status" aria-live="polite" hidden></div>
@@ -243,7 +261,7 @@
   </div>
 </dialog>
 
-<script src="cadlab.bundle.js?v=98ed09c005"></script>
-<script src="app.js?v=98ed09c005"></script>
+<script src="cadlab.bundle.js?v=0365803d00"></script>
+<script src="app.js?v=0365803d00"></script>
 </body>
 </html>
