@@ -17,6 +17,114 @@ const A = require('./acad');
 
 const w = (p) => String(p).replace(/\\/g, '/');
 
+const BRAVA_ACCORECONSOLE = path.join(os.tmpdir(), 'cadlab-accoreconsole.lock');
+const PAUZA_NIZ = new Int32Array(new SharedArrayBuffer(4));
+const pauzaMs = (ms) => { if (ms > 0) Atomics.wait(PAUZA_NIZ, 0, 0, ms); };
+
+function pidZiv(pid) {
+  const n = Number(pid);
+  if (!Number.isSafeInteger(n) || n <= 0) return false;
+  try { process.kill(n, 0); return true; }
+  catch (e) { return e && e.code === 'EPERM'; }
+}
+
+/**
+ * Gasi celo procesno podstablo zadatog PID-a na Windowsu:
+ *  1) taskkill /F /T /PID <pid> — ako je koren (accoreconsole.exe) jos ziv;
+ *  2) ciscenje sirocadi sa ParentProcessId=<pid> (npr. senddmp.exe CER dijalog koji prezivi
+ *     pad ili ETIMEDOUT kad spawnSync vec ubije samo direktnog potomka).
+ */
+function ugasiPodstablo(pid, opcije = {}) {
+  const n = Number(pid);
+  if (!Number.isSafeInteger(n) || n <= 0) return;
+  const plat = opcije.platform || process.platform;
+  const izvrsi = opcije.izvrsi || ((cmd, args, opts) => cp.spawnSync(cmd, args, opts));
+  if (plat === 'win32') {
+    try { izvrsi('taskkill', ['/F', '/T', '/PID', String(n)], { windowsHide: true, timeout: 10000, stdio: 'ignore' }); } catch (_) {}
+    try {
+      izvrsi('powershell', ['-NoProfile', '-Command',
+        'Get-CimInstance Win32_Process -Filter "ParentProcessId=' + n + '" -ErrorAction SilentlyContinue | ForEach-Object { taskkill /F /T /PID $_.ProcessId 2>$null | Out-Null }'],
+        { windowsHide: true, timeout: 10000, stdio: 'ignore' });
+    } catch (_) {}
+    return;
+  }
+  try { process.kill(n, 'SIGKILL'); } catch (_) {}
+}
+
+/**
+ * Medjuprocesna brava: na masini sme da radi najvise JEDAN accoreconsole.exe istovremeno.
+ * Paralelni testovi (node --test f45/f48/f49) i alati cekaju red umesto da otvore 3 AutoCAD-a
+ * odjednom (~14 GB virtuelne memorije -> OOM na 8 GB RAM). Mrtav PID u bravi se oslobadja sam.
+ */
+function saBravomAccoreconsole(fn, opcije = {}) {
+  const brava = opcije.brava || BRAVA_ACCORECONSOLE;
+  const cekanjeMs = opcije.cekanjeMs !== undefined ? opcije.cekanjeMs : 10 * 60 * 1000;
+  const korakMs = opcije.korakMs !== undefined ? opcije.korakMs : 150;
+  const maxStarostMs = opcije.maxStarostMs !== undefined ? opcije.maxStarostMs : 15 * 60 * 1000;
+  const proveriZiv = opcije.pidZiv || pidZiv;
+  const pocetak = Date.now();
+  let zakljucao = false;
+  fs.mkdirSync(path.dirname(brava), { recursive: true });
+  while (!zakljucao) {
+    try {
+      const fd = fs.openSync(brava, 'wx');
+      try { fs.writeFileSync(fd, JSON.stringify({ pid: process.pid, at: Date.now() })); } finally { fs.closeSync(fd); }
+      zakljucao = true;
+      break;
+    } catch (e) {
+      if (!e || e.code !== 'EEXIST') throw e;
+      let ukloni = false;
+      try {
+        const tekst = fs.readFileSync(brava, 'utf8');
+        const info = JSON.parse(tekst);
+        const starost = Date.now() - Number(info && info.at || 0);
+        if (!proveriZiv(info && info.pid) || starost > maxStarostMs) ukloni = true;
+      } catch (_) {
+        try { if (Date.now() - fs.statSync(brava).mtimeMs > 5000) ukloni = true; } catch (__) { ukloni = true; }
+      }
+      if (ukloni) {
+        try { fs.unlinkSync(brava); } catch (_) {}
+        continue;
+      }
+      if (Date.now() - pocetak >= cekanjeMs) {
+        throw new Error('accoreconsole brava zauzeta preko ' + Math.round(cekanjeMs / 1000) + ' s (' + brava + ')');
+      }
+      pauzaMs(korakMs);
+    }
+  }
+  try {
+    return fn();
+  } finally {
+    try {
+      const info = JSON.parse(fs.readFileSync(brava, 'utf8'));
+      if (info && Number(info.pid) === process.pid) fs.unlinkSync(brava);
+    } catch (_) {}
+  }
+}
+
+/**
+ * Jedini bezbedan pokretac accoreconsole.exe u cad-lab-u:
+ *  - serijski kroz saBravomAccoreconsole (najvise 1 instanca istovremeno);
+ *  - pri timeoutu ili padu (r.error ili r.status !== 0) gasi celo procesno podstablo (ukljucujuci senddmp.exe).
+ */
+function pokreniAccoreconsole(cmd, args, opcije = {}) {
+  const izvrsi = opcije.spawnSync || cp.spawnSync;
+  const ugasi = opcije.ugasiPodstablo || ugasiPodstablo;
+  return saBravomAccoreconsole(() => {
+    const spawnOpts = {
+      env: { ...process.env, ...(opcije.env || {}) },
+      timeout: opcije.timeout || 200000,
+      maxBuffer: opcije.maxBuffer || 64 * 1024 * 1024,
+      windowsHide: true,
+    };
+    if (opcije.encoding !== undefined) spawnOpts.encoding = opcije.encoding;
+    if (opcije.cwd !== undefined) spawnOpts.cwd = opcije.cwd;
+    const r = izvrsi(cmd, args, spawnOpts);
+    if (r && r.pid && (r.error || r.status !== 0)) ugasi(r.pid);
+    return r;
+  }, opcije);
+}
+
 /** Putanja do accoreconsole.exe: env CADLAB_ACCORECONSOLE, pa pod "C:/Program Files/Autodesk" svaka
  *  "AutoCAD <verzija>" sa accoreconsole.exe (novije verzije prve). Testovi koriste parametar koren da ne
  *  zavise od ovog tela. Vraca null kad ga nema. */
@@ -66,10 +174,10 @@ function dwgDoDxf(dwgPutanja, radniFolder, opcije = {}) {
   const dxfIzlaz = path.join(radniFolder, ime + '.dwg.dxf');
   const scrPutanja = path.join(radniFolder, ime + '.dwg.scr');
   fs.writeFileSync(scrPutanja, skriptaZaKonverziju(dwgPutanja, dxfIzlaz));
-  // spawnSync (ne execFileSync): accoreconsole ponekad izadje sa nenula kodom i posle uspeha —
+  // spawnSync kroz zajednicki pokretac: max 1 accoreconsole + gasenje podstabla pri timeoutu/padu;
   // uspeh se sudi po tome da li je DXF napravljen, ne po izlaznom kodu
   const pokreni = opcije.pokreni || ((cmd, args, env) => {
-    const r = cp.spawnSync(cmd, args, { env: { ...process.env, ...env }, timeout: opcije.timeout || 200000, maxBuffer: 64 * 1024 * 1024, encoding: 'utf8' });
+    const r = pokreniAccoreconsole(cmd, args, { env, timeout: opcije.timeout || 200000, encoding: 'utf8' });
     if (r.error) throw r.error;
     return String(r.stdout || '') + String(r.stderr || '');
   });
@@ -136,7 +244,7 @@ function citajVarDwg(dwgPutanja, varImena, opcije = {}) {
   const scrPutanja = path.join(radniFolder, ime + '.var.scr');
   fs.writeFileSync(scrPutanja, skriptaZaVar(dwgPutanja, varImena, txtIzlaz));
   const pokreni = opcije.pokreni || ((cmd, args, env) => {
-    const r = cp.spawnSync(cmd, args, { env: { ...process.env, ...env }, timeout: opcije.timeout || 200000, maxBuffer: 64 * 1024 * 1024, encoding: 'utf8' });
+    const r = pokreniAccoreconsole(cmd, args, { env, timeout: opcije.timeout || 200000, encoding: 'utf8' });
     if (r.error) throw r.error;
     return String(r.stdout || '') + String(r.stderr || '');
   });
@@ -202,4 +310,4 @@ function dodajPoreklo(rezultat, dwgPutanja, opcije = {}) {
   return r;
 }
 
-module.exports = { nadjiAccoreconsole, skriptaZaKonverziju, dwgDoDxf, proveriDwg, skriptaZaVar, citajVarDwg, proveriPorekloDwg, tdcreateDatum, opisPorekla, dodajPoreklo };
+module.exports = { nadjiAccoreconsole, ugasiPodstablo, saBravomAccoreconsole, pokreniAccoreconsole, skriptaZaKonverziju, dwgDoDxf, proveriDwg, skriptaZaVar, citajVarDwg, proveriPorekloDwg, tdcreateDatum, opisPorekla, dodajPoreklo };

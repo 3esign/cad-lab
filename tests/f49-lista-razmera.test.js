@@ -93,8 +93,8 @@ function pokreni(ime, redovi_, obrada) {
     const fajl = (n) => win(path.join(rad, n + '.pdf'));
     const scr = path.join(rad, ime + '.scr');
     fs.writeFileSync(scr, redovi_.map((r) => r.replace(/<PDF:([\w-]+)>/g, (_, n) => fajl(n))).join('\n') + '\n');
-    const r = cp.spawnSync(accore, ['/i', win(sablon), '/s', win(scr), '/l', 'en-US', '/isolate', 'svemir-f49-' + process.pid + '-' + ime, win(path.join(rad, 'acad-user'))],
-      { env: { ...process.env, MSYS2_ARG_CONV_EXCL: '*' }, timeout: 200000, maxBuffer: 64 << 20, cwd: rad });
+    const r = DWG.pokreniAccoreconsole(accore, ['/i', win(sablon), '/s', win(scr), '/l', 'en-US', '/isolate', 'svemir-f49-' + process.pid + '-' + ime, win(path.join(rad, 'acad-user'))],
+      { env: { MSYS2_ARG_CONV_EXCL: '*' }, timeout: 200000, maxBuffer: 64 << 20, cwd: rad });
     const ispis = Buffer.concat([r.stdout || Buffer.alloc(0)]).toString('utf16le').replace(/\r/g, '');
     return obrada({ ispis, pdf: (n) => duziIzPdf(fajl(n), ispis) });
   } finally { try { fs.rmSync(rad, { recursive: true, force: true }); } catch (_) { /* Windows ponekad drzi profil */ } }

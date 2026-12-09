@@ -182,8 +182,8 @@ function stampajIMeri(ime, redovi) {
   const win = (p) => path.resolve(p).split('/').join(path.sep);
   const pdf = win(path.join(rad, ime + '.pdf')), scr = path.join(rad, ime + '.scr');
   fs.writeFileSync(scr, redovi.map((r) => r === '<PDF>' ? pdf : r).join('\n') + '\n');
-  const r = cp.spawnSync(accore, ['/i', win(sablon), '/s', win(scr), '/l', 'en-US', '/isolate', 'svemir-f45-' + process.pid + '-' + ime, win(path.join(rad, 'acad-user'))],
-    { env: { ...process.env, MSYS2_ARG_CONV_EXCL: '*' }, timeout: 200000, maxBuffer: 64 << 20, cwd: rad });
+  const r = DWG.pokreniAccoreconsole(accore, ['/i', win(sablon), '/s', win(scr), '/l', 'en-US', '/isolate', 'svemir-f45-' + process.pid + '-' + ime, win(path.join(rad, 'acad-user'))],
+    { env: { MSYS2_ARG_CONV_EXCL: '*' }, timeout: 200000, maxBuffer: 64 << 20, cwd: rad });
   assert.ok(fs.existsSync(pdf), 'AutoCAD nije napravio PDF\n' + Buffer.concat([r.stdout || Buffer.alloc(0)]).toString('utf16le').slice(-1500));
   const b = fs.readFileSync(pdf), s = b.toString('latin1');
   const kutija = /MediaBox\s*\[\s*([\d.]+)\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)\s*\]/.exec(s).slice(1).map(Number);

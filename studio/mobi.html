@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="sr-Latn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="description" content="Mobi CAD: slobodno crtanje prstom na telefonu nad jezgrom cad-lab studija, sa beleskama za povratnu informaciju.">
+<meta name="theme-color" content="#14181f">
+<title>Mobi CAD · cad-lab</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2314181f'/%3E%3Cpath d='M7 25V11h10v6h8v8z' fill='none' stroke='%234fb3ff' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="mobi.css?v=dd87460df4">
+</head>
+<body>
+<header class="gore" id="gore">
+  <span class="logo">Mobi CAD</span>
+  <button class="d fb" id="fbOtvori" title="Tvoje beleške i slanje Svemiru">Feedback <b id="fbBroj">0</b></button>
+  <button class="d ikona" id="vrati" title="Vrati (Ctrl+Z)" aria-label="Vrati">↶</button>
+  <button class="d ikona" id="ponovi" title="Ponovi (Ctrl+Y)" aria-label="Ponovi">↷</button>
+  <button class="d ikona" id="ceo" title="Ceo crtež" aria-label="Ceo crtež">⤢</button>
+  <button class="d prek" id="pSnap" aria-pressed="true" title="Objektne tačke: kraj, sredina, centar, kvadrant, presek">Snap</button>
+  <button class="d prek" id="pOrto" aria-pressed="false" title="Samo vodoravno i uspravno">Orto</button>
+  <button class="d prek" id="pMreza" aria-pressed="true" title="Mreža i hvatanje za mrežu">Mreža</button>
+  <button class="d ikona" id="meniOtvori" aria-label="Meni" title="Meni">⋯</button>
+</header>
+
+<main class="platno-okvir">
+  <canvas id="platno" aria-label="Platno za crtanje"></canvas>
+  <div class="ocitavanje" id="ocitavanje" hidden></div>
+</main>
+
+<section class="dole">
+  <div class="status"><span id="upit">Izaberi alat dole.</span><span class="koord" id="koord"></span></div>
+  <form class="unos-red" id="unosForma" autocomplete="off">
+    <input id="unos" type="text" inputmode="text" enterkeyhint="done" spellcheck="false" placeholder="30 pa prst za smer · @dx,dy · 50<30" aria-label="Unos mere">
+    <button class="d" type="submit" id="unosOk">↵</button>
+    <button class="d" type="button" id="gotovo">Gotovo</button>
+    <button class="d" type="button" id="otkazi">Otkaži</button>
+  </form>
+  <nav class="alati" id="alati" aria-label="Alati">
+    <button class="alat" data-alat="izbor"><span>⬚</span>Izbor</button>
+    <button class="alat" data-alat="linija"><span>╱</span>Linija</button>
+    <button class="alat" data-alat="pravougaonik"><span>▭</span>Pravoug.</button>
+    <button class="alat" data-alat="krug"><span>◯</span>Krug</button>
+    <button class="alat" data-alat="luk"><span>◠</span>Luk</button>
+    <button class="alat" data-alat="pomeri"><span>✥</span>Pomeri</button>
+    <button class="alat" data-alat="kopiraj"><span>⧉</span>Kopiraj</button>
+    <button class="alat akcija" data-akcija="obrisi"><span>✕</span>Obriši</button>
+    <button class="alat" data-alat="mera"><span>↔</span>Mera</button>
+    <button class="alat beleska" data-alat="beleska"><span>✎</span>Beleška</button>
+  </nav>
+</section>
+
+<dialog id="belDlg" class="list">
+  <form method="dialog" id="belForma">
+    <h2 id="belNaslov">Beleška</h2>
+    <p class="tiho" id="belKontekst"></p>
+    <textarea id="belTekst" rows="4" placeholder="Šta ne valja, šta fali, šta bi bilo bolje…"></textarea>
+    <div class="red">
+      <button class="d" value="otkazi" type="button" id="belOtkazi">Otkaži</button>
+      <button class="d opasno" type="button" id="belObrisi" hidden>Obriši</button>
+      <button class="d naglasak" value="sacuvaj" type="submit" id="belSacuvaj">Sačuvaj</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="fbDlg" class="list visok">
+  <h2>Feedback za Svemir</h2>
+  <p class="tiho">Beleške ostaju na ovom uređaju dok ih ne pošalješ. Tapni belešku da je urediš, a 📍 da vidiš gde je.</p>
+  <ol id="fbLista" class="fb-lista"></ol>
+  <label class="tiho" for="fbUtisak">Opšti utisak</label>
+  <textarea id="fbUtisak" rows="3" placeholder="Kako ti se crta? Šta prvo da popravimo?"></textarea>
+  <div class="red">
+    <button class="d naglasak" type="button" id="fbPosalji">Pošalji Svemiru</button>
+    <button class="d" type="button" id="fbKopiraj">Kopiraj tekst</button>
+    <button class="d" type="button" id="fbJson">Preuzmi .json</button>
+  </div>
+  <p class="tiho" id="fbPoruka" role="status"></p>
+  <div class="red">
+    <button class="d opasno" type="button" id="fbIsprazni">Obriši sve beleške</button>
+    <button class="d" type="button" id="fbZatvori">Zatvori</button>
+  </div>
+</dialog>
+
+<dialog id="meniDlg" class="list">
+  <h2>Mobi CAD</h2>
+  <div class="kolona">
+    <button class="d" type="button" id="mDxf">Preuzmi crtež (.dxf za AutoCAD)</button>
+    <button class="d opasno" type="button" id="mNovo">Novi crtež (briše trenutni)</button>
+    <a class="d" href="index.html">Studio sa vežbama</a>
+    <button class="d" type="button" id="mPomoc">Kako se crta</button>
+    <button class="d" type="button" id="mZatvori">Zatvori</button>
+  </div>
+  <div id="pomoc" class="pomoc" hidden>
+    <p><b>Jedan prst</b> nišani: kursor je ispod prsta, lupa iznad. Tačka se upisuje kad <b>podigneš prst</b>. Žuti znak pokazuje snap (□ kraj, △ sredina, ○ centar, ◇ kvadrant, ✕ presek).</p>
+    <p><b>Dva prsta</b> pomeraju i zumiraju. U alatu Izbor i jedan prst pomera crtež, a tap bira objekat.</p>
+    <p><b>Tačna mera:</b> posle prve tačke upiši <code>50</code>, pa prstom pokaži smer: pregled je tačno 50 dugačak, a podizanje prsta ga upisuje. Može i <code>@30,20</code> (pomeraj), <code>50&lt;30</code> (dužina i ugao) ili <code>120,40</code> (tačka), pa ↵. Krug: upiši poluprečnik. Pravougaonik: <code>@širina,visina</code>.</p>
+    <p><b>Linija</b> se nastavlja dok ne pritisneš Gotovo. <b>Pomeri/Kopiraj</b>: izaberi objekte, pa bazna tačka i cilj.</p>
+    <p><b>Beleška</b>: tapni mesto na crtežu i napiši šta misliš. Feedback ih šalje Svemiru zajedno sa crtežom i dnevnikom poteza.</p>
+  </div>
+</dialog>
+
+<div class="tost" id="tost" role="status" hidden></div>
+<script src="cadlab.bundle.js?v=dd87460df4"></script>
+<script src="mobi.js?v=dd87460df4"></script>
+</body>
+</html>

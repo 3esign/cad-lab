@@ -145,9 +145,9 @@ function skriptaZaStudentskiDwg(o) {
   return L.join('\n');
 }
 
-/** Podrazumevani pokretac accoreconsole-a (isti princip kao predaja/dwg.js: spawnSync, /isolate sa userData folderom). */
+/** Podrazumevani pokretac accoreconsole-a (kroz zajednicku bravu i gasenje podstabla u predaja/dwg.js). */
 function podrazumevaniPokreni(cmd, args, env, timeout) {
-  const r = cp.spawnSync(cmd, args, { env: { ...process.env, ...env }, timeout: timeout || 300000, maxBuffer: 64 * 1024 * 1024, encoding: 'utf8' });
+  const r = DWG.pokreniAccoreconsole(cmd, args, { env, timeout: timeout || 300000, encoding: 'utf8' });
   if (r.error) throw r.error;
   return String(r.stdout || '') + String(r.stderr || '');
 }

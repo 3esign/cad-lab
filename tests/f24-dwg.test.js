@@ -83,3 +83,88 @@ test('proveriDwg bez accoreconsole-a na telu: greska kaze da DWG uvoz zahteva Au
   assert.equal(r.ispravan, false);
   assert.ok(r.greske[0].includes('accoreconsole nije nadjen'), r.greske[0]);
 });
+
+test('saBravomAccoreconsole: dva paralelna procesa se strogo serijski izvrsavaju (nikad 2 accoreconsole odjednom)', async () => {
+  const cp = require('child_process');
+  const os = require('os');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cadlab-brava-test-'));
+  const brava = path.join(dir, 'accore.lock');
+  const dwgMod = path.join(__dirname, '..', 'predaja', 'dwg.js').replace(/\\/g, '/');
+  const skript = `
+    const DWG = require(${JSON.stringify(dwgMod)});
+    const arr = new Int32Array(new SharedArrayBuffer(4));
+    const res = DWG.saBravomAccoreconsole(() => {
+      const a = Date.now();
+      Atomics.wait(arr, 0, 0, 220);
+      const b = Date.now();
+      return { a, b };
+    }, { brava: ${JSON.stringify(brava)}, korakMs: 25, cekanjeMs: 5000 });
+    process.stdout.write(JSON.stringify(res));
+  `;
+  const pusti = () => new Promise((resolve, reject) => {
+    const p = cp.spawn(process.execPath, ['-e', skript], { encoding: 'utf8' });
+    let out = '', err = '';
+    p.stdout.on('data', (d) => { out += d; });
+    p.stderr.on('data', (d) => { err += d; });
+    p.on('close', (code) => code === 0 ? resolve(JSON.parse(out)) : reject(new Error('exit ' + code + ': ' + err)));
+  });
+  try {
+    const [r1, r2] = await Promise.all([pusti(), pusti()]);
+    const [prvi, drugi] = r1.a <= r2.a ? [r1, r2] : [r2, r1];
+    assert.ok(drugi.a >= prvi.b - 5, `preklapanje brave: prvi [${prvi.a}, ${prvi.b}], drugi [${drugi.a}, ${drugi.b}]`);
+    assert.equal(fs.existsSync(brava), false, 'brava se brise posle izvrsenja');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('saBravomAccoreconsole: zastarela brava mrtvog PID-a se automatski oslobadja', () => {
+  const os = require('os');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cadlab-brava-mrtav-'));
+  const brava = path.join(dir, 'accore.lock');
+  try {
+    fs.writeFileSync(brava, JSON.stringify({ pid: 99999999, at: Date.now() }));
+    const v = DWG.saBravomAccoreconsole(() => 'ok', { brava, pidZiv: () => false, cekanjeMs: 1000 });
+    assert.equal(v, 'ok');
+    assert.equal(fs.existsSync(brava), false);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('pokreniAccoreconsole i ugasiPodstablo: gasi podstablo i sirocad na timeout/pad, ne dira cist izlaz 0', () => {
+  const os = require('os');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cadlab-tree-test-'));
+  const brava = path.join(dir, 'accore.lock');
+  try {
+    const ugaseni = [];
+    DWG.pokreniAccoreconsole('fake', [], {
+      brava,
+      spawnSync: () => ({ pid: 4100, status: 0, stdout: 'ok', stderr: '' }),
+      ugasiPodstablo: (pid) => ugaseni.push(pid),
+    });
+    assert.deepEqual(ugaseni, [], 'status 0 ne pokrece gasenje podstabla');
+
+    DWG.pokreniAccoreconsole('fake', [], {
+      brava,
+      spawnSync: () => ({ pid: 4101, status: null, error: Object.assign(new Error('ETIMEDOUT'), { code: 'ETIMEDOUT' }) }),
+      ugasiPodstablo: (pid) => ugaseni.push(pid),
+    });
+    DWG.pokreniAccoreconsole('fake', [], {
+      brava,
+      spawnSync: () => ({ pid: 4102, status: -536870911, stdout: '', stderr: '' }),
+      ugasiPodstablo: (pid) => ugaseni.push(pid),
+    });
+    assert.deepEqual(ugaseni, [4101, 4102], 'timeout i pad moraju ugasiti procesno podstablo');
+
+    const pozivi = [];
+    DWG.ugasiPodstablo(4101, { platform: 'win32', izvrsi: (cmd, args) => { pozivi.push([cmd, args]); } });
+    assert.equal(pozivi.length, 2);
+    assert.equal(pozivi[0][0], 'taskkill');
+    assert.deepEqual(pozivi[0][1], ['/F', '/T', '/PID', '4101']);
+    assert.equal(pozivi[1][0], 'powershell');
+    assert.ok(pozivi[1][1].join(' ').includes('ParentProcessId=4101'));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

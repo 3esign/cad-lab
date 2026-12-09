@@ -1,0 +1,73 @@
+/* cad-lab Mobi CAD — tamno platno kao Studio; prvo za dodir: dugmad ≥44 px, alati na dohvat palca */
+:root {
+  --poz: #14181f; --panel: #1c222c; --ivica: #2c3442; --tekst: #e6e9ee; --tiho: #8f99a8;
+  --akcent: #4fb3ff; --dobro: #4cd38a; --lose: #ff6b6b; --zuto: #ffd166;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; background: var(--poz); color: var(--tekst); overflow: hidden; overscroll-behavior: none; }
+/* --vvh/--vvt upisuje mobi.js iz visualViewport: tastatura telefona smanjuje vidljivi deo, pa unos ostaje iznad nje */
+body { position: fixed; left: 0; right: 0; top: var(--vvt, 0px); height: var(--vvh, 100dvh); display: flex; flex-direction: column;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); user-select: none; -webkit-user-select: none; }
+button, input, textarea { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--akcent); outline-offset: 2px; }
+
+.d { background: #263041; border: 1px solid var(--ivica); border-radius: 8px; padding: 0 12px; min-height: 40px; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; text-decoration: none; white-space: nowrap; }
+.d:active { filter: brightness(1.25); }
+.d.naglasak { background: var(--akcent); color: #05121d; border-color: var(--akcent); font-weight: 600; }
+.d.opasno { border-color: #6b2f35; color: #ffb3b3; }
+.d[disabled] { opacity: .4; }
+.ikona { min-width: 40px; padding: 0; font-size: 20px; }
+
+.gore { display: flex; gap: 6px; align-items: center; padding: 6px 8px; background: var(--panel); border-bottom: 1px solid var(--ivica);
+  overflow-x: auto; scrollbar-width: none; flex: none; }
+.gore::-webkit-scrollbar { display: none; }
+.logo { color: var(--akcent); font-weight: 600; margin-right: 4px; white-space: nowrap; }
+.prek { font-size: 14px; color: var(--tiho); }
+.prek[aria-pressed="true"] { color: var(--tekst); border-color: var(--akcent); background: #1d3550; }
+.fb { border-color: #6a5a24; color: var(--zuto); font-size: 14px; }
+.fb b { background: var(--zuto); color: #1a1505; border-radius: 10px; padding: 0 7px; font-size: 12px; }
+
+.platno-okvir { flex: 1; position: relative; min-height: 0; }
+#platno { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; display: block; cursor: crosshair; }
+.ocitavanje { position: absolute; pointer-events: none; background: rgba(20, 24, 31, .88); border: 1px solid var(--ivica); border-radius: 6px;
+  padding: 2px 7px; font-size: 13px; font-variant-numeric: tabular-nums; color: var(--akcent); white-space: nowrap; }
+
+.dole { flex: none; background: var(--panel); border-top: 1px solid var(--ivica); padding-bottom: env(safe-area-inset-bottom); }
+.status { display: flex; justify-content: space-between; gap: 8px; padding: 5px 10px 0; font-size: 14px; min-height: 24px; }
+#upit { color: var(--tekst); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#upit.greska { color: var(--lose); }
+.koord { color: var(--tiho); font-variant-numeric: tabular-nums; white-space: nowrap; font-size: 13px; }
+.unos-red { display: flex; gap: 6px; padding: 5px 8px; }
+#unos { flex: 1; min-width: 0; background: var(--poz); border: 1px solid var(--ivica); border-radius: 8px; padding: 0 10px; min-height: 40px;
+  font-size: 16px; /* 16 px: iOS Safari tada ne zumira stranu pri fokusu */ user-select: text; -webkit-user-select: text; }
+.unos-red .d { padding: 0 10px; }
+.alati { display: flex; gap: 4px; padding: 2px 6px 6px; overflow-x: auto; scrollbar-width: none; }
+.alati::-webkit-scrollbar { display: none; }
+.alat { flex: 1 0 64px; min-height: 56px; background: #20283a; border: 1px solid var(--ivica); border-radius: 10px; cursor: pointer;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 12px; color: var(--tiho); padding: 2px; }
+.alat span { font-size: 20px; line-height: 1.1; color: var(--tekst); }
+.alat[aria-pressed="true"] { border-color: var(--akcent); background: #1d3550; color: var(--tekst); }
+.alat.akcija span { color: var(--lose); }
+.alat.beleska span { color: var(--zuto); }
+
+dialog.list { background: var(--panel); color: var(--tekst); border: 1px solid var(--ivica); border-radius: 14px; padding: 14px;
+  width: min(560px, calc(100vw - 16px)); max-height: calc(var(--vvh, 100dvh) - 24px); overflow: auto; user-select: text; -webkit-user-select: text; }
+dialog::backdrop { background: rgba(0, 0, 0, .55); }
+dialog h2 { margin: 0 0 6px; font-size: 18px; }
+.tiho { color: var(--tiho); font-size: 13px; margin: 4px 0 8px; }
+dialog textarea { width: 100%; background: var(--poz); border: 1px solid var(--ivica); border-radius: 8px; padding: 8px; font-size: 16px; resize: vertical; }
+.red { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; margin-top: 10px; }
+.kolona { display: flex; flex-direction: column; gap: 8px; }
+.fb-lista { padding-left: 0; list-style: none; margin: 6px 0 10px; display: flex; flex-direction: column; gap: 6px; }
+.fb-lista li { display: flex; gap: 8px; align-items: flex-start; background: var(--poz); border: 1px solid var(--ivica); border-radius: 8px; padding: 6px 8px; }
+.fb-lista .n { background: var(--zuto); color: #1a1505; border-radius: 50%; min-width: 24px; height: 24px; display: grid; place-items: center; font-weight: 700; font-size: 13px; }
+.fb-lista .t { flex: 1; cursor: pointer; white-space: pre-wrap; word-break: break-word; }
+.fb-lista .m { color: var(--tiho); font-size: 12px; display: block; }
+.fb-lista .prazno { color: var(--tiho); justify-content: center; }
+.pomoc { font-size: 14px; line-height: 1.45; margin-top: 10px; border-top: 1px solid var(--ivica); }
+.pomoc code { background: var(--poz); padding: 0 4px; border-radius: 4px; }
+.tost { position: fixed; left: 50%; bottom: calc(var(--dole, 160px) + 10px); transform: translateX(-50%); background: #263041; border: 1px solid var(--akcent);
+  border-radius: 10px; padding: 8px 14px; font-size: 14px; z-index: 10; max-width: calc(100vw - 24px); text-align: center; }
+@media (max-width: 440px) { .logo { display: none; } .gore .prek { padding: 0 9px; } }
