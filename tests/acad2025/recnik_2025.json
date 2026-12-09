@@ -1,8 +1,20 @@
 {
  "izvor": "AutoCAD 2025 en-US: acad.cuix (UserDataCache/en-US/Support), accoreconsole sa acadiso.dwt, acad.pgp; tests/acad2025/meri-recnik.cjs",
  "accoreconsole": "Copyright 2024 Autodesk, Inc.  All rights reserved. (V.72.0.0)",
- "izmereno": "2026-12-08",
- "izlaz": "10441 znakova",
+ "pokretanja": {
+  "recnik": {
+   "status": 0,
+   "pad": false,
+   "prijavaZatvorena": true
+  },
+  "recnik-izbor": {
+   "status": null,
+   "pad": true,
+   "prijavaZatvorena": true
+  }
+ },
+ "izmereno": "2026-12-09",
+ "izlaz": "10477 znakova",
  "pojmova": 58,
  "dokaza": 106,
  "palo": [],

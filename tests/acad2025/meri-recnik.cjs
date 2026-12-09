@@ -11,6 +11,7 @@ const fs = require('fs'), path = require('path'), cp = require('child_process');
 const root = path.join(__dirname, '..', '..');
 const DWG = require(path.join(root, 'predaja', 'dwg.js'));
 const RECNIK = require(path.join(root, 'studio', 'recnik.js'));
+const CER = require('./cer.cjs');
 
 const radni = process.argv[2];
 if (!radni) { console.error('upotreba: node tests/acad2025/meri-recnik.cjs <radni-folder>'); process.exit(2); }
@@ -77,7 +78,9 @@ function pokreni(ime, redovi, rok) {
     { env: { ...process.env, MSYS2_ARG_CONV_EXCL: '*' }, timeout: rok, maxBuffer: 64 << 20, cwd: radni });
   const out = Buffer.concat([p.stdout || Buffer.alloc(0)]).toString('utf16le').replace(/\r/g, '').replace(/\0/g, '');
   fs.writeFileSync(path.join(radni, ime + '.txt'), out);
-  return { status: p.status, out };
+  // pad pri gasenju ne menja status (ostaje 0): trag je senddmp ovog pid-a; zabelezi ga i zatvori prozor prijave
+  const pad = CER.pospremiPad(p.pid);
+  return { status: p.status, out, pad };
 }
 const r = pokreni('recnik', L, 120000);
 // "?" u izboru objekata ispisuje sve nacine izbora, ali neispravan unos zaustavlja skriptu: zasebno, kratko, prekida se rokom
@@ -112,10 +115,15 @@ for (const d of dokazi) rez[kljuc(d)] = oceni(d);
 const verzija = (/AutoCAD Core Engine Console - ([^\n]+)/.exec(izlaz) || /Version Number: ([^\n]+)/.exec(izlaz) || [])[1] || null;
 const o = {
   izvor: 'AutoCAD 2025 en-US: acad.cuix (UserDataCache/en-US/Support), accoreconsole sa acadiso.dwt, acad.pgp; tests/acad2025/meri-recnik.cjs',
-  accoreconsole: verzija, izmereno: new Date().toISOString().slice(0, 10), izlaz: izlaz.length + ' znakova',
+  accoreconsole: verzija,
+  pokretanja: Object.fromEntries([['recnik', r], ['recnik-izbor', izbor]].map(([k, v]) => [k, { status: v.status, pad: v.pad.pao, prijavaZatvorena: v.pad.ugaseno.length === v.pad.senddmp.length && !v.pad.greska }])), izmereno: new Date().toISOString().slice(0, 10), izlaz: izlaz.length + ' znakova',
   pojmova: RECNIK.POJMOVI.length, dokaza: Object.keys(rez).length, palo: Object.entries(rez).filter(([, v]) => !v.ok).map(([k]) => k),
   dokazi: rez,
 };
 fs.writeFileSync(path.join(__dirname, 'recnik_2025.json'), JSON.stringify(o, null, 1) + '\n');
 console.log(`accoreconsole status ${r.status} · ${o.dokaza} dokaza · palo ${o.palo.length}`);
+for (const [k, v] of [['recnik', r], ['recnik-izbor', izbor]]) {
+  if (v.pad.pao) console.log(`  PAD ${k} (status ${v.status}${v.status === null ? ', prekinuto rokom' : ''}): AutoCAD je pao i pokrenuo prijavu pada (senddmp ${v.pad.senddmp.join(',')}); prozor prijave zatvoren: ${v.pad.ugaseno.join(',') || 'NE'}`);
+  if (v.pad.greska) console.log(`  PAD ${k}: ${v.pad.greska}`);
+}
 for (const k of o.palo) console.log('  PALO', k, JSON.stringify(rez[k].nadjeno));
