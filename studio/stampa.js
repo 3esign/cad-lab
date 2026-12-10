@@ -5,7 +5,12 @@
  * List A4 kao vektorski SVG u milimetrima papira (viewBox = mm, width/height u mm), crno na belom
  * (kao monochrome.ctb), debljine po sloju i crtice merene na papiru. Pregledac ga stampa ili cuva kao PDF;
  * stranu odredjuje @page (stilStrane). Polja i pojmovi su isti kao u AutoCAD-ovom dijalogu PLOT:
- * Paper size ISO A4, orijentacija, Plot area Extents (ceo crtez sa zaglavljem), Center the plot, Plot scale.
+ * Paper size ISO A4, orijentacija, Plot area Extents (samo crtez), Center the plot, Plot scale.
+ *
+ * F66: zaglavlje pripada listu, ne crtezu (kao u AutoCAD Layout-u: zaglavlje u paper space, crtez u viewportu).
+ * Uvek je iste velicine na papiru (90 mm, redovi 6 mm, tekst 2,5 mm) u donjem desnom uglu okvira, naslonjeno na traku,
+ * sa poljem RAZMERA koje se popunjava samo. Student ga moze iskljuciti. Razmeru bira samo crtez;
+ * crtez se centrira u delu lista koji zaglavlje ne zauzima (iznad zaglavlja ili levo od njega).
  *
  * Razmera vodi racuna o jedinici crteza: list 1:N znaci 1 mm papira = N mm stvarnosti.
  * Crtez u mm: 1 jedinica = 1 mm, pa je na papiru 1/N mm. Crtez u cm (V20): 1 jedinica = 10 mm, pa 10/N mm.
@@ -33,6 +38,10 @@ const DEBLJINE = Object.freeze({ VIDLJIVE: 0.5, NEVIDLJIVE: 0.25, OSE: 0.25, KOT
 /** Crtice na papiru (mm): nevidljive crtkano, ose crta-tacka. Iste su u svakoj razmeri (kao LTSCALE = N u AutoCAD-u). */
 const CRTICE = Object.freeze({ NEVIDLJIVE: [3, 1.5], OSE: [8, 1.5, 0.5, 1.5] });
 const FONT = 'Arial, Helvetica, sans-serif';
+/** Zaglavlje lista (F66), mm papira, isto u svakoj razmeri: sirina i kolone kao blok ZAGLAVLJE (core/dxf.js ZAG). */
+const ZAGLAVLJE = Object.freeze({ sirina: 90, red: 6, tekst: 2.5, kolona: 22, uvlaka: 1.5 });
+/** Polja zaglavlja na listu kad pozivalac ne da svoja. */
+const POLJA_LISTA = Object.freeze(['IME I PREZIME', 'INDEKS', 'VEZBA']);
 
 const fmt = (n) => (Math.abs(n) < 5e-4 ? '0' : String(+n.toFixed(3)));
 const bezXml = (t) => String(t).replace(/[<>&"]/g, (z) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' })[z]);
@@ -42,16 +51,37 @@ function mmNaPapiru(jedinica, n) { return (MM_PO_JEDINICI[jedinica] || 1) / n; }
 /** Isti list kako ga pise AutoCAD-ov PLOT: "1 mm = X units". */
 function jedinicaPoMm(jedinica, n) { return n / (MM_PO_JEDINICI[jedinica] || 1); }
 
-/** Deo lista na kome stoji crtez (mm papira, y nadole): unutar okvira, iznad trake, sa razmakom. */
-function poljeCrteza(orijentacija) {
-  const p = PAPIR[orijentacija] || PAPIR.uspravno;
-  return { x0: OKVIR.levo + RAZMAK, y0: OKVIR.gore + RAZMAK, x1: p.sirina - OKVIR.desno - RAZMAK, y1: p.visina - OKVIR.dole - TRAKA - RAZMAK };
+/** Visina zaglavlja lista (mm papira): IME, INDEKS, VEZBA i RAZMERA, po jedan red. */
+const visinaZaglavlja = (brojPolja = POLJA_LISTA.length + 1) => brojPolja * ZAGLAVLJE.red;
+
+/** Pravougaonik zaglavlja na listu (mm papira, y nadole): donji desni ugao okvira, na traci. */
+function mestoZaglavlja(orijentacija, brojPolja) {
+  const p = PAPIR[orijentacija] || PAPIR.uspravno, h = visinaZaglavlja(brojPolja);
+  const x1 = p.sirina - OKVIR.desno, y1 = p.visina - OKVIR.dole - TRAKA;
+  return { x0: x1 - ZAGLAVLJE.sirina, y0: y1 - h, x1, y1, sirina: ZAGLAVLJE.sirina, visina: h };
 }
+
+/**
+ * Delovi lista na kojima crtez moze da stoji (mm papira, y nadole): unutar okvira, iznad trake, sa razmakom.
+ * Bez zaglavlja to je jedan pravougaonik. Sa zaglavljem dva: pun sirine iznad zaglavlja i pun visine levo od njega;
+ * crtez staje ako staje u bar jedan.
+ */
+function poljaCrteza(orijentacija, saZaglavljem) {
+  const p = PAPIR[orijentacija] || PAPIR.uspravno;
+  const ceo = { x0: OKVIR.levo + RAZMAK, y0: OKVIR.gore + RAZMAK, x1: p.sirina - OKVIR.desno - RAZMAK, y1: p.visina - OKVIR.dole - TRAKA - RAZMAK };
+  if (!saZaglavljem) return [ceo];
+  const z = mestoZaglavlja(orijentacija);
+  return [{ ...ceo, y1: z.y0 - RAZMAK }, { ...ceo, x1: z.x0 - RAZMAK }];
+}
+/** Glavni deo lista za crtez (prvi iz poljaCrteza). */
+function poljeCrteza(orijentacija, saZaglavljem) { return poljaCrteza(orijentacija, saZaglavljem)[0]; }
+const staneU = (ob, k, q) => ob.sirina * k <= q.x1 - q.x0 + 1e-9 && ob.visina * k <= q.y1 - q.y0 + 1e-9;
 
 /** Sta se stampa: konacni objekti (pomocne prave XLINE i RAY nemaju kraj i ne stampaju se). */
 const zaStampu = (e) => !!e && !DOC.beskonacan(e) && ['LINE', 'CIRCLE', 'ARC', 'LWPOLYLINE', 'DIMENSION'].includes(e.type);
 
-/** Plot area Extents: obuhvat crteza i zaglavlja (zg iz core/dxf.js zaglavljeGeometrija), u jedinicama crteza. */
+/** Plot area Extents: obuhvat crteza u jedinicama crteza. Od F66 studio ne daje zg (zaglavlje je na listu, ne u crtezu);
+ *  zg (core/dxf.js zaglavljeGeometrija) dodaje zaglavlje kakvo je na platnu, kad to pozivalac izricito trazi. */
 function obuhvat(ent, zg) {
   let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity;
   const dodaj = (p) => { if (p && Number.isFinite(p.x) && Number.isFinite(p.y)) { a = Math.min(a, p.x); b = Math.min(b, p.y); c = Math.max(c, p.x); d = Math.max(d, p.y); } };
@@ -69,16 +99,16 @@ function obuhvat(ent, zg) {
   return a <= c ? { minx: a, miny: b, maxx: c, maxy: d, sirina: c - a, visina: d - b } : null;
 }
 
-/** Da li obuhvat staje u polje crteza lista u razmeri 1:n. */
-function staje(ob, jedinica, n, orijentacija) {
+/** Da li obuhvat staje na list u razmeri 1:n (sa zaglavljem: u deo iznad ili levo od zaglavlja). */
+function staje(ob, jedinica, n, orijentacija, saZaglavljem) {
   if (!ob) return true;
-  const k = mmNaPapiru(jedinica, n), p = poljeCrteza(orijentacija);
-  return ob.sirina * k <= p.x1 - p.x0 + 1e-9 && ob.visina * k <= p.y1 - p.y0 + 1e-9;
+  const k = mmNaPapiru(jedinica, n);
+  return poljaCrteza(orijentacija, saZaglavljem).some((q) => staneU(ob, k, q));
 }
 
 /** Najkrupnija razmera iz liste koja staje na list date orijentacije (null: ne staje ni u 1:100). */
-function najvecaRazmera(ob, jedinica, orijentacija) {
-  return RAZMERE.find((n) => staje(ob, jedinica, n, orijentacija)) || null;
+function najvecaRazmera(ob, jedinica, orijentacija, saZaglavljem) {
+  return RAZMERE.find((n) => staje(ob, jedinica, n, orijentacija, saZaglavljem)) || null;
 }
 
 /**
@@ -86,8 +116,8 @@ function najvecaRazmera(ob, jedinica, orijentacija) {
  * sirok crtez ide na polozen list, visok na uspravan.
  * @returns {{orijentacija:'uspravno'|'polozeno', n:number|null}}
  */
-function predlog(ob, jedinica) {
-  const u = najvecaRazmera(ob, jedinica, 'uspravno'), p = najvecaRazmera(ob, jedinica, 'polozeno');
+function predlog(ob, jedinica, saZaglavljem) {
+  const u = najvecaRazmera(ob, jedinica, 'uspravno', saZaglavljem), p = najvecaRazmera(ob, jedinica, 'polozeno', saZaglavljem);
   if (u == null && p == null) return { orijentacija: 'polozeno', n: null };
   if (u == null) return { orijentacija: 'polozeno', n: p };
   if (p == null) return { orijentacija: 'uspravno', n: u };
@@ -102,17 +132,28 @@ function stilStrane(orijentacija) {
 
 /**
  * List A4 kao SVG.
- * @param {{ent:object[], zaglavlje?:object, jedinica?:string, n:number, orijentacija?:string, oznaka?:string}} o
- *   zaglavlje: geometrija iz core/dxf.js zaglavljeGeometrija (ista kao na platnu i u DXF-u); oznaka: npr. "V20".
- * @returns {{svg:string, sirina:number, visina:number, staje:boolean, k:number, mera:{sirina:number, visina:number}|null}}
+ * @param {{ent:object[], zaglavlje?:object|boolean, jedinica?:string, n:number, orijentacija?:string, oznaka?:string}} o
+ *   zaglavlje: polja zaglavlja ({polja:[{natpis, vrednost}]}, npr. core/dxf.js zaglavljeGeometrija sa platna) ili true
+ *   za prazna polja; false/izostavljeno: list bez zaglavlja. Na listu se crta u svojoj stalnoj velicini (ZAGLAVLJE),
+ *   ne u velicini sa platna, uz polje RAZMERA. oznaka: npr. "V20".
+ * @returns {{svg:string, sirina:number, visina:number, staje:boolean, k:number, prazan:boolean, zaglavlje:object|null,
+ *   mera:{sirina:number, visina:number}|null}}
  */
 function list(o) {
   const orijentacija = o.orijentacija === 'polozeno' ? 'polozeno' : 'uspravno';
   const jedinica = MM_PO_JEDINICI[o.jedinica] ? o.jedinica : 'mm';
   const n = Number(o.n) > 0 ? Number(o.n) : 1;
-  const papir = PAPIR[orijentacija], polje = poljeCrteza(orijentacija);
-  const ent = (o.ent || []).filter(zaStampu), zg = o.zaglavlje || null;
-  const ob = obuhvat(ent, zg), k = mmNaPapiru(jedinica, n);
+  const papir = PAPIR[orijentacija];
+  const ent = (o.ent || []).filter(zaStampu);
+  const polja = !o.zaglavlje ? null : [
+    ...((o.zaglavlje.polja && o.zaglavlje.polja.length) ? o.zaglavlje.polja.map((p) => ({ natpis: p.natpis || p.oznaka || '', vrednost: p.vrednost || '' }))
+      : POLJA_LISTA.map((natpis) => ({ natpis, vrednost: '' }))),
+    { natpis: 'RAZMERA', vrednost: '1:' + n },
+  ];
+  const saZaglavljem = !!polja, ob = obuhvat(ent), k = mmNaPapiru(jedinica, n);
+  // deo lista za crtez: prvi u koji crtez staje (iznad zaglavlja, pa levo od njega); ako ne staje nigde, prvi
+  const kandidati = poljaCrteza(orijentacija, saZaglavljem);
+  const polje = (ob && kandidati.find((q) => staneU(ob, k, q))) || kandidati[0];
   // Center the plot: sredina obuhvata pada u sredinu polja crteza
   const cx = ob ? (ob.minx + ob.maxx) / 2 : 0, cy = ob ? (ob.miny + ob.maxy) / 2 : 0;
   const px = (polje.x0 + polje.x1) / 2, py = (polje.y0 + polje.y1) / 2;
@@ -152,19 +193,6 @@ function list(o) {
     }
     out.push('</g>');
   }
-  // --- zaglavlje (ista geometrija kao na platnu i u bloku ZAGLAVLJE u DXF-u)
-  if (zg) {
-    const bx = zg.baza.x, by = zg.baza.y, d = [];
-    d.push(`M${T({ x: bx, y: by })} L${T({ x: bx + zg.sirina, y: by })} L${T({ x: bx + zg.sirina, y: by + zg.visina })} L${T({ x: bx, y: by + zg.visina })} Z`);
-    for (let i = 1; i < zg.polja.length; i++) d.push(`M${T({ x: bx, y: by + zg.visina - i * zg.red })} L${T({ x: bx + zg.sirina, y: by + zg.visina - i * zg.red })}`);
-    out.push(`<g class="zaglavlje" stroke-width="${DEBLJINE.ZAGLAVLJE}"><path d="${d.join(' ')}"/>`);
-    for (const p of zg.polja) {
-      out.push(tekst(X(bx + zg.uvlaka), Y(by + p.y), p.natpis, zg.visinaTeksta * k, 0, 'start'));
-      if (p.vrednost) out.push(tekst(X(bx + zg.kolona), Y(by + p.y), p.vrednost, zg.visinaTeksta * k, 0, 'start'));
-    }
-    out.push('</g>');
-  }
-
   // --- okvir lista i traka sa razmerom i kontrolnom duzi
   const fx0 = OKVIR.levo, fy0 = OKVIR.gore, fx1 = papir.sirina - OKVIR.desno, fy1 = papir.visina - OKVIR.dole, ty = fy1 - TRAKA;
   const okvir = [`<rect class="okvir-lista" x="${fx0}" y="${fy0}" width="${fx1 - fx0}" height="${fy1 - fy0}" stroke-width="${DEBLJINE.OKVIR}"/>`,
@@ -172,10 +200,30 @@ function list(o) {
   const opis = `A4 · Razmera 1:${n} · crtež u ${jedinica}${o.oznaka ? ' · ' + o.oznaka : ''}`;
   okvir.push(tekst(fx0 + 3, fy1 - 3.8, opis, 2.5, 0, 'start'));
   const kx1 = fx1 - 5, kx0 = kx1 - KONTROLNA, ky = fy1 - 4;
-  const polja = [];
-  for (let i = 0; i < KONTROLNA / 10; i++) polja.push(`<rect x="${kx0 + i * 10}" y="${ky}" width="10" height="1.5"${i % 2 ? '' : ' fill="#000"'}/>`);
-  okvir.push(`<g class="kontrolna" stroke-width="0.18" data-mm="${KONTROLNA}">${polja.join('')}</g>`);
+  const kockice = [];
+  for (let i = 0; i < KONTROLNA / 10; i++) kockice.push(`<rect x="${kx0 + i * 10}" y="${ky}" width="10" height="1.5"${i % 2 ? '' : ' fill="#000"'}/>`);
+  okvir.push(`<g class="kontrolna" stroke-width="0.18" data-mm="${KONTROLNA}">${kockice.join('')}</g>`);
   okvir.push(tekst(kx0, ky - 1.4, `Kontrolna duž ${KONTROLNA} mm: izmeri lenjirom`, 1.8, 0, 'start'));
+
+  // --- zaglavlje lista (F66): stalna velicina na papiru, donji desni ugao okvira, na traci;
+  //     belo polje ga cuva od crteza koji ne staje (tada je poruka u dijalogu crvena)
+  let zaglavlje = null;
+  if (polja) {
+    const z = mestoZaglavlja(orijentacija, polja.length), d = [];
+    for (let i = 1; i < polja.length; i++) d.push(`M${fmt(z.x0)} ${fmt(z.y0 + i * ZAGLAVLJE.red)} H${fmt(z.x1)}`);
+    d.push(`M${fmt(z.x0 + ZAGLAVLJE.kolona - ZAGLAVLJE.uvlaka)} ${fmt(z.y0)} V${fmt(z.y1)}`);
+    const g = [`<g class="zaglavlje-lista" data-sirina="${fmt(z.sirina)}" data-visina="${fmt(z.visina)}">`,
+      `<rect x="${fmt(z.x0)}" y="${fmt(z.y0)}" width="${fmt(z.sirina)}" height="${fmt(z.visina)}" fill="#fff" stroke-width="${DEBLJINE.OKVIR}"/>`,
+      `<path d="${d.join(' ')}" stroke-width="${DEBLJINE.ZAGLAVLJE}"/>`];
+    polja.forEach((p, i) => {
+      const y = z.y0 + (i + 1) * ZAGLAVLJE.red - (ZAGLAVLJE.red - ZAGLAVLJE.tekst) / 2;
+      g.push(tekst(z.x0 + ZAGLAVLJE.uvlaka, y, p.natpis, ZAGLAVLJE.tekst, 0, 'start'));
+      if (p.vrednost) g.push(tekst(z.x0 + ZAGLAVLJE.kolona, y, p.vrednost, ZAGLAVLJE.tekst, 0, 'start'));
+    });
+    g.push('</g>');
+    okvir.push(g.join(''));
+    zaglavlje = { x: z.x0, y: z.y0, sirina: z.sirina, visina: z.visina, polja };
+  }
 
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" class="list-a4" width="${papir.sirina}mm" height="${papir.visina}mm" viewBox="0 0 ${papir.sirina} ${papir.visina}"`
     + ` data-razmera="${n}" data-orijentacija="${orijentacija}" data-jedinica="${jedinica}">`
@@ -183,7 +231,8 @@ function list(o) {
     + `<defs><clipPath id="poljeLista"><rect x="${fx0}" y="${fy0}" width="${fx1 - fx0}" height="${ty - fy0}"/></clipPath></defs>`
     + `<g fill="none" stroke="#000" stroke-linecap="butt" stroke-linejoin="miter">`
     + `<g clip-path="url(#poljeLista)">${out.join('')}</g>${okvir.join('')}</g></svg>`;
-  return { svg, sirina: papir.sirina, visina: papir.visina, staje: staje(ob, jedinica, n, orijentacija), k, mera: ob ? { sirina: ob.sirina * k, visina: ob.visina * k } : null };
+  return { svg, sirina: papir.sirina, visina: papir.visina, staje: staje(ob, jedinica, n, orijentacija, saZaglavljem), k, prazan: !ob, zaglavlje,
+    mera: ob ? { sirina: ob.sirina * k, visina: ob.visina * k } : null };
 }
 
 /** Tekst na listu: (x, y) je levi ili srednji kraj osnovne linije u mm papira, visina u mm, ugao u radijanima (svet, nagore). */
@@ -192,4 +241,4 @@ function tekst(x, y, s, visina, ugao, sidro) {
   return `<text x="${fmt(x)}" y="${fmt(y)}" font-family="${FONT}" font-size="${fmt(visina)}" text-anchor="${sidro}" fill="#000" stroke="none"${rot}>${bezXml(s)}</text>`;
 }
 
-module.exports = { PAPIR, OKVIR, TRAKA, RAZMAK, KONTROLNA, RAZMERE, MM_PO_JEDINICI, DEBLJINE, CRTICE, mmNaPapiru, jedinicaPoMm, poljeCrteza, zaStampu, obuhvat, staje, najvecaRazmera, predlog, stilStrane, list };
+module.exports = { PAPIR, OKVIR, TRAKA, RAZMAK, KONTROLNA, RAZMERE, MM_PO_JEDINICI, DEBLJINE, CRTICE, ZAGLAVLJE, mmNaPapiru, jedinicaPoMm, poljeCrteza, poljaCrteza, mestoZaglavlja, zaStampu, obuhvat, staje, najvecaRazmera, predlog, stilStrane, list };

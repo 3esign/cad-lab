@@ -1429,16 +1429,21 @@
   // ------------------------------------------------------------ F65: Štampa A4 (PLOT) i Preuzmi DXF
   // List je SVG u mm papira (studio/stampa.js); stampa ga pregledac: @page A4, sve ostalo sakriveno (studio.css, body.stampa).
   const stDlg = $('stampaDlg'), stRazmera = $('stampaRazmera');
-  const ST_IZBOR = { orijentacija: 'uspravno', n: 1, predlog: null };
+  // F66: zaglavlje je deo lista (kao u Layout-u), ne crteza; student ga ukljucuje i iskljucuje, izbor se pamti
+  const ST_KLJUC_ZAGLAVLJA = 'cadlab.stampa.zaglavlje';
+  const ST_IZBOR = { orijentacija: 'uspravno', n: 1, predlog: null, zaglavlje: localStorage.getItem(ST_KLJUC_ZAGLAVLJA) !== '0' };
   for (const n of ST.RAZMERE) { const o = document.createElement('option'); o.value = String(n); o.textContent = '1:' + n; stRazmera.appendChild(o); }
   /** Sta ide na list i u DXF: isto pravilo kao crtez predaje (LINE, CIRCLE, ARC, kote; bez pomocnih pravih). */
   const izlaz = () => PK.zaIzlaz(S.ent);
-  const listStampe = () => ST.list({ ent: izlaz(), zaglavlje: zaglavljeStudija(), jedinica: jedinica(), n: ST_IZBOR.n, orijentacija: ST_IZBOR.orijentacija, oznaka: S.vezba });
+  const listStampe = () => ST.list({ ent: izlaz(), zaglavlje: ST_IZBOR.zaglavlje ? zaglavljeStudija() : false, jedinica: jedinica(), n: ST_IZBOR.n, orijentacija: ST_IZBOR.orijentacija, oznaka: S.vezba });
+  /** Predlog razmere i orijentacije: Extents samo po crtezu (zaglavlje ne menja razmeru), list sa zaglavljem ili bez. */
+  const predlogStampe = () => ST.predlog(ST.obuhvat(izlaz()), jedinica(), ST_IZBOR.zaglavlje);
   const broj = (x) => String(+x.toFixed(2)).replace('.', ',');
   function osveziStampu() {
     const l = listStampe(), j = jedinica(), n = ST_IZBOR.n;
     stRazmera.value = String(n);
     stDlg.querySelectorAll('[data-orijentacija]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.orijentacija === ST_IZBOR.orijentacija)));
+    stDlg.querySelectorAll('[data-zaglavlje]').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.zaglavlje === 'da') === ST_IZBOR.zaglavlje)));
     $('stampaPapir').textContent = ST_IZBOR.orijentacija === 'polozeno' ? 'ISO A4 (297.00 × 210.00 MM)' : 'ISO A4 (210.00 × 297.00 MM)';
     $('stampaPregled').innerHTML = l.svg;
     $('stampaPregled').classList.toggle('polozeno', ST_IZBOR.orijentacija === 'polozeno');
@@ -1447,20 +1452,29 @@
     $('stampaJedinica').textContent = `Crtež je u ${j}: 1 jedinica = ${ST.MM_PO_JEDINICI[j]} mm. U razmeri 1:${n} je 1 jedinica na papiru ${broj(ST.mmNaPapiru(j, n))} mm. U AutoCAD-u je to „1 mm = ${broj(ST.jedinicaPoMm(j, n))} units“.`;
     const el = $('stampaStaje');
     el.classList.toggle('lose', !l.staje);
-    el.textContent = !l.mera ? 'Crtež je prazan: na listu je samo zaglavlje.'
-      : l.staje ? `Crtež sa zaglavljem na papiru: ${broj(l.mera.sirina)} × ${broj(l.mera.visina)} mm. Staje na list.`
+    el.textContent = l.prazan ? 'Crtež je prazan. Nacrtaj nešto ili pritisni Zum E da vidiš šta je na platnu.'
+      : l.staje ? `Crtež na papiru: ${broj(l.mera.sirina)} × ${broj(l.mera.visina)} mm. Staje na list${ST_IZBOR.zaglavlje ? ' pored zaglavlja' : ''}.`
         : `Crtež ne staje na list u 1:${n} (${broj(l.mera.sirina)} × ${broj(l.mera.visina)} mm). Izaberi sitniju razmeru${p && p.n ? ` (npr. 1:${p.n})` : ''} ili drugu orijentaciju.`;
     return l;
   }
   function otvoriStampu() {
-    const ob = ST.obuhvat(izlaz(), zaglavljeStudija()), p = ST.predlog(ob, jedinica());
+    const p = predlogStampe();
     ST_IZBOR.predlog = p; ST_IZBOR.orijentacija = p.orijentacija; ST_IZBOR.n = p.n || ST.RAZMERE[ST.RAZMERE.length - 1];
     osveziStampu();
     if (!stDlg.open) stDlg.showModal();
-    zapisi('stampa-dijalog', { predlog: p, jedinica: jedinica() });
+    zapisi('stampa-dijalog', { predlog: p, jedinica: jedinica(), zaglavlje: ST_IZBOR.zaglavlje });
   }
   stRazmera.addEventListener('change', () => { ST_IZBOR.n = Number(stRazmera.value); osveziStampu(); });
   stDlg.querySelectorAll('[data-orijentacija]').forEach((b) => b.addEventListener('click', () => { ST_IZBOR.orijentacija = b.dataset.orijentacija; osveziStampu(); }));
+  /** Zaglavlje na listu: ukljuci/iskljuci, pamti se; razmera koju je student izabrao ostaje, predlog se preracuna. */
+  function postaviZaglavljeLista(da) {
+    ST_IZBOR.zaglavlje = !!da;
+    upisi(ST_KLJUC_ZAGLAVLJA, da ? '1' : '0');
+    ST_IZBOR.predlog = predlogStampe();
+    zapisi('stampa-zaglavlje', { zaglavlje: ST_IZBOR.zaglavlje });
+    return osveziStampu();
+  }
+  stDlg.querySelectorAll('[data-zaglavlje]').forEach((b) => b.addEventListener('click', () => postaviZaglavljeLista(b.dataset.zaglavlje === 'da')));
   /** List u stranu za stampu: SVG u #listZaStampu, @page A4 u orijentaciji, body.stampa sakriva studio. */
   function pripremiStampu() {
     const l = listStampe();
@@ -1469,7 +1483,7 @@
     if (!st) { st = document.createElement('style'); st.id = 'stranaStampe'; document.head.appendChild(st); }
     st.textContent = ST.stilStrane(ST_IZBOR.orijentacija);
     document.body.classList.add('stampa');
-    zapisi('stampa', { razmera: ST_IZBOR.n, orijentacija: ST_IZBOR.orijentacija, jedinica: jedinica(), staje: l.staje });
+    zapisi('stampa', { razmera: ST_IZBOR.n, orijentacija: ST_IZBOR.orijentacija, jedinica: jedinica(), staje: l.staje, zaglavlje: ST_IZBOR.zaglavlje });
     return l;
   }
   function zavrsiStampu() { document.body.classList.remove('stampa'); }
@@ -1541,7 +1555,7 @@
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { pokusajReda = 0; posaljiIzReda(); } });
   window.addEventListener('pageshow', (e) => { if (e.persisted) { osveziPrijavu(); pokusajReda = 0; posaljiIzReda(); } });
   // ulaz za automatske provere (headless): window.cadlabStudio
-  window.cadlabStudio = { S, VERZIJA, stampa: { otvori: otvoriStampu, list: listStampe, pripremi: pripremiStampu, zavrsi: zavrsiStampu, izbor: ST_IZBOR, osvezi: osveziStampu }, preuzmiDxf, postaviJezik, izborKlik, klikSloja, klikPogleda, osveziKorake, postaviSirinu, primeniZapamcenu, uvecanje: () => ({ otvoren: uvDlg.open, ...uv, okvir: uvO }), biraSada: () => M.biraSada(), uProzoruSada: (p) => M.uProzoruSada(p), pogresanSloj: () => G.pogresanSloj(S.ocekivano, predato()), vidljivo, potpisCrteza, potpisCrtezaStari, uklopiUzKarticu, prikaziPotvrdu, zumOkvir, zumSve, ocistiProveru, crtezIzmenjen, ponisti, razlika: () => S.proveraRazlika, predaj, tacka, pokreni, predato, paket, kljuc, okvirCrtanja, zaglavlje: () => zaglavljeStudija(), pregled: (p) => M.pregled(p, okvirPogleda(S.view, W() / 2, H() / 2, W(), H())), prozor: (p) => M.prozor(p), oceni: () => G.oceni(S.ocekivano, predato()), oceniKote: () => PK.oceniKoteStudija(S.ent, S.vezba, S.indeks), upisiIme, otvoriUredjivac, poljeNaEkranu, poljeZaglavljaNa, psvtKljuc: kljucPsvt, psvtStanje, psvtOceni, nedelja0ZaPaket, posaljiProfesoru, prijavaStudija, posaljiIzReda, osveziRed, stavkeReda };
+  window.cadlabStudio = { S, VERZIJA, stampa: { otvori: otvoriStampu, list: listStampe, pripremi: pripremiStampu, zavrsi: zavrsiStampu, izbor: ST_IZBOR, osvezi: osveziStampu, zaglavlje: postaviZaglavljeLista }, preuzmiDxf, postaviJezik, izborKlik, klikSloja, klikPogleda, osveziKorake, postaviSirinu, primeniZapamcenu, uvecanje: () => ({ otvoren: uvDlg.open, ...uv, okvir: uvO }), biraSada: () => M.biraSada(), uProzoruSada: (p) => M.uProzoruSada(p), pogresanSloj: () => G.pogresanSloj(S.ocekivano, predato()), vidljivo, potpisCrteza, potpisCrtezaStari, uklopiUzKarticu, prikaziPotvrdu, zumOkvir, zumSve, ocistiProveru, crtezIzmenjen, ponisti, razlika: () => S.proveraRazlika, predaj, tacka, pokreni, predato, paket, kljuc, okvirCrtanja, zaglavlje: () => zaglavljeStudija(), pregled: (p) => M.pregled(p, okvirPogleda(S.view, W() / 2, H() / 2, W(), H())), prozor: (p) => M.prozor(p), oceni: () => G.oceni(S.ocekivano, predato()), oceniKote: () => PK.oceniKoteStudija(S.ent, S.vezba, S.indeks), upisiIme, otvoriUredjivac, poljeNaEkranu, poljeZaglavljaNa, psvtKljuc: kljucPsvt, psvtStanje, psvtOceni, nedelja0ZaPaket, posaljiProfesoru, prijavaStudija, posaljiIzReda, osveziRed, stavkeReda };
   // samoproba sama otkuca resenje vezbe: ucitava se samo lokalno (fajl ili localhost), nikad sa javne adrese
   if (LOKALNO && /[?&]proba=1/.test(location.search)) { const sc = document.createElement('script'); sc.src = 'proba.js'; document.body.appendChild(sc); }
 })();

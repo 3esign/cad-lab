@@ -103,14 +103,16 @@ test('f65 list nosi okvir ISO 5457, traku sa razmerom i kontrolnu duz od 50 mm; 
   assert.equal(ST.stilStrane('polozeno'), '@page { size: A4 landscape; margin: 0; }');
 });
 
-test('f65 zaglavlje na listu: ista geometrija kao na platnu i u DXF-u, tekst u razmeri', () => {
+test('f65 zaglavlje na listu: polja sa platna (IME, INDEKS, VEZBA), tekst 2,5 mm', () => {
   const ent = [L(0, 0, 100, 0)];
   const zg = DXF.zaglavljeGeometrija(PK.zaglavljePaketa('125/26', 'V16', 'Ana Anić'), ent);
   const l = ST.list({ ent, zaglavlje: zg, jedinica: 'mm', n: 1 });
   assert.match(l.svg, /font-size="2.5"[^>]*>IME I PREZIME</);
   assert.match(l.svg, />Ana Anić</);
-  assert.ok(blizu(l.mera.sirina, 100));                     // zaglavlje 90 mm je uze od crteza
-  assert.ok(blizu(l.mera.visina, 15 + 18));                 // 15 mm razmak + 3 reda po 6 mm
+  assert.ok(blizu(l.mera.sirina, 100));
+  // F66 (Semir, 11.12.2026): zaglavlje je deo lista, ne crteza, pa vise nije u Extents (ranije: visina 15 + 18 mm).
+  // Stalnu velicinu, mesto i prekidac proverava tests/f66-zaglavlje-lista.test.js.
+  assert.ok(blizu(l.mera.visina, 0));
 });
 
 test('f65 Preuzmi DXF = crtez.dxf iz .cadpack (jedan izvor); slobodan crtez u cm nosi $INSUNITS 5 i uvecano zaglavlje', () => {
