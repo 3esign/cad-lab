@@ -188,6 +188,27 @@ function zaglavljePaketa(indeks, vezbaId, ime) {
   };
 }
 
+/**
+ * F65: crtez.dxf iz entiteta studija — isti fajl koji ide u .cadpack i koji student preuzima dugmetom "Preuzmi DXF"
+ * (i za slobodan crtez, koji nije vezba: tada se jedinica i uvecanje zaglavlja zadaju izricito).
+ * Ulaze LINE, CIRCLE, ARC i kote; pomocne prave (XLINE, RAY) ne ulaze.
+ * @param {{ent:object[], indeks:string, vezba:string, ime?:string, jedinice?:string, razmeraZaglavlja?:number}} u
+ */
+function dxfCrteza(u) {
+  const ent = (u.ent || []).filter(uCrtezu), kote = (u.ent || []).filter(jeKota);
+  const zaglavlje = zaglavljePaketa(String(u.indeks || '').trim() || 'primer', u.vezba, u.ime);
+  if (u.razmeraZaglavlja > 1) zaglavlje.razmera = u.razmeraZaglavlja;
+  return DXF.entitiesToDxf({
+    entities: [...ent, ...kote].map(uDxf),
+    layers: slojeviZa([...ent, ...kote]),
+    zaglavlje,
+    jedinice: u.jedinice || RV.jedinicaVezbe(u.vezba),
+  });
+}
+
+/** F65: objekti koji idu u DXF i na list za stampu (isto pravilo kao crtez predaje). */
+const zaIzlaz = (ent) => (ent || []).filter((e) => uCrtezu(e) || jeKota(e));
+
 // ------------------------------------------------------------ sastavi
 /**
  * F34: opcionalno polje nedelja0 — rezultat ulaznog PSVT:R upitnika nedelje 0
@@ -227,12 +248,7 @@ function sastavi(ulaz) {
     'crtez.json': JSON.stringify({ format: 'cadlab-crtez/1', jedinice: RV.jedinicaVezbe(oc.v.id), zaglavlje: zaglavljePaketa(indeks, oc.v.id, ulaz.ime), entiteti: kote.length ? [...ent, ...kote] : ent }),
     // F20: zaglavlje kao blok sa atributima (IME/INDEKS/VEZBA), isto kao AutoCAD 2025: u AutoCAD-u dvoklik
     // na zaglavlje (EATTEDIT) upisuje ime, a profesor cita indeks iz atributa INDEKS (predaja/acad.js oznake)
-    'crtez.dxf': DXF.entitiesToDxf({
-      entities: [...ent, ...kote].map(uDxf),
-      layers: slojeviZa([...ent, ...kote]),
-      zaglavlje: zaglavljePaketa(indeks, oc.v.id, ulaz.ime),
-      jedinice: RV.jedinicaVezbe(oc.v.id),
-    }),
+    'crtez.dxf': dxfCrteza({ ent: ulaz.ent, indeks, vezba: oc.v.id, ime: ulaz.ime }),
     'dnevnik.jsonl': String(ulaz.dnevnik || ''),
   };
   const MIME = { 'crtez.json': 'application/json', 'crtez.dxf': 'image/vnd.dxf', 'dnevnik.jsonl': 'application/x-ndjson' };
@@ -412,4 +428,4 @@ function proveri(tekst) {
   return izv;
 }
 
-module.exports = { FORMAT, sha256, kanonski, sastavi, proveri, nedelja0Manifest, predatoIzEntiteta, ocekivanoZa, oceniKoteStudija, jeKota, NEDELJA_KOTA, utf8, zaglavljePaketa };
+module.exports = { dxfCrteza, zaIzlaz, FORMAT, sha256, kanonski, sastavi, proveri, nedelja0Manifest, predatoIzEntiteta, ocekivanoZa, oceniKoteStudija, jeKota, NEDELJA_KOTA, utf8, zaglavljePaketa };

@@ -11,6 +11,7 @@ const cp = require('child_process');
 const R = require('../studio/razmera.js');
 const B = require('../tools/build-studio.js');
 const DWG = require('../predaja/dwg.js');
+const { kapijaKaoSkip } = require('./acad-kapija.cjs');
 
 const root = path.join(__dirname, '..');
 const procitaj = (rel) => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
@@ -176,6 +177,8 @@ const accore = DWG.nadjiAccoreconsole();
 const sablon = path.join(process.env.LOCALAPPDATA || '', 'Autodesk/AutoCAD 2025/R25.0/enu/Template/acadiso.dwt');
 const nemaAcad = !accore || !fs.existsSync(sablon) ? 'nema AutoCAD-a 2025 (accoreconsole ili acadiso.dwt) na ovom telu'
   : (DWG.razlogZabraneAccore() || false); // kapija: nocni prozor 01-05 h i slobodan commit (predaja/dwg.js)
+/** Test sa pravim AutoCAD-om: skip kad kapija odbije pri ucitavanju (nemaAcad) ili pri samom pokretanju (tests/acad-kapija.cjs). */
+const acadTest = (ime, fn) => test(ime, { skip: nemaAcad }, kapijaKaoSkip(fn));
 
 /** Pusta skriptu kroz accoreconsole i vraca putanje (PDF tok) iz dobijenog PDF-a, u milimetrima. */
 function stampajIMeri(ime, redovi) {
@@ -205,7 +208,7 @@ function stampajIMeri(ime, redovi) {
 }
 const ima = (duzi, dx, dy) => duzi.some((d) => Math.abs(d.dx - dx) < 0.15 && Math.abs(d.dy - dy) < 0.15);
 
-test('f45: AutoCAD 2025 — brzi put iz Modela: crtez u cm, "1 mm = 10 units", zid 5 m meri 50 mm na A4', { skip: nemaAcad }, () => {
+acadTest('f45: AutoCAD 2025 — brzi put iz Modela: crtez u cm, "1 mm = 10 units", zid 5 m meri 50 mm na A4', () => {
   const o = R.okvirUModelu('A4', true, 'cm', 100), k = R.jedinicaPoMm('cm', 100);
   const m = stampajIMeri('model', [
     `_.RECTANG 100,100 ${100 + R.uJedinice(8, 'cm')},${100 + R.uJedinice(5, 'cm')}`,
@@ -216,7 +219,7 @@ test('f45: AutoCAD 2025 — brzi put iz Modela: crtez u cm, "1 mm = 10 units", z
   assert.ok(ima(m.duzi, R.naPapiru(8, 100), 0), 'zid od 8 m nije 80 mm');
 });
 
-test('f45: AutoCAD 2025 — Layout: viewport 1/10xp i stampa 1:1 na A3 daju istu meru', { skip: nemaAcad }, () => {
+acadTest('f45: AutoCAD 2025 — Layout: viewport 1/10xp i stampa 1:1 na A3 daju istu meru', () => {
   const m = stampajIMeri('layout', [
     `_.RECTANG 100,100 ${100 + R.uJedinice(8, 'cm')},${100 + R.uJedinice(5, 'cm')}`,
     '_.LAYOUT _S Layout1', '_.ERASE _ALL ', '_.MVIEW 20,20 400,277', '_.MSPACE', '_.ZOOM ' + R.viewport('cm', 100).xp, '_.PSPACE',

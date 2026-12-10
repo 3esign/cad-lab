@@ -10,6 +10,7 @@ const zlib = require('zlib');
 const cp = require('child_process');
 const R = require('../studio/razmera.js');
 const DWG = require('../predaja/dwg.js');
+const { kapijaKaoSkip } = require('./acad-kapija.cjs');
 
 const root = path.join(__dirname, '..');
 const procitaj = (rel) => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
@@ -85,6 +86,8 @@ const accore = DWG.nadjiAccoreconsole();
 const sablon = path.join(process.env.LOCALAPPDATA || '', 'Autodesk/AutoCAD 2025/R25.0/enu/Template/acadiso.dwt');
 const nemaAcad = !accore || !fs.existsSync(sablon) ? 'nema AutoCAD-a 2025 (accoreconsole ili acadiso.dwt) na ovom telu'
   : (DWG.razlogZabraneAccore() || false); // kapija: nocni prozor 01-05 h i slobodan commit (predaja/dwg.js)
+/** Test sa pravim AutoCAD-om: skip kad kapija odbije pri ucitavanju (nemaAcad) ili pri samom pokretanju (tests/acad-kapija.cjs). */
+const acadTest = (ime, fn) => test(ime, { skip: nemaAcad }, kapijaKaoSkip(fn));
 const win = (p) => path.resolve(p).split('/').join(path.sep);
 
 /** Pusta skriptu kroz accoreconsole. <PDF:ime> u redovima postaje putanja u radnom folderu. */
@@ -125,7 +128,7 @@ const ima = (duzi, dx, dy) => duzi.some((d) => Math.abs(d.dx - dx) < 0.15 && Mat
 /** Stampa iz Modela u PDF na polozen A4: prozor (u jedinicama crteza) i razmera "mm papira : jedinice crteza". */
 const izModela = (pdf, prozor, razmera) => ['_.-PLOT', '_Y', 'Model', 'DWG To PDF.pc3', R.PAPIRI.A4.acad, '_M', '_L', '_N', '_W', '0,0', prozor, razmera, '_C', '_Y', 'monochrome.ctb', '_Y', '_A', `<PDF:${pdf}>`, '_N', '_Y'];
 
-test('f49: AutoCAD 2025 — stavka 1:100: crtez u mm (zid 5000) daje 50 mm, crtez u cm (zid 500) daje 5 mm; stavka 1:10 u cm daje 50 mm', { skip: nemaAcad }, () => {
+acadTest('f49: AutoCAD 2025 — stavka 1:100: crtez u mm (zid 5000) daje 50 mm, crtez u cm (zid 500) daje 5 mm; stavka 1:10 u cm daje 50 mm', () => {
   const mm = stavka('mm', 100, 5), cm = stavka('cm', 100, 5), cm10 = stavka('cm', 10, 5);
   pokreni('lista', ['(setvar "CMDECHO" 1)',
     // ista kuca 8 x 5 m, prvo u milimetrima

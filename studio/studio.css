@@ -322,3 +322,36 @@ a.dugme { text-decoration: none; display: inline-flex; align-items: center; colo
 #slanjeInfo.dobro { color: var(--dobro); }
 #slanjeInfo.lose { color: var(--lose); }
 #slanjeInfo.ceka { color: var(--zuto); }
+
+/* F65: Štampa A4 (PLOT) — dijalog sa poljima kao u AutoCAD-u i pregledom lista */
+.stampa-dlg { width: min(920px, 96vw); }
+.en-oznaka { font-size: 12px; font-weight: 600; color: var(--tiho); border: 1px solid var(--ivica); border-radius: 4px; padding: 1px 5px; vertical-align: middle; }
+.stampa-raspored { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+.stampa-polja { display: grid; gap: 6px; font-size: 13px; }
+.stampa-red { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 8px; align-items: center; }
+.stampa-naziv { color: var(--tiho); font-size: 12px; }
+.stampa-red select { background: #222a36; border: 1px solid var(--ivica); border-radius: 6px; padding: 4px 8px; min-height: 32px; }
+.stampa-staje { margin: 4px 0 0; color: var(--dobro); font-size: 13px; }
+.stampa-staje.lose { color: var(--lose); font-weight: 600; }
+.stampa-pregled-okvir { background: #3a4150; border-radius: 8px; padding: 10px; display: flex; justify-content: center; }
+.stampa-pregled svg { display: block; width: 100%; height: auto; box-shadow: 0 2px 10px rgba(0,0,0,.45); }
+.stampa-pregled { width: min(100%, 300px); }
+.stampa-pregled.polozeno { width: 100%; }
+.stampa-upozorenje { color: var(--zuto); font-size: 13px; border-left: 3px solid var(--zuto); padding: 4px 8px; margin: 12px 0; }
+.list-za-stampu { display: none; }
+@media (max-width: 760px) {
+  .stampa-raspored { grid-template-columns: 1fr; }
+  .stampa-red { grid-template-columns: 1fr; gap: 2px; }
+}
+/* Stampa lista: samo list A4 (SVG u mm), bez studija, bez margina pregledaca; @page velicinu upisuje app.js */
+@media print {
+  html, body, body.studio { position: static !important; height: auto !important; overflow: visible !important; background: #fff !important; display: block !important; margin: 0 !important; padding: 0 !important; }
+  body.stampa > *:not(.list-za-stampu) { display: none !important; }
+  body.stampa .list-za-stampu { display: block !important; }
+  body.stampa .list-za-stampu svg { display: block; break-inside: avoid; page-break-inside: avoid; }
+  body.stampa .list-za-stampu svg[data-orijentacija="uspravno"] { width: 210mm; height: 297mm; }
+  body.stampa .list-za-stampu svg[data-orijentacija="polozeno"] { width: 297mm; height: 210mm; }
+}
+/* F65: dugme Štampa A4 u traci; izbor vezbe uzi da traka na 1280-1366 px ostane u jednom redu (pun naziv je u opisu i u listi) */
+@media (min-width: 761px) { #vezba { max-width: 200px; text-overflow: ellipsis; } }
+#stampaDlg .dlg-dugmad { position: sticky; bottom: 0; background: var(--panel); padding: 8px 0 12px; }

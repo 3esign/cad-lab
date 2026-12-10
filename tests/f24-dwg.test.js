@@ -227,3 +227,62 @@ test('kapija: slobodnaMemorijaMB cita FreeVirtualMemory/FreePhysicalMemory (KB) 
   assert.equal(DWG.slobodnaMemorijaMB({ platform: 'win32', izvrsi: () => ({ stdout: '' }) }), null);
   assert.equal(DWG.slobodnaMemorijaMB({ platform: 'win32', izvrsi: () => { throw new Error('nema powershell'); } }), null);
 });
+
+test('kapija u testovima: odbijanje pri pokretanju (CADLAB_ACCORE_KAPIJA) postaje skip sa razlogom; svaka druga greska ostaje pad', async () => {
+  const { kapijaKaoSkip } = require('./acad-kapija.cjs');
+  const os = require('os');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cadlab-kapija-skip-'));
+  const brava = path.join(dir, 'accore.lock');
+  const lazniT = () => { const t = { razlog: null, skip: (m) => { t.razlog = m; } }; return t; };
+  try {
+    // pravi put: kapija odbija u pokreniAccoreconsole (commit pao posle ucitavanja testa), proces se ne pokrece
+    let pokrenut = 0, posle = 0;
+    const t1 = lazniT();
+    const r1 = kapijaKaoSkip(() => {
+      DWG.pokreniAccoreconsole('fake', [], { brava, env: {}, sada: lokalno(13, 0), memorija: () => ({ commitMB: 8090 }), spawnSync: () => { pokrenut++; return { pid: 1, status: 0 }; } });
+      posle++;
+    })(t1);
+    assert.equal(r1, undefined);
+    assert.match(t1.razlog, /slobodan commit 8090 MB < 8192 MB/);
+    assert.equal(pokrenut, 0, 'odbijena kapija ne pokrece accoreconsole');
+    assert.equal(posle, 0, 'posle odbijanja test ne nastavlja proveru');
+    // druge greske se ne gutaju: neuspela provera i bilo koja greska ostaju pad
+    const t2 = lazniT();
+    assert.throws(() => kapijaKaoSkip(() => assert.equal(50, 5, 'zid od 5 m nije 50 mm'))(t2), /zid od 5 m nije 50 mm/);
+    const t3 = lazniT();
+    assert.throws(() => kapijaKaoSkip(() => { const e = new Error('drugo'); e.code = 'ENOENT'; throw e; })(t3), /drugo/);
+    assert.equal(t2.razlog, null); assert.equal(t3.razlog, null);
+    // prolaz ostaje prolaz; async test radi isto
+    const t4 = lazniT();
+    assert.equal(kapijaKaoSkip(() => 7)(t4), 7); assert.equal(t4.razlog, null);
+    const t5 = lazniT();
+    await kapijaKaoSkip(async () => { const e = new Error('noc'); e.code = 'CADLAB_ACCORE_KAPIJA'; throw e; })(t5);
+    assert.equal(t5.razlog, 'noc');
+    await assert.rejects(kapijaKaoSkip(async () => { throw new Error('pad'); })(lazniT()), /pad/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('kapija: pri pokretanju vidi process.env spojen sa env-om pozivaoca (CADLAB_ACCORE_NOC=1 vazi i kad test salje svoj env)', () => {
+  const os = require('os');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cadlab-kapija-env-'));
+  const brava = path.join(dir, 'accore.lock');
+  const staro = process.env.CADLAB_ACCORE_NOC;
+  try {
+    let viden = null;
+    const spawnSync = (cmd, args, o) => { viden = o.env; return { pid: 3, status: 0 }; };
+    // bez odobrenja: u 03 h odbija i kad pozivalac salje svoj env
+    delete process.env.CADLAB_ACCORE_NOC;
+    assert.throws(() => DWG.pokreniAccoreconsole('fake', [], { brava, env: { MSYS2_ARG_CONV_EXCL: '*' }, sada: lokalno(3, 0), memorija: DUBOKO, spawnSync }), (e) => e.code === 'CADLAB_ACCORE_KAPIJA');
+    // izricito odobrenje iz process.env vazi i pri pokretanju
+    process.env.CADLAB_ACCORE_NOC = '1';
+    const r = DWG.pokreniAccoreconsole('fake', [], { brava, env: { MSYS2_ARG_CONV_EXCL: '*' }, sada: lokalno(3, 0), memorija: DUBOKO, spawnSync });
+    assert.equal(r.status, 0);
+    assert.equal(viden.MSYS2_ARG_CONV_EXCL, '*', 'proces i dalje dobija env pozivaoca');
+    assert.equal(viden.CADLAB_ACCORE_NOC, '1');
+  } finally {
+    if (staro === undefined) delete process.env.CADLAB_ACCORE_NOC; else process.env.CADLAB_ACCORE_NOC = staro;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

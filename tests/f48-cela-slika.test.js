@@ -10,6 +10,7 @@ const zlib = require('zlib');
 const cp = require('child_process');
 const R = require('../studio/razmera.js');
 const DWG = require('../predaja/dwg.js');
+const { kapijaKaoSkip } = require('./acad-kapija.cjs');
 
 const root = path.join(__dirname, '..');
 const procitaj = (rel) => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
@@ -114,6 +115,8 @@ const accore = DWG.nadjiAccoreconsole();
 const sablon = path.join(process.env.LOCALAPPDATA || '', 'Autodesk/AutoCAD 2025/R25.0/enu/Template/acadiso.dwt');
 const nemaAcad = !accore || !fs.existsSync(sablon) ? 'nema AutoCAD-a 2025 (accoreconsole ili acadiso.dwt) na ovom telu'
   : (DWG.razlogZabraneAccore() || false); // kapija: nocni prozor 01-05 h i slobodan commit (predaja/dwg.js)
+/** Test sa pravim AutoCAD-om: skip kad kapija odbije pri ucitavanju (nemaAcad) ili pri samom pokretanju (tests/acad-kapija.cjs). */
+const acadTest = (ime, fn) => test(ime, { skip: nemaAcad }, kapijaKaoSkip(fn));
 const win = (p) => path.resolve(p).split('/').join(path.sep);
 
 /** Pusta skriptu kroz accoreconsole. <PDF:ime> i <DWG:ime> u redovima postaju putanje u radnom folderu. */
@@ -171,7 +174,7 @@ function jeIsprekidana(c, k) {
   return c.duzine.length >= 4 && c.duzine.slice(1, -1).every((d) => blizu(d, HIDDEN.crtica * k)) && c.razmaci.every((d) => blizu(d, HIDDEN.razmak * k));
 }
 
-test('f48: AutoCAD 2025 — acadiso.dwt: lista razmera je ona iz lekcije; LTSCALE 1, PSLTSCALE 1, INSUNITS 4', { skip: nemaAcad }, () => {
+acadTest('f48: AutoCAD 2025 — acadiso.dwt: lista razmera je ona iz lekcije; LTSCALE 1, PSLTSCALE 1, INSUNITS 4', () => {
   pokreni('lista', [REZ, ...['INSUNITS', 'LTSCALE', 'PSLTSCALE', 'LUPREC', 'DIMSCALE'].map((n) => `(rez (strcat "${n}=" (vl-princ-to-string (getvar "${n}"))))`),
     '(setvar "CMDECHO" 1)', '_.-SCALELISTEDIT', '?', '_E', ...KRAJ], ({ ispis, rez }) => {
     assert.deepEqual(rez, ['INSUNITS=4', 'LTSCALE=1.0', 'PSLTSCALE=1', 'LUPREC=4', 'DIMSCALE=1.0']);
@@ -182,7 +185,7 @@ test('f48: AutoCAD 2025 — acadiso.dwt: lista razmera je ona iz lekcije; LTSCAL
   });
 });
 
-test('f48: AutoCAD 2025 — crtez u cm: stavka 1:100 daje zid od 5 mm, 1:10 daje 50 mm; UNITS (INSUNITS) ne menja ni crtez ni stampu; LTSCALE 5 iz Modela', { skip: nemaAcad }, () => {
+acadTest('f48: AutoCAD 2025 — crtez u cm: stavka 1:100 daje zid od 5 mm, 1:10 daje 50 mm; UNITS (INSUNITS) ne menja ni crtez ni stampu; LTSCALE 5 iz Modela', () => {
   const duz = '(rez (strcat "DUZINA=" (rtos (distance (cdr (assoc 10 (entget ln))) (cdr (assoc 11 (entget ln)))) 2 4) " INSUNITS=" (itoa (getvar "INSUNITS"))))';
   pokreni('model', [REZ, '(setvar "CMDECHO" 1)', ...CRTEZ, '(setq ln (entlast))', duz,
     ...izModela('lista100', '1:100'), ...izModela('mm', '1:10'),
@@ -202,7 +205,7 @@ test('f48: AutoCAD 2025 — crtez u cm: stavka 1:100 daje zid od 5 mm, 1:10 daje
   });
 });
 
-test('f48: AutoCAD 2025 — Layout: LTSCALE iz Modela (5) daje pune linije, LTSCALE 0.5 isti izgled kao iz Modela', { skip: nemaAcad }, () => {
+acadTest('f48: AutoCAD 2025 — Layout: LTSCALE iz Modela (5) daje pune linije, LTSCALE 0.5 isti izgled kao iz Modela', () => {
   pokreni('layout', [REZ, ...CRTEZ, `(setvar "LTSCALE" ${R.ltscaleModel('cm', 100)})`,
     '_.LAYOUT _S Layout1', '_.ERASE _ALL ', '_.MVIEW 0,0 420,297', '_.MSPACE', '_.ZOOM _C 2100,1485 ' + R.viewport('cm', 100).xp, '_.PSPACE', '_.REGENALL',
     '(rez (strcat "PSLTSCALE=" (itoa (getvar "PSLTSCALE"))))', ...saLayouta('ostalo'),
@@ -218,7 +221,7 @@ test('f48: AutoCAD 2025 — Layout: LTSCALE iz Modela (5) daje pune linije, LTSC
   });
 });
 
-test('f48: AutoCAD 2025 — SCALE menja crtez (8000 -> 800); blok iz crteza u mm umetnut u crtez u cm sam se smanji (900 -> 90)', { skip: nemaAcad }, () => {
+acadTest('f48: AutoCAD 2025 — SCALE menja crtez (8000 -> 800); blok iz crteza u mm umetnut u crtez u cm sam se smanji (900 -> 90)', () => {
   const duz = (ime) => `(rez (strcat "${ime}=" (rtos (distance (cdr (assoc 10 (entget (entlast)))) (cdr (assoc 11 (entget (entlast))))) 2 4)))`;
   pokreni('scale', [REZ, '(setvar "INSUNITS" 4)', '_.LINE 0,0 900,0 ', '_.-WBLOCK "<DWG:vrata-mm>" *',
     '_.ERASE _ALL ', '_.LINE 0,0 8000,0 ', duz('PRE'), `(command "_.SCALE" "_ALL" "" "0,0" "${R.popravka('mm', 'cm')}")`, duz('POSLE'),

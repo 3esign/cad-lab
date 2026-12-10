@@ -164,10 +164,13 @@ function pokreniAccoreconsole(cmd, args, opcije = {}) {
   const izvrsi = opcije.spawnSync || cp.spawnSync;
   const ugasi = opcije.ugasiPodstablo || ugasiPodstablo;
   const kapija = opcije.kapija || kapijaAccoreconsole;
+  // kapija vidi isto okruzenje koje dobija proces (process.env + dodaci pozivaoca); ranije je videla samo
+  // dodatke (npr. MSYS2_ARG_CONV_EXCL), pa CADLAB_ACCORE_NOC i CADLAB_ACCORE_MIN_COMMIT_MB pri pokretanju nisu vazili
+  const env = { ...process.env, ...(opcije.env || {}) };
   return saBravomAccoreconsole(() => {
-    kapija(opcije);
+    kapija({ ...opcije, env });
     const spawnOpts = {
-      env: { ...process.env, ...(opcije.env || {}) },
+      env,
       timeout: opcije.timeout || 200000,
       maxBuffer: opcije.maxBuffer || 64 * 1024 * 1024,
       windowsHide: true,
