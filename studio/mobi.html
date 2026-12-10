@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#14181f">
 <title>Mobi CAD · cad-lab</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2314181f'/%3E%3Cpath d='M7 25V11h10v6h8v8z' fill='none' stroke='%234fb3ff' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="mobi.css?v=55d5a61d9f">
+<link rel="stylesheet" href="mobi.css?v=f7c8d01821">
 </head>
 <body>
 <header class="gore" id="gore">
@@ -105,7 +105,7 @@
   <div id="pomoc" class="pomoc" hidden>
     <p><b>Jedan prst</b> nišani: kursor je ispod prsta, lupa iznad. Tačka se upisuje kad <b>podigneš prst</b>. Žuti znak pokazuje snap (□ kraj, △ sredina, ○ centar, ◇ kvadrant, ✕ presek, ⊥ normala, ○ sa crtom tangenta, ⧖ najbliža).</p>
     <p>Kao u AutoCAD-u, četiri odvojena prekidača: <b>Osnap</b> (F3) hvata objektne tačke, <b>Orto</b> (F8) samo vodoravno i uspravno, <b>Snap</b> (F9) spušta tačku na čvor koraka, a <b>Mreža</b> (F7) je samo prikaz i ništa ne hvata. Na <b>▾</b> biraš koje objektne tačke su stalno uključene (kraj, sredina, centar, kvadrant, presek, normala, tangenta, najbliža), jednokratni izbor samo za sledeću tačku i korak (1–100) koji važi i za Snap i za Mrežu. Jednokratno može i kucanjem: <code>mid</code>, <code>end</code>, <code>cen</code>, <code>qua</code>, <code>int</code>, <code>per</code>, <code>tan</code>, <code>nea</code> ili <code>non</code>, pa ↵. Normala i tangenta traže prethodnu tačku. Objektna tačka u dometu ima prednost nad Snapom; upisana mera ide preko svega.</p>
-    <p><b>Dva prsta</b> pomeraju i zumiraju. U alatu Izbor i jedan prst pomera crtež, a tap bira objekat.</p>
+    <p><b>Dva prsta</b> pomeraju i zumiraju. U alatu <b>Izbor</b> tap bira objekat, a prevlačenje jednim prstom crta okvir kao u AutoCAD-u: <b>nadesno</b> plav Window (samo objekti celi u okviru), <b>nalevo</b> zelen Crossing (i objekti koje okvir seče). Tap u prazno skida izbor.</p>
     <p><b>Tačna mera:</b> posle prve tačke upiši <code>50</code>, pa prstom pokaži smer: pregled je tačno 50 dugačak, a podizanje prsta ga upisuje. Može i <code>@30,20</code> (pomeraj), <code>50&lt;30</code> (dužina i ugao) ili <code>120,40</code> (tačka), pa ↵. Krug: upiši poluprečnik. Pravougaonik: <code>@širina,visina</code>.</p>
     <p><b>Linija</b> se nastavlja dok ne pritisneš Gotovo. <b>Pomeri/Kopiraj</b>: izaberi objekte, pa bazna tačka i cilj.</p>
     <p><b>Beleška</b>: tapni mesto na crtežu i napiši šta misliš. Feedback ih šalje Svemiru zajedno sa crtežom i dnevnikom poteza.</p>
@@ -113,7 +113,7 @@
 </dialog>
 
 <div class="tost" id="tost" role="status" hidden></div>
-<script src="cadlab.bundle.js?v=55d5a61d9f"></script>
-<script src="mobi.js?v=55d5a61d9f"></script>
+<script src="cadlab.bundle.js?v=f7c8d01821"></script>
+<script src="mobi.js?v=f7c8d01821"></script>
 </body>
 </html>

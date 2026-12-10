@@ -109,7 +109,7 @@
 
   /* ------------------------------------------------------------ alati */
   const UPITI = {
-    izbor: () => `Izbor: tapni objekat (izabrano ${izabrani.size}). Jedan prst pomera crtež.`,
+    izbor: () => `Izbor (${izabrani.size}): tapni objekat ili prevuci okvir. Dva prsta pomeraju crtež.`,
     linija: () => (tacke.length ? 'Linija: sledeća tačka ili dužina · Gotovo završava' : 'Linija: prva tačka'),
     pravougaonik: () => (tacke.length ? 'Pravougaonik: suprotni ugao ili @širina,visina' : 'Pravougaonik: prvi ugao'),
     krug: () => (tacke.length ? 'Krug: tačka na krugu ili poluprečnik' : 'Krug: centar'),
@@ -191,6 +191,15 @@
     posle();
   }
 
+  /** F62: okvir od a do b (ekran): nadesno Window, nalevo Crossing; dodaje u izbor (ukloni: Shift misem skida). */
+  function izaberiOkvirom(a, b, ukloni) {
+    const r = M.okvirIzbora(doc.entities, uSvet(a), uSvet(b));
+    for (const id of r.ids) { if (ukloni) izabrani.delete(id); else izabrani.add(id); }
+    zapis('okvir', { presecanje: r.presecanje, n: r.ids.length, ukloni: !!ukloni, ukupno: izabrani.size });
+    if (!r.ids.length) tost(r.presecanje ? 'Crossing: okvir ne dodiruje nijedan objekat.' : 'Window: nijedan objekat nije ceo u okviru. Prevuci nalevo za Crossing.');
+    posle();
+  }
+
   function obrisi() {
     if (!izabrani.size) { upit('Obriši: prvo izaberi objekte alatom Izbor.', true); return; }
     zapamti();
@@ -250,12 +259,12 @@
     if (document.activeElement === $('unos') && e.pointerType !== 'mouse') $('unos').blur();
     if (e.pointerType === 'mouse') {
       if (e.button === 1 || e.button === 2) { gest = { tip: 'pan', zadnja: q }; return; }
-      if (alat === 'izbor') { gest = { tip: 'izbor', start: q, zadnja: q, pomeren: false }; return; }
+      if (alat === 'izbor') { gest = { tip: 'izbor', start: q, sada: q, pomeren: false, ukloni: e.shiftKey }; return; }
       gest = { tip: 'nisan', mis: true }; nisani(q, false); crtaj(); return;
     }
     if (prsti.size === 2) { const pp = pinchPodaci(); gest = { tip: 'pinch', d0: pp.d, s0: pogled.s, w0: uSvet(pp.c) }; kursor = null; crtaj(); return; }
     if (prsti.size > 2) return;
-    if (alat === 'izbor') { gest = { tip: 'izbor', start: q, zadnja: q, pomeren: false }; return; }
+    if (alat === 'izbor') { gest = { tip: 'izbor', start: q, sada: q, pomeren: false }; return; }
     gest = { tip: 'nisan', dodir: true }; nisani(q, true); crtaj();
   });
   platno.addEventListener('pointermove', (e) => {
@@ -263,9 +272,11 @@
     if (prsti.has(e.pointerId)) prsti.set(e.pointerId, q);
     if (!gest) { if (e.pointerType === 'mouse' && alat !== 'izbor') { nisani(q, false); crtaj(); } return; }
     if (gest.tip === 'nisan') { nisani(q, !!gest.dodir); crtaj(); return; }
-    if (gest.tip === 'pan' || gest.tip === 'izbor') {
-      if (gest.tip === 'izbor' && !gest.pomeren && Math.hypot(q.x - gest.start.x, q.y - gest.start.y) < 8) return;
-      gest.pomeren = true;
+    if (gest.tip === 'izbor') {   // F62: prevlacenje u Izboru crta okvir (pomeranje crteza: dva prsta ili srednji/desni taster)
+      if (!gest.pomeren && Math.hypot(q.x - gest.start.x, q.y - gest.start.y) < 8) return;
+      gest.pomeren = true; gest.sada = q; crtaj(); return;
+    }
+    if (gest.tip === 'pan') {
       pogled.cx -= (q.x - gest.zadnja.x) / pogled.s; pogled.cy += (q.y - gest.zadnja.y) / pogled.s;
       gest.zadnja = q; crtaj(); return;
     }
@@ -281,9 +292,10 @@
     if (gest.tip === 'pinch') { if (!prsti.size) { gest = null; sacuvaj(); } else gest = { tip: 'mrtvo' }; return; }
     if (gest.tip === 'mrtvo') { if (!prsti.size) gest = null; return; }
     const g = gest; gest = null;
-    if (otkazano) { if (g.dodir) { kursor = null; crtaj(); } return; }
+    if (otkazano) { if (g.dodir || g.tip === 'izbor') { kursor = null; crtaj(); } return; }
     if (g.tip === 'nisan' && kursor) { const p = kursor.w, fiks = kursor.fiksno; if (fiks) $('unos').value = ''; potvrdi(p, fiks ? 'prst+duzina' : 'prst'); if (g.dodir) { kursor = null; crtaj(); } }
     else if (g.tip === 'izbor' && !g.pomeren) izaberiNa(g.start);
+    else if (g.tip === 'izbor') izaberiOkvirom(g.start, tackaDog(e), g.ukloni);
     else sacuvaj();
   }
   platno.addEventListener('pointerup', (e) => kraj(e, false));
@@ -424,11 +436,35 @@
       putanja(e); ctx.stroke();
     }
     ctx.setLineDash([]);
+    okvirCrtaj();
     pregled();
     igle();
     nisanKrst();
     const c = lupa();
     ocitavanje(c);
+  }
+
+  /** F62: okvir izbora dok se prevlaci: plav pun nadesno (Window, samo celi), zelen isprekidan nalevo (Crossing, i preseceni). */
+  function okvirCrtaj() {
+    if (!gest || gest.tip !== 'izbor' || !gest.pomeren) return;
+    const a = gest.start, b = gest.sada, r = M.okvirIzbora(doc.entities, uSvet(a), uSvet(b)), pres = r.presecanje;
+    const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y), sw = Math.abs(b.x - a.x), sh = Math.abs(b.y - a.y);
+    const boja = pres ? '#50c878' : '#4fb3ff';
+    if (r.ids.length) {   // objekti koje bi okvir izabrao isticu se odmah
+      const skup = new Set(r.ids);
+      ctx.strokeStyle = boja; ctx.lineWidth = 3.2; ctx.globalAlpha = 0.75;
+      for (const e of doc.entities) if (skup.has(e.id)) { putanja(e); ctx.stroke(); }
+      ctx.globalAlpha = 1;
+    }
+    ctx.fillStyle = pres ? 'rgba(80, 200, 120, .14)' : 'rgba(79, 179, 255, .14)'; ctx.fillRect(x, y, sw, sh);
+    ctx.strokeStyle = boja; ctx.lineWidth = 1.2; ctx.setLineDash(pres ? [6, 4] : []); ctx.strokeRect(x, y, sw, sh); ctx.setLineDash([]);
+    const t = (pres ? 'Crossing · i presečeni' : 'Window · samo celi') + ' · ' + r.ids.length + (gest.ukloni ? ' · skida' : '');
+    ctx.font = '600 13px system-ui, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    const tw = ctx.measureText(t).width + 12, tx = Math.max(2, Math.min(W - tw - 2, x));
+    const ty = y - 16 < 12 ? Math.min(H - 12, y + sh + 16) : y - 16;   // iznad okvira; ako nema mesta, ispod
+    ctx.fillStyle = 'rgba(20, 24, 31, .92)'; ctx.fillRect(tx, ty - 11, tw, 22);
+    ctx.strokeStyle = boja; ctx.lineWidth = 1; ctx.strokeRect(tx + 0.5, ty - 10.5, tw - 1, 21);
+    ctx.fillStyle = boja; ctx.fillText(t, tx + 6, ty + 0.5);
   }
 
   /* ------------------------------------------------------------ beleske (feedback) */

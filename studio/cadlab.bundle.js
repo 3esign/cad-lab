@@ -4989,7 +4989,7 @@ module.exports = {
  */
 
 const { V, rectPolyline } = require('../core/geom');
-const { closestPointOn, tackeObuhvata, lukKrozTriTacke } = require('../core/doc');
+const { closestPointOn, tackeObuhvata, lukKrozTriTacke, uProzoru } = require('../core/doc');
 
 /** Kljuc u localStorage za ceo Mobi CAD (crtez, pogled, prekidaci, beleske, dnevnik). */
 const KLJUC = 'cadlab.mobi.v1';
@@ -5064,6 +5064,16 @@ function pogodak(entities, p, tol) {
     if (d <= tol && (!best || d < best.d)) best = { e, d };
   }
   return best;
+}
+
+/**
+ * F62 izbor okvirom kao u AutoCAD-u: a je mesto gde je prst/mis pritisnut, b gde je sada (oba u jedinicama crteza).
+ * Nadesno (b.x >= a.x) Window: samo objekti celi u okviru; nalevo Crossing: i objekti koje ivica okvira sece.
+ * Vraca { presecanje, ids }.
+ */
+function okvirIzbora(entities, a, b) {
+  const presecanje = b.x < a.x;
+  return { presecanje, ids: entities.filter((e) => uProzoru(e, a, b, presecanje)).map((e) => e.id) };
 }
 
 /** Obuhvat objekata { x0, y0, x1, y1 } ili null za prazan crtez. */
@@ -5216,7 +5226,7 @@ function ucitajStanje(json) {
   return p;
 }
 
-module.exports = { KLJUC, DNEVNIK_MAX, ISTORIJA_MAX, procitajUnos, uSmeru, orto, merenje, pogodak, obuhvat, korakMreze, KORACI, KORAK_PODRAZUMEVAN, OSNAP_MODOVI, OSNAP_PODRAZUMEVANI, prepisSnapa, naMrezu, korakCrtanja, fmt, napravi, opisObjekta, prebroj, paket, tekstPaketa, ucitajStanje };
+module.exports = { KLJUC, DNEVNIK_MAX, ISTORIJA_MAX, procitajUnos, uSmeru, orto, merenje, pogodak, okvirIzbora, obuhvat, korakMreze, KORACI, KORAK_PODRAZUMEVAN, OSNAP_MODOVI, OSNAP_PODRAZUMEVANI, prepisSnapa, naMrezu, korakCrtanja, fmt, napravi, opisObjekta, prebroj, paket, tekstPaketa, ucitajStanje };
 
 };
   defs["core/kota.js"] = function (module, exports, require) {
