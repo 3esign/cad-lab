@@ -103,14 +103,69 @@ function saBravomAccoreconsole(fn, opcije = {}) {
 }
 
 /**
+ * Kapija pre svakog accoreconsole.exe (2026-12-10). Brava iznad drzi najvise jednu instancu, ali
+ * 08. i 09.12. telo (8 GB RAM) se dva puta zamrzlo nocu: Windows je prijavio iscrpljen commit
+ * (Resource-Exhaustion-Detector 2004) dok su 2-3 accoreconsole drzala po 4-7 GB, a pale su nocne
+ * zetve sesija i BEOPS pakovanje. Zato:
+ *  - nocni prozor 01-05 h po lokalnom vremenu tela: ne pokrece se (zetva 02:10, pakovanje 04:10);
+ *    izricito odobrenje: CADLAB_ACCORE_NOC=1;
+ *  - slobodan commit (Win32_OperatingSystem.FreeVirtualMemory) mora biti bar MIN_COMMIT_MB
+ *    (jedna instanca do ~7 GB + 1 GB rezerve); prag: CADLAB_ACCORE_MIN_COMMIT_MB.
+ * Neizmerena memorija (nije Windows ili CIM ne odgovori) ne zabranjuje: brava i dalje drzi 1 instancu.
+ */
+const NOC_OD_H = 1;
+const NOC_DO_H = 5;
+const MIN_COMMIT_MB = 8192;
+
+function slobodnaMemorijaMB(opcije = {}) {
+  const plat = opcije.platform || process.platform;
+  if (plat !== 'win32') return null;
+  const izvrsi = opcije.izvrsi || ((cmd, args, opts) => cp.spawnSync(cmd, args, opts));
+  try {
+    const r = izvrsi('powershell', ['-NoProfile', '-NonInteractive', '-Command',
+      '$o = Get-CimInstance Win32_OperatingSystem; "$($o.FreeVirtualMemory) $($o.FreePhysicalMemory)"'],
+      { windowsHide: true, timeout: 20000, encoding: 'utf8' });
+    const [commitKB, fizickaKB] = String(r && r.stdout || '').trim().split(/\s+/).map(Number);
+    if (!Number.isFinite(commitKB) || commitKB <= 0) return null;
+    return { commitMB: Math.round(commitKB / 1024), fizickaMB: Number.isFinite(fizickaKB) ? Math.round(fizickaKB / 1024) : null };
+  } catch (_) { return null; }
+}
+
+/** Razlog zabrane (string) ili false. Testovi sa pravim AutoCAD-om ga koriste kao razlog za skip. */
+function razlogZabraneAccore(opcije = {}) {
+  const env = opcije.env || process.env;
+  const sada = opcije.sada || new Date();
+  if (env.CADLAB_ACCORE_NOC !== '1') {
+    const h = sada.getHours();
+    if (h >= NOC_OD_H && h < NOC_DO_H) {
+      return 'accoreconsole se ne pokrece u nocnom prozoru 0' + NOC_OD_H + '-0' + NOC_DO_H + ' h (sada ' + h + ' h; zetva i pakovanje tela); izricito: CADLAB_ACCORE_NOC=1';
+    }
+  }
+  const minMB = Number(env.CADLAB_ACCORE_MIN_COMMIT_MB) > 0 ? Number(env.CADLAB_ACCORE_MIN_COMMIT_MB) : MIN_COMMIT_MB;
+  const m = (opcije.memorija || slobodnaMemorijaMB)();
+  if (m && Number.isFinite(m.commitMB) && m.commitMB < minMB) {
+    return 'accoreconsole odbijen: slobodan commit ' + m.commitMB + ' MB < ' + minMB + ' MB (jedna instanca drzi do ~7 GB; telo se 08-09.12 zamrzlo na iscrpljenom commitu)';
+  }
+  return false;
+}
+
+function kapijaAccoreconsole(opcije = {}) {
+  const razlog = razlogZabraneAccore(opcije);
+  if (razlog) { const e = new Error(razlog); e.code = 'CADLAB_ACCORE_KAPIJA'; throw e; }
+}
+
+/**
  * Jedini bezbedan pokretac accoreconsole.exe u cad-lab-u:
  *  - serijski kroz saBravomAccoreconsole (najvise 1 instanca istovremeno);
+ *  - posle brave, pre pokretanja: kapijaAccoreconsole (nocni prozor i slobodan commit);
  *  - pri timeoutu ili padu (r.error ili r.status !== 0) gasi celo procesno podstablo (ukljucujuci senddmp.exe).
  */
 function pokreniAccoreconsole(cmd, args, opcije = {}) {
   const izvrsi = opcije.spawnSync || cp.spawnSync;
   const ugasi = opcije.ugasiPodstablo || ugasiPodstablo;
+  const kapija = opcije.kapija || kapijaAccoreconsole;
   return saBravomAccoreconsole(() => {
+    kapija(opcije);
     const spawnOpts = {
       env: { ...process.env, ...(opcije.env || {}) },
       timeout: opcije.timeout || 200000,
@@ -310,4 +365,4 @@ function dodajPoreklo(rezultat, dwgPutanja, opcije = {}) {
   return r;
 }
 
-module.exports = { nadjiAccoreconsole, ugasiPodstablo, saBravomAccoreconsole, pokreniAccoreconsole, skriptaZaKonverziju, dwgDoDxf, proveriDwg, skriptaZaVar, citajVarDwg, proveriPorekloDwg, tdcreateDatum, opisPorekla, dodajPoreklo };
+module.exports = { nadjiAccoreconsole, ugasiPodstablo, saBravomAccoreconsole, pokreniAccoreconsole, slobodnaMemorijaMB, razlogZabraneAccore, kapijaAccoreconsole, MIN_COMMIT_MB, skriptaZaKonverziju, dwgDoDxf, proveriDwg, skriptaZaVar, citajVarDwg, proveriPorekloDwg, tdcreateDatum, opisPorekla, dodajPoreklo };

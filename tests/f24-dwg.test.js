@@ -140,6 +140,7 @@ test('pokreniAccoreconsole i ugasiPodstablo: gasi podstablo i sirocad na timeout
     const ugaseni = [];
     DWG.pokreniAccoreconsole('fake', [], {
       brava,
+      kapija: () => {},
       spawnSync: () => ({ pid: 4100, status: 0, stdout: 'ok', stderr: '' }),
       ugasiPodstablo: (pid) => ugaseni.push(pid),
     });
@@ -147,11 +148,13 @@ test('pokreniAccoreconsole i ugasiPodstablo: gasi podstablo i sirocad na timeout
 
     DWG.pokreniAccoreconsole('fake', [], {
       brava,
+      kapija: () => {},
       spawnSync: () => ({ pid: 4101, status: null, error: Object.assign(new Error('ETIMEDOUT'), { code: 'ETIMEDOUT' }) }),
       ugasiPodstablo: (pid) => ugaseni.push(pid),
     });
     DWG.pokreniAccoreconsole('fake', [], {
       brava,
+      kapija: () => {},
       spawnSync: () => ({ pid: 4102, status: -536870911, stdout: '', stderr: '' }),
       ugasiPodstablo: (pid) => ugaseni.push(pid),
     });
@@ -167,4 +170,60 @@ test('pokreniAccoreconsole i ugasiPodstablo: gasi podstablo i sirocad na timeout
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+// Kapija (2026-12-10): telo se 08. i 09.12. zamrzlo nocu na iscrpljenom commitu dok su radila 2-3 accoreconsole.
+const DUBOKO = () => ({ commitMB: 20000, fizickaMB: 4000 });
+const lokalno = (h, m = 0) => new Date(2026, 11, 10, h, m);
+
+test('kapija: nocni prozor 01-05 h po lokalnom vremenu odbija, granice 00:59 i 05:00 prolaze, CADLAB_ACCORE_NOC=1 dozvoljava', () => {
+  for (const [h, m] of [[1, 0], [2, 10], [4, 59]]) {
+    const r = DWG.razlogZabraneAccore({ env: {}, sada: lokalno(h, m), memorija: DUBOKO });
+    assert.ok(typeof r === 'string' && r.includes('nocnom prozoru'), h + ':' + m + ' -> ' + r);
+  }
+  for (const [h, m] of [[0, 59], [5, 0], [13, 30], [23, 59]]) {
+    assert.equal(DWG.razlogZabraneAccore({ env: {}, sada: lokalno(h, m), memorija: DUBOKO }), false, h + ':' + m);
+  }
+  assert.equal(DWG.razlogZabraneAccore({ env: { CADLAB_ACCORE_NOC: '1' }, sada: lokalno(2, 10), memorija: DUBOKO }), false);
+});
+
+test('kapija: slobodan commit ispod praga odbija; neizmeren ne zabranjuje; prag iz CADLAB_ACCORE_MIN_COMMIT_MB', () => {
+  const dan = lokalno(13, 0);
+  const malo = DWG.razlogZabraneAccore({ env: {}, sada: dan, memorija: () => ({ commitMB: DWG.MIN_COMMIT_MB - 1 }) });
+  assert.ok(typeof malo === 'string' && malo.includes('slobodan commit'), String(malo));
+  assert.equal(DWG.razlogZabraneAccore({ env: {}, sada: dan, memorija: () => ({ commitMB: DWG.MIN_COMMIT_MB }) }), false);
+  assert.equal(DWG.razlogZabraneAccore({ env: {}, sada: dan, memorija: () => null }), false, 'neizmereno: brava i dalje drzi 1 instancu');
+  assert.ok(DWG.razlogZabraneAccore({ env: { CADLAB_ACCORE_MIN_COMMIT_MB: '30000' }, sada: dan, memorija: DUBOKO }));
+  assert.equal(DWG.MIN_COMMIT_MB, 8192, 'jedna instanca do ~7 GB + 1 GB rezerve');
+});
+
+test('kapija: pokreniAccoreconsole ne pokrece proces kad kapija odbije i oslobadja bravu', () => {
+  const os = require('os');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cadlab-kapija-'));
+  const brava = path.join(dir, 'accore.lock');
+  try {
+    let pokrenut = 0;
+    assert.throws(() => DWG.pokreniAccoreconsole('fake', [], {
+      brava, env: {}, sada: lokalno(3, 0), memorija: DUBOKO,
+      spawnSync: () => { pokrenut++; return { pid: 1, status: 0 }; },
+    }), (e) => e.code === 'CADLAB_ACCORE_KAPIJA');
+    assert.throws(() => DWG.pokreniAccoreconsole('fake', [], {
+      brava, env: {}, sada: lokalno(13, 0), memorija: () => ({ commitMB: 3000 }),
+      spawnSync: () => { pokrenut++; return { pid: 1, status: 0 }; },
+    }), (e) => e.code === 'CADLAB_ACCORE_KAPIJA');
+    assert.equal(pokrenut, 0, 'odbijena kapija ne sme da pokrene accoreconsole');
+    assert.equal(fs.existsSync(brava), false, 'brava se oslobadja i posle odbijanja');
+    const r = DWG.pokreniAccoreconsole('fake', [], { brava, env: {}, sada: lokalno(13, 0), memorija: DUBOKO, spawnSync: () => { pokrenut++; return { pid: 2, status: 0 }; } });
+    assert.equal(r.status, 0);
+    assert.equal(pokrenut, 1, 'danju i sa dovoljno commita proces se pokrece');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('kapija: slobodnaMemorijaMB cita FreeVirtualMemory/FreePhysicalMemory (KB) i vraca null kad ne moze da izmeri', () => {
+  assert.deepEqual(DWG.slobodnaMemorijaMB({ platform: 'win32', izvrsi: () => ({ stdout: '13175372 951460' + String.fromCharCode(13, 10) }) }), { commitMB: 12867, fizickaMB: 929 });
+  assert.equal(DWG.slobodnaMemorijaMB({ platform: 'linux' }), null);
+  assert.equal(DWG.slobodnaMemorijaMB({ platform: 'win32', izvrsi: () => ({ stdout: '' }) }), null);
+  assert.equal(DWG.slobodnaMemorijaMB({ platform: 'win32', izvrsi: () => { throw new Error('nema powershell'); } }), null);
 });

@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#14181f">
 <title>Mobi CAD · cad-lab</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2314181f'/%3E%3Cpath d='M7 25V11h10v6h8v8z' fill='none' stroke='%234fb3ff' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="mobi.css?v=dd87460df4">
+<link rel="stylesheet" href="mobi.css?v=55d5a61d9f">
 </head>
 <body>
 <header class="gore" id="gore">
@@ -16,9 +16,6 @@
   <button class="d ikona" id="vrati" title="Vrati (Ctrl+Z)" aria-label="Vrati">↶</button>
   <button class="d ikona" id="ponovi" title="Ponovi (Ctrl+Y)" aria-label="Ponovi">↷</button>
   <button class="d ikona" id="ceo" title="Ceo crtež" aria-label="Ceo crtež">⤢</button>
-  <button class="d prek" id="pSnap" aria-pressed="true" title="Objektne tačke: kraj, sredina, centar, kvadrant, presek">Snap</button>
-  <button class="d prek" id="pOrto" aria-pressed="false" title="Samo vodoravno i uspravno">Orto</button>
-  <button class="d prek" id="pMreza" aria-pressed="true" title="Mreža i hvatanje za mrežu">Mreža</button>
   <button class="d ikona" id="meniOtvori" aria-label="Meni" title="Meni">⋯</button>
 </header>
 
@@ -29,6 +26,13 @@
 
 <section class="dole">
   <div class="status"><span id="upit">Izaberi alat dole.</span><span class="koord" id="koord"></span></div>
+  <div class="traka" id="traka" role="toolbar" aria-label="Hvatanje i crtanje (statusna traka)">
+    <button class="d prek" id="pOsnap" aria-pressed="true" title="Osnap (F3): objektne tačke izabrane u ▾">Osnap</button>
+    <button class="d ikona" id="snapOtvori" aria-label="Hvatanje: objektne tačke, jednokratno, korak" title="Hvatanje: END, MID, CEN… jednokratno ili stalno; korak">▾</button>
+    <button class="d prek" id="pOrto" aria-pressed="false" title="Orto (F8): samo vodoravno i uspravno">Orto</button>
+    <button class="d prek" id="pSnap" aria-pressed="true" title="Snap (F9): tačka pada na čvor koraka, i kad se mreža ne vidi">Snap 10</button>
+    <button class="d prek" id="pMreza" aria-pressed="true" title="Mreža (F7): samo prikaz, ne hvata">Mreža</button>
+  </div>
   <form class="unos-red" id="unosForma" autocomplete="off">
     <input id="unos" type="text" inputmode="text" enterkeyhint="done" spellcheck="false" placeholder="30 pa prst za smer · @dx,dy · 50<30" aria-label="Unos mere">
     <button class="d" type="submit" id="unosOk">↵</button>
@@ -80,6 +84,15 @@
   </div>
 </dialog>
 
+<dialog id="snapDlg" class="list">
+  <h2>Hvatanje</h2>
+  <div class="korak-red" role="group" aria-label="Samo za sledeću tačku"><span class="tiho">Samo za sledeću tačku (kao Shift + desni klik)</span><button class="d prek" type="button" data-jednom="END">□ END</button><button class="d prek" type="button" data-jednom="MID">△ MID</button><button class="d prek" type="button" data-jednom="CEN">○ CEN</button><button class="d prek" type="button" data-jednom="QUAD">◇ QUA</button><button class="d prek" type="button" data-jednom="INT">✕ INT</button><button class="d prek" type="button" data-jednom="PER">⊥ PER</button><button class="d prek" type="button" data-jednom="TAN">TAN</button><button class="d prek" type="button" data-jednom="NEA">⧖ NEA</button><button class="d prek" type="button" data-jednom="NON">NON</button></div>
+  <div class="korak-red" role="group" aria-label="Osnap: stalno uključene objektne tačke"><span class="tiho">Osnap (F3): stalno uključene</span><button class="d prek" type="button" data-mod="END">Kraj</button><button class="d prek" type="button" data-mod="MID">Sredina</button><button class="d prek" type="button" data-mod="CEN">Centar</button><button class="d prek" type="button" data-mod="QUAD">Kvadrant</button><button class="d prek" type="button" data-mod="INT">Presek</button><button class="d prek" type="button" data-mod="PER">Normala</button><button class="d prek" type="button" data-mod="TAN">Tangenta</button><button class="d prek" type="button" data-mod="NEA">Najbliža</button><button class="d" type="button" id="modSve">Sve</button><button class="d" type="button" id="modNista">Ništa</button></div>
+  <div class="korak-red" role="group" aria-label="Korak snapa i mreže"><span class="tiho">Korak za Snap (F9) i Mrežu (F7)</span><button class="d prek" type="button" data-korak="1" aria-pressed="false">1</button><button class="d prek" type="button" data-korak="2" aria-pressed="false">2</button><button class="d prek" type="button" data-korak="5" aria-pressed="false">5</button><button class="d prek" type="button" data-korak="10" aria-pressed="true">10</button><button class="d prek" type="button" data-korak="20" aria-pressed="false">20</button><button class="d prek" type="button" data-korak="50" aria-pressed="false">50</button><button class="d prek" type="button" data-korak="100" aria-pressed="false">100</button></div>
+  <p class="tiho">Jednokratno možeš i da upišeš <code>mid</code>, <code>end</code>, <code>per</code>, <code>tan</code>… pa ↵. Objektna tačka u dometu ima prednost nad Snapom.</p>
+  <div class="red"><button class="d" type="button" id="snapZatvori">Zatvori</button></div>
+</dialog>
+
 <dialog id="meniDlg" class="list">
   <h2>Mobi CAD</h2>
   <div class="kolona">
@@ -90,7 +103,8 @@
     <button class="d" type="button" id="mZatvori">Zatvori</button>
   </div>
   <div id="pomoc" class="pomoc" hidden>
-    <p><b>Jedan prst</b> nišani: kursor je ispod prsta, lupa iznad. Tačka se upisuje kad <b>podigneš prst</b>. Žuti znak pokazuje snap (□ kraj, △ sredina, ○ centar, ◇ kvadrant, ✕ presek).</p>
+    <p><b>Jedan prst</b> nišani: kursor je ispod prsta, lupa iznad. Tačka se upisuje kad <b>podigneš prst</b>. Žuti znak pokazuje snap (□ kraj, △ sredina, ○ centar, ◇ kvadrant, ✕ presek, ⊥ normala, ○ sa crtom tangenta, ⧖ najbliža).</p>
+    <p>Kao u AutoCAD-u, četiri odvojena prekidača: <b>Osnap</b> (F3) hvata objektne tačke, <b>Orto</b> (F8) samo vodoravno i uspravno, <b>Snap</b> (F9) spušta tačku na čvor koraka, a <b>Mreža</b> (F7) je samo prikaz i ništa ne hvata. Na <b>▾</b> biraš koje objektne tačke su stalno uključene (kraj, sredina, centar, kvadrant, presek, normala, tangenta, najbliža), jednokratni izbor samo za sledeću tačku i korak (1–100) koji važi i za Snap i za Mrežu. Jednokratno može i kucanjem: <code>mid</code>, <code>end</code>, <code>cen</code>, <code>qua</code>, <code>int</code>, <code>per</code>, <code>tan</code>, <code>nea</code> ili <code>non</code>, pa ↵. Normala i tangenta traže prethodnu tačku. Objektna tačka u dometu ima prednost nad Snapom; upisana mera ide preko svega.</p>
     <p><b>Dva prsta</b> pomeraju i zumiraju. U alatu Izbor i jedan prst pomera crtež, a tap bira objekat.</p>
     <p><b>Tačna mera:</b> posle prve tačke upiši <code>50</code>, pa prstom pokaži smer: pregled je tačno 50 dugačak, a podizanje prsta ga upisuje. Može i <code>@30,20</code> (pomeraj), <code>50&lt;30</code> (dužina i ugao) ili <code>120,40</code> (tačka), pa ↵. Krug: upiši poluprečnik. Pravougaonik: <code>@širina,visina</code>.</p>
     <p><b>Linija</b> se nastavlja dok ne pritisneš Gotovo. <b>Pomeri/Kopiraj</b>: izaberi objekte, pa bazna tačka i cilj.</p>
@@ -99,7 +113,7 @@
 </dialog>
 
 <div class="tost" id="tost" role="status" hidden></div>
-<script src="cadlab.bundle.js?v=dd87460df4"></script>
-<script src="mobi.js?v=dd87460df4"></script>
+<script src="cadlab.bundle.js?v=55d5a61d9f"></script>
+<script src="mobi.js?v=55d5a61d9f"></script>
 </body>
 </html>

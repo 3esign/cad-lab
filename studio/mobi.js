@@ -18,6 +18,7 @@
   const prek = ucitano.prekidaci;
   let pogled = ucitano.pogled;          // { cx, cy, s }: svetska tacka u sredini platna, piksela po jedinici
   let alat = 'linija', tacke = [], kursor = null;
+  let prepis = null;                    // F61 jednokratni override za sledecu tacku: 'MID', 'END'... ili 'NON'
   const izabrani = new Set(), istorija = [], napred = [];
   let W = 0, H = 0, dpr = 1;
 
@@ -81,14 +82,17 @@
   }
 
   /* ------------------------------------------------------------ nisan i snap */
-  const SNAP_NAZIV = { END: 'kraj', MID: 'sredina', CEN: 'centar', QUAD: 'kvadrant', INT: 'presek', GRID: 'mreža' };
+  const SNAP_NAZIV = { ...M.OSNAP_MODOVI, GRID: 'mreža' };
   function nisani(q, dodir) {
     const w = uSvet(q);
-    const enabled = [...(prek.snap ? ['END', 'MID', 'CEN', 'QUAD', 'INT'] : []), ...(prek.mreza ? ['GRID'] : [])];
-    let sn = null;
-    if (enabled.length) sn = SN.findSnap(doc.entities, { p: w, tol: (dodir ? 22 : 12) / pogled.s, enabled, gridStep: M.korakMreze(pogled.s) });
-    let p = sn ? sn.point : w;
     const zadnja = tacke[tacke.length - 1];
+    let sn = null;
+    // OSNAP (F3): stalni modovi; jednokratni override ih zamenjuje za jednu tacku (NON = jednom bez objektnih tacaka)
+    const modovi = prepis ? (prepis === 'NON' ? [] : [prepis]) : prek.osnap ? prek.modovi : [];
+    if (modovi.length) sn = SN.findSnap(doc.entities, { p: w, tol: ((dodir ? 22 : 12) * (prepis ? 1.5 : 1)) / pogled.s, enabled: modovi, from: zadnja });
+    // SNAP (F9, grid snap): bez objektne tacke u dometu tacka pada na cvor koraka; ne zavisi od toga da li se mreza vidi
+    if (!sn && prek.snap && (!prepis || prepis === 'NON') && alat !== 'beleska') sn = { kind: 'GRID', point: M.naMrezu(w, prek.korak) };
+    let p = sn ? sn.point : w;
     if (prek.orto && zadnja && (!sn || sn.kind === 'GRID') && alat !== 'beleska') { p = M.orto(zadnja, sn ? sn.point : w); if (sn) sn = null; }
     let fiksno = false;
     const n = brojUPolju();
@@ -119,7 +123,8 @@
   function upit(tekst, greska) { poruka = tekst ? { tekst, greska } : null; osveziUpit(); }
   function osveziUpit() {
     const u = $('upit');
-    u.textContent = poruka ? poruka.tekst : UPITI[alat]();
+    const jed = prepis ? (prepis === 'NON' ? 'Jednom bez objektnih tačaka · ' : `Jednom: ${M.OSNAP_MODOVI[prepis]} (${prepis}) · `) : '';
+    u.textContent = poruka ? poruka.tekst : jed + UPITI[alat]();
     u.classList.toggle('greska', !!(poruka && poruka.greska));
   }
 
@@ -133,7 +138,8 @@
 
   function potvrdi(p, izvor) {
     poruka = null;
-    zapis('tacka', { alat, x: +M.fmt(p.x), y: +M.fmt(p.y), snap: kursor && kursor.snap ? kursor.snap.kind : '', izvor: izvor || 'prst' });
+    zapis('tacka', { alat, x: +M.fmt(p.x), y: +M.fmt(p.y), snap: kursor && kursor.snap ? kursor.snap.kind : '', izvor: izvor || 'prst', ...(prepis ? { jednom: prepis } : {}) });
+    if (prepis) { prepis = null; osveziPrek(); }
     switch (alat) {
       case 'linija': {
         if (tacke.length) { const n = M.napravi('linija', [tacke[0], p]); if (n.length) { zapamti(); dodaj(n); } }
@@ -194,8 +200,13 @@
     posle();
   }
 
-  function gotovo() { tacke = []; poruka = null; zapis('gotovo'); posle(); }
-  function otkazi() { if (tacke.length) tacke = []; else izabrani.clear(); poruka = null; zapis('otkazi'); posle(); }
+  function gotovo() { tacke = []; poruka = null; prepis = null; osveziPrek(); zapis('gotovo'); posle(); }
+  function otkazi() { if (prepis) prepis = null; else if (tacke.length) tacke = []; else izabrani.clear(); poruka = null; osveziPrek(); zapis('otkazi'); posle(); }
+  /** Jednokratni override (kao Shift+desni klik ili upisano mid u komandnoj liniji AutoCAD-a): vazi samo za sledecu tacku. */
+  function jednom(mod) {
+    prepis = mod; poruka = null; zapis('jednom', { mod });
+    osveziPrek(); if (kursor && kursor.q) nisani(kursor.q, kursor.dodir); osveziUpit(); crtaj();
+  }
 
   function posle() { osveziUpit(); crtaj(); sacuvaj(); }
 
@@ -204,6 +215,8 @@
     ev.preventDefault();
     const u = $('unos'), t = u.value;
     if (!t.trim()) { if (tacke.length) gotovo(); return; }
+    const ps = M.prepisSnapa(t);
+    if (ps) { u.value = ''; zapis('unos', { tekst: t.slice(0, 40), alat }); jednom(ps); return; }
     const zadnja = tacke[tacke.length - 1];
     const r = M.procitajUnos(t, zadnja);
     zapis('unos', { tekst: t.slice(0, 40), alat });
@@ -296,7 +309,7 @@
   }
 
   function mreza() {
-    const s = pogled.s, k = M.korakMreze(s), a = uSvet({ x: 0, y: H }), b = uSvet({ x: W, y: 0 });
+    const s = pogled.s, k = M.korakCrtanja(prek.korak, s), a = uSvet({ x: 0, y: H }), b = uSvet({ x: W, y: 0 });
     const veliki = k * 5;
     for (const [od, do_, osa] of [[a.x, b.x, 'x'], [a.y, b.y, 'y']]) {
       for (let v = Math.floor(od / k) * k; v <= do_; v += k) {
@@ -319,6 +332,9 @@
       case 'CEN': ctx.arc(p.x, p.y, r, 0, Math.PI * 2); break;
       case 'QUAD': ctx.moveTo(p.x, p.y - r); ctx.lineTo(p.x + r, p.y); ctx.lineTo(p.x, p.y + r); ctx.lineTo(p.x - r, p.y); ctx.closePath(); break;
       case 'INT': ctx.moveTo(p.x - r, p.y - r); ctx.lineTo(p.x + r, p.y + r); ctx.moveTo(p.x + r, p.y - r); ctx.lineTo(p.x - r, p.y + r); break;
+      case 'PER': ctx.moveTo(p.x - r, p.y - r); ctx.lineTo(p.x - r, p.y + r); ctx.lineTo(p.x + r, p.y + r); ctx.moveTo(p.x - r, p.y); ctx.lineTo(p.x, p.y); ctx.lineTo(p.x, p.y + r); break;
+      case 'TAN': ctx.arc(p.x, p.y, r, 0, Math.PI * 2); ctx.moveTo(p.x - r, p.y - r); ctx.lineTo(p.x + r, p.y - r); break;
+      case 'NEA': ctx.moveTo(p.x - r, p.y - r); ctx.lineTo(p.x + r, p.y - r); ctx.lineTo(p.x - r, p.y + r); ctx.lineTo(p.x + r, p.y + r); ctx.closePath(); break;
       default: ctx.strokeStyle = 'rgba(255,209,102,.6)'; ctx.lineWidth = 1.5; ctx.rect(p.x - 3, p.y - 3, 6, 6);
     }
     ctx.stroke(); ctx.restore();
@@ -524,9 +540,40 @@
   $('vrati').addEventListener('click', vrati);
   $('ponovi').addEventListener('click', ponovi);
   $('ceo').addEventListener('click', () => { ceoCrtez(); zapis('ceo'); crtaj(); sacuvaj(); });
-  const PREK = { pSnap: 'snap', pOrto: 'orto', pMreza: 'mreza' };
-  function osveziPrek() { for (const [id, k] of Object.entries(PREK)) $(id).setAttribute('aria-pressed', String(prek[k])); }
-  for (const [id, k] of Object.entries(PREK)) $(id).addEventListener('click', () => { prek[k] = !prek[k]; zapis('prekidac', { [k]: prek[k] }); osveziPrek(); crtaj(); sacuvaj(); });
+  /* F61: OSNAP (F3), ORTO (F8), SNAP (F9, grid snap) i MREZA (F7, samo prikaz) su odvojeni, kao u AutoCAD-u */
+  const PREK = { pOsnap: 'osnap', pOrto: 'orto', pSnap: 'snap', pMreza: 'mreza' };
+  const renisani = () => { if (kursor && kursor.q) nisani(kursor.q, kursor.dodir); };
+  function osveziPrek() {
+    for (const [id, k] of Object.entries(PREK)) $(id).setAttribute('aria-pressed', String(prek[k]));
+    $('pSnap').textContent = 'Snap ' + prek.korak;
+    $('pOsnap').textContent = prepis ? (prepis === 'NON' ? 'Bez' : prepis) + ' ·1' : 'Osnap';
+    $('pOsnap').classList.toggle('jednom', !!prepis);
+    for (const b of document.querySelectorAll('[data-korak]')) b.setAttribute('aria-pressed', String(+b.dataset.korak === prek.korak));
+    for (const b of document.querySelectorAll('[data-mod]')) b.setAttribute('aria-pressed', String(prek.modovi.includes(b.dataset.mod)));
+    for (const b of document.querySelectorAll('[data-jednom]')) b.setAttribute('aria-pressed', String(prepis === b.dataset.jednom));
+  }
+  for (const b of document.querySelectorAll('[data-korak]')) b.addEventListener('click', () => {
+    prek.korak = +b.dataset.korak; zapis('korak', { korak: prek.korak });
+    osveziPrek(); renisani(); crtaj(); sacuvaj(); tost('Snap i mreža: korak ' + prek.korak + (prek.snap ? '' : ' (Snap je isključen)'));
+  });
+  for (const b of document.querySelectorAll('[data-mod]')) b.addEventListener('click', () => {
+    const m = b.dataset.mod, i = prek.modovi.indexOf(m);
+    if (i >= 0) prek.modovi.splice(i, 1); else prek.modovi = Object.keys(M.OSNAP_MODOVI).filter((k) => k === m || prek.modovi.includes(k));
+    if (i < 0) prek.osnap = true;
+    zapis('osnap', { modovi: prek.modovi.join(',') }); osveziPrek(); renisani(); crtaj(); sacuvaj();
+  });
+  for (const [id, sve] of [['modSve', true], ['modNista', false]]) $(id).addEventListener('click', () => {
+    prek.modovi = sve ? Object.keys(M.OSNAP_MODOVI) : []; if (sve) prek.osnap = true;
+    zapis('osnap', { modovi: prek.modovi.join(',') }); osveziPrek(); renisani(); crtaj(); sacuvaj();
+  });
+  for (const b of document.querySelectorAll('[data-jednom]')) b.addEventListener('click', () => { $('snapDlg').close(); jednom(b.dataset.jednom); });
+  $('snapOtvori').addEventListener('click', () => { osveziPrek(); $('snapDlg').showModal(); });
+  $('snapZatvori').addEventListener('click', () => $('snapDlg').close());
+  for (const [id, k] of Object.entries(PREK)) $(id).addEventListener('click', () => {
+    if (k === 'osnap' && prepis) { prepis = null; zapis('jednom', { mod: '' }); osveziPrek(); renisani(); osveziUpit(); crtaj(); return; }
+    prek[k] = !prek[k]; zapis('prekidac', { [k]: prek[k] }); osveziPrek(); renisani(); crtaj(); sacuvaj();
+    if (k === 'osnap' && prek[k] && !prek.modovi.length) tost('Osnap je uključen, ali nijedna objektna tačka nije izabrana (▾).');
+  });
 
   const PRECICE = { l: 'linija', r: 'pravougaonik', c: 'krug', a: 'luk', m: 'pomeri', k: 'kopiraj', i: 'izbor', d: 'mera', b: 'beleska' };
   window.addEventListener('keydown', (e) => {
@@ -542,7 +589,9 @@
     if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); gotovo(); return; }
     if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); obrisi(); return; }
     if (e.key === 'F8') { e.preventDefault(); $('pOrto').click(); return; }
-    if (e.key === 'F3') { e.preventDefault(); $('pSnap').click(); return; }
+    if (e.key === 'F7') { e.preventDefault(); $('pMreza').click(); return; }
+    if (e.key === 'F9') { e.preventDefault(); $('pSnap').click(); return; }
+    if (e.key === 'F3') { e.preventDefault(); $('pOsnap').click(); return; }
     if (/^[0-9@.\-]$/.test(e.key)) { e.preventDefault(); const f = $('unos'); f.value += e.key; f.focus(); return; }
     const a = PRECICE[e.key.toLowerCase()];
     if (a && !e.altKey) { e.preventDefault(); postaviAlat(a); }

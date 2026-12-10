@@ -595,13 +595,14 @@ module.exports = {
 /**
  * cadlab / core / snaps.js
  * OSNAP ekvivalent: pronalazenje karakterističnih tačaka entiteta.
- * Podržano: END, MID, CEN, QUAD, INT, NEA, GRID.
+ * Podržano: END, MID, CEN, QUAD, INT, NEA, PER, TAN, GRID.
+ * PER (podnožje normale) i TAN (tačka dodira) traže prethodnu tačku komande (opts.from), kao u AutoCAD-u.
  *
  * Pravilo: NEA = najbliža tačka NA ENTITETU (duž ograničena krajevima),
  * nikad produžetak; samo XLINE i RAY su sami beskonačni. INT = samo stvarni presek objekata (doc.intersectPair).
  */
 
-const { V, najblizaNaDuzi } = require('./geom');
+const { V, najblizaNaDuzi, parametarNaDuzi, tackaNaDuzi } = require('./geom');
 const { segmenti, arcPoint, arcMidPoint, angleOnArc, closestPointOn, intersectPair } = require('./doc');
 
 /** Najbliža tacka na duzi a-b (ograničena krajevima). Zadrzano zbog starih poziva; isto sto i geom.najblizaNaDuzi. */
@@ -611,13 +612,15 @@ const SREDINA = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
 
 /**
  * Kandidati za snap oko tacke p.
- * opts: { p, enabled?: ['END', ...], tol?, grid = true, gridStep = 10 }
+ * opts: { p, enabled?: ['END', ...], tol?, grid = true, gridStep = 10, from? }
  *  - enabled: racunaju se samo te vrste (bez enabled: sve)
+ *  - from: prethodna tacka komande; samo uz nju postoje PER i TAN (bez nje ih nema)
  *  - tol: INT se trazi samo medju objektima koji prolaze na tol od p
  *    (presek dalji od tol ionako ne moze biti izabran)
  */
 function snapCandidates(entities, opts = {}) {
-  const { p, gridStep = 10, grid = true, tol } = opts;
+  const { p, gridStep = 10, grid = true, tol, from } = opts;
+  const sa = !!from && Number.isFinite(from.x) && Number.isFinite(from.y);
   const hoce = Array.isArray(opts.enabled) ? (k) => opts.enabled.includes(k) : () => true;
   const out = [];
   const dodaj = (kind, e, q) => { if (hoce(kind)) out.push({ kind, e, p: q }); };
@@ -630,6 +633,10 @@ function snapCandidates(entities, opts = {}) {
         for (const [a, b] of segmenti(e)) {
           dodaj('MID', e, SREDINA(a, b));
           if (hoce('NEA')) dodaj('NEA', e, nearestOnSegment(p, a, b));
+          if (sa && hoce('PER')) {   // podnozje normale iz from, samo na samoj duzi (bez produzetka)
+            const t = parametarNaDuzi(from, a, b);
+            if (t >= -1e-9 && t <= 1 + 1e-9) { const q = tackaNaDuzi(a, b, t); dodaj('PER', e, { x: q.x, y: q.y }); }
+          }
         }
         break;
       }
@@ -637,6 +644,10 @@ function snapCandidates(entities, opts = {}) {
       case 'XLINE': {   // beskonacne: nemaju sredinu; RAY ima jedan kraj
         if (e.type === 'RAY') dodaj('END', e, e.p1);
         if (hoce('NEA')) dodaj('NEA', e, closestPointOn(e, p));
+        if (sa && hoce('PER')) {
+          const t = parametarNaDuzi(from, e.p1, e.p2);
+          if (Number.isFinite(t) && (e.type === 'XLINE' || t >= -1e-9)) { const q = tackaNaDuzi(e.p1, e.p2, t); dodaj('PER', e, { x: q.x, y: q.y }); }
+        }
         break;
       }
       case 'CIRCLE':
@@ -653,6 +664,21 @@ function snapCandidates(entities, opts = {}) {
           if (!luk || angleOnArc(e, a)) dodaj('QUAD', e, { x: c.x + r * Math.cos(a), y: c.y + r * Math.sin(a) });
         }
         if (hoce('NEA')) dodaj('NEA', e, closestPointOn(e, p));
+        if (sa) {
+          const u = V.sub(from, c), d = V.len(u);
+          const naLuku = (q) => !luk || angleOnArc(e, Math.atan2(q.y - c.y, q.x - c.x));
+          if (hoce('PER') && d > 1e-12) for (const k of [1, -1]) {   // normala na krug ide kroz centar: bliza i dalja tacka
+            const q = { x: c.x + (k * r * u.x) / d, y: c.y + (k * r * u.y) / d };
+            if (naLuku(q)) dodaj('PER', e, q);
+          }
+          if (hoce('TAN') && d > r * (1 + 1e-9)) {   // dve tacke dodira iz spoljne tacke
+            const a0 = Math.atan2(u.y, u.x), da = Math.acos(r / d);
+            for (const a of [a0 + da, a0 - da]) {
+              const q = { x: c.x + r * Math.cos(a), y: c.y + r * Math.sin(a) };
+              if (naLuku(q)) dodaj('TAN', e, q);
+            }
+          }
+        }
         break;
       }
       default:
@@ -678,7 +704,7 @@ function snapCandidates(entities, opts = {}) {
 /** Da li ugao lezi na luku. Zadrzano zbog starih poziva; isto sto i doc.angleOnArc. */
 const angleWithinArc = angleOnArc;
 
-const PRIORITET = ['END', 'CEN', 'MID', 'QUAD', 'INT'];
+const PRIORITET = ['END', 'CEN', 'MID', 'QUAD', 'INT', 'PER', 'TAN'];
 
 /**
  * Vraca najbolji snap: {kind, point, entity, dist} ili null.
@@ -5058,6 +5084,39 @@ function korakMreze(s, minPx = 24) {
   return 10 * st;
 }
 
+/**
+ * F61 (Semir, 09.12.2026: „posebno mreza, posebno snap, vise komandi za snap: grid, mid, end i to sto ima u AC“).
+ * Kao u AutoCAD-u, tri odvojena prekidaca:
+ *   mreza (F7, GRIDMODE) - samo prikaz tacaka/linija mreze, ne hvata nista;
+ *   snap  (F9, SNAPMODE) - grid snap: tacka pada na cvor koraka `korak` i kad je mreza skrivena;
+ *   osnap (F3, OSMODE)   - objektne tacke iz liste `modovi` (END, MID, CEN...).
+ * Jednokratni override (upise se `mid`, `end`, `per`... pa tacka) vazi samo za sledecu tacku.
+ */
+/** Objektne tacke koje Mobi CAD nudi, redom kao u AutoCAD-ovom Object Snap dijalogu (oznaka -> naziv). */
+const OSNAP_MODOVI = { END: 'kraj', MID: 'sredina', CEN: 'centar', QUAD: 'kvadrant', INT: 'presek', PER: 'normala', TAN: 'tangenta', NEA: 'najbliža' };
+/** Podrazumevani OSNAP: isto sto je Mobi CAD hvatao do F61. */
+const OSNAP_PODRAZUMEVANI = ['END', 'MID', 'CEN', 'QUAD', 'INT'];
+/** Komandni nazivi jednokratnog override-a, kao u AutoCAD komandnoj liniji (prva tri slova i puna rec). */
+const PREPIS = { end: 'END', endp: 'END', endpoint: 'END', mid: 'MID', midpoint: 'MID', cen: 'CEN', center: 'CEN', qua: 'QUAD', quad: 'QUAD', quadrant: 'QUAD', int: 'INT', inter: 'INT', intersection: 'INT', per: 'PER', perp: 'PER', perpendicular: 'PER', tan: 'TAN', tangent: 'TAN', nea: 'NEA', near: 'NEA', nearest: 'NEA', non: 'NON', none: 'NON' };
+/** Jednokratni override iz unosa: 'MID'..., 'NON' (bez hvatanja jednom) ili null kad tekst nije naziv moda. */
+function prepisSnapa(tekst) { return PREPIS[String(tekst || '').trim().toLowerCase().replace(/^_/, '')] || null; }
+
+/** Koraci mreze koje Semir bira (jedinice crteza, kao mm u AutoCAD-u); podrazumevan je 10. */
+const KORACI = [1, 2, 5, 10, 20, 50, 100];
+const KORAK_PODRAZUMEVAN = 10;
+
+/** Grid snap: najblizi cvor mreze koraka k (bez -0 i bez repova zareza). */
+function naMrezu(p, k) {
+  const r = (v) => { const n = Number((Math.round(v / k) * k).toFixed(9)); return n === 0 ? 0 : n; };
+  return { x: r(p.x), y: r(p.y) };
+}
+
+/** Razmak linija koje se CRTAJU: korak k puta 1, 2, 5, 10... dok na ekranu nije bar minPx (snap ostaje na k). */
+function korakCrtanja(k, s, minPx = 12) {
+  for (let m = 1; m < 1e9; m *= 10) for (const f of [1, 2, 5]) if (k * m * f * s >= minPx) return k * m * f;
+  return k;
+}
+
 /** Zaokruzen broj za ispis (do 3 decimale, bez suvisnih nula). */
 const fmt = (n) => String(Number((+n).toFixed(3)));
 
@@ -5137,7 +5196,7 @@ function tekstPaketa(pk) {
 
 /** Ispravno ucitano stanje iz localStorage (ili podrazumevano kad je prazno ili ostecneno). */
 function ucitajStanje(json) {
-  const p = { entities: [], beleske: [], utisak: '', dnevnik: [], prekidaci: { snap: true, orto: false, mreza: true }, pogled: null };
+  const p = { entities: [], beleske: [], utisak: '', dnevnik: [], prekidaci: { osnap: true, orto: false, mreza: true, snap: true, korak: KORAK_PODRAZUMEVAN, modovi: OSNAP_PODRAZUMEVANI.slice() }, pogled: null };
   let s;
   try { s = JSON.parse(json || 'null'); } catch (_) { return p; }
   if (!s || typeof s !== 'object') return p;
@@ -5145,12 +5204,19 @@ function ucitajStanje(json) {
   if (Array.isArray(s.beleske)) p.beleske = s.beleske.filter((b) => b && typeof b.tekst === 'string');
   if (typeof s.utisak === 'string') p.utisak = s.utisak;
   if (Array.isArray(s.dnevnik)) p.dnevnik = s.dnevnik.slice(-DNEVNIK_MAX);
-  if (s.prekidaci && typeof s.prekidaci === 'object') for (const k of Object.keys(p.prekidaci)) if (typeof s.prekidaci[k] === 'boolean') p.prekidaci[k] = s.prekidaci[k];
+  const sp = s.prekidaci && typeof s.prekidaci === 'object' ? s.prekidaci : null;
+  if (sp && !('osnap' in sp)) {   // zapis pre F61: snap = objektne tacke, mreza = prikaz i grid snap zajedno
+    if (typeof sp.snap === 'boolean') p.prekidaci.osnap = sp.snap;
+    if (typeof sp.mreza === 'boolean') p.prekidaci.mreza = p.prekidaci.snap = sp.mreza;
+    if (typeof sp.orto === 'boolean') p.prekidaci.orto = sp.orto;
+  } else if (sp) for (const k of ['osnap', 'orto', 'mreza', 'snap']) if (typeof sp[k] === 'boolean') p.prekidaci[k] = sp[k];
+  if (sp && KORACI.includes(sp.korak)) p.prekidaci.korak = sp.korak;
+  if (sp && Array.isArray(sp.modovi)) p.prekidaci.modovi = Object.keys(OSNAP_MODOVI).filter((k) => sp.modovi.includes(k));
   if (s.pogled && [s.pogled.cx, s.pogled.cy, s.pogled.s].every(Number.isFinite) && s.pogled.s > 0) p.pogled = s.pogled;
   return p;
 }
 
-module.exports = { KLJUC, DNEVNIK_MAX, ISTORIJA_MAX, procitajUnos, uSmeru, orto, merenje, pogodak, obuhvat, korakMreze, fmt, napravi, opisObjekta, prebroj, paket, tekstPaketa, ucitajStanje };
+module.exports = { KLJUC, DNEVNIK_MAX, ISTORIJA_MAX, procitajUnos, uSmeru, orto, merenje, pogodak, obuhvat, korakMreze, KORACI, KORAK_PODRAZUMEVAN, OSNAP_MODOVI, OSNAP_PODRAZUMEVANI, prepisSnapa, naMrezu, korakCrtanja, fmt, napravi, opisObjekta, prebroj, paket, tekstPaketa, ucitajStanje };
 
 };
   defs["core/kota.js"] = function (module, exports, require) {

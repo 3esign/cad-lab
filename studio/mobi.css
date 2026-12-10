@@ -71,3 +71,11 @@ dialog textarea { width: 100%; background: var(--poz); border: 1px solid var(--i
 .tost { position: fixed; left: 50%; bottom: calc(var(--dole, 160px) + 10px); transform: translateX(-50%); background: #263041; border: 1px solid var(--akcent);
   border-radius: 10px; padding: 8px 14px; font-size: 14px; z-index: 10; max-width: calc(100vw - 24px); text-align: center; }
 @media (max-width: 440px) { .logo { display: none; } .gore .prek { padding: 0 9px; } }
+.korak-red { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.korak-red .tiho { width: 100%; }
+.korak-red .d { min-width: 44px; padding: 0 8px; }
+.prek.jednom { color: #14181f; background: #ffd166; border-color: #ffd166; }
+/* F61 statusna traka (kao u AutoCAD-u): Osnap ▾ Orto Snap Mreza dole, na dohvat palca; u zaglavlju na 390 px nisu stajali */
+.traka { display: flex; gap: 4px; padding: 5px 8px 0; }
+.traka .d { flex: 1 1 0; min-height: 38px; padding: 0 4px; white-space: nowrap; }
+.traka .ikona { flex: 0 0 40px; }

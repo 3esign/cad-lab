@@ -95,12 +95,15 @@ test('paket i tekst povratne informacije: beleske, crtez, uredjaj; tekst je citl
 
 test('ucitajStanje: prazno, ostecneno i ispravno stanje', () => {
   const p = M.ucitajStanje(null);
-  assert.deepEqual(p.entities, []); assert.deepEqual(p.prekidaci, { snap: true, orto: false, mreza: true }); assert.equal(p.pogled, null);
+  assert.deepEqual(p.entities, []); assert.deepEqual(p.prekidaci, { osnap: true, orto: false, mreza: true, snap: true, korak: 10, modovi: ['END', 'MID', 'CEN', 'QUAD', 'INT'] }); assert.equal(p.pogled, null);
   assert.deepEqual(M.ucitajStanje('{nije json').entities, []);
   const s = M.ucitajStanje(JSON.stringify({ entities: [{ type: 'LINE', p1: { x: 0, y: 0 }, p2: { x: 1, y: 0 } }, null, { bez: 1 }], beleske: [{ n: 1, tekst: 'a' }, { n: 2 }],
     prekidaci: { orto: true, snap: 'da' }, pogled: { cx: 1, cy: 2, s: 0 }, utisak: 'u' }));
   assert.equal(s.entities.length, 1); assert.equal(s.beleske.length, 1);
-  assert.deepEqual(s.prekidaci, { snap: true, orto: true, mreza: true });
+  assert.deepEqual(s.prekidaci, { osnap: true, orto: true, mreza: true, snap: true, korak: 10, modovi: ['END', 'MID', 'CEN', 'QUAD', 'INT'] }, 'stari zapis: nevazeci snap se odbacuje, orto ostaje');
+  assert.equal(M.ucitajStanje(JSON.stringify({ prekidaci: { korak: 5 } })).prekidaci.korak, 5);
+  assert.equal(M.ucitajStanje(JSON.stringify({ prekidaci: { korak: 7 } })).prekidaci.korak, 10, 'korak van ponude se odbacuje');
+  assert.equal(M.ucitajStanje(JSON.stringify({ prekidaci: { korak: '5' } })).prekidaci.korak, 10);
   assert.equal(s.pogled, null, 'pogled sa s=0 se odbacuje');
   assert.equal(s.utisak, 'u');
 });
@@ -126,4 +129,19 @@ test('gradnja: Mobi CAD je u bundle-u, nosi oznaku verzije i stranica ucitava bu
   assert.ok(html.indexOf('cadlab.bundle.js') < html.indexOf('mobi.js'));
   const bundle = fs.readFileSync(path.join(__dirname, '..', 'studio', 'cadlab.bundle.js'), 'utf8');
   assert.ok(bundle.includes('defs["studio/mobi-jezgro.js"]'));
+});
+
+test('F60 grid snap: tacka pada na cvor izabranog koraka; crtanje se proredjuje, snap ne', () => {
+  assert.deepEqual(M.naMrezu({ x: 23.7, y: -14.9 }, 10), { x: 20, y: -10 });
+  assert.deepEqual(M.naMrezu({ x: 26, y: -15.1 }, 10), { x: 30, y: -20 });
+  assert.deepEqual(M.naMrezu({ x: -0.4, y: 0.3 }, 1), { x: 0, y: 0 });
+  assert.ok(Object.is(M.naMrezu({ x: -0.4, y: -0.2 }, 1).x, 0), 'bez -0');
+  assert.deepEqual(M.naMrezu({ x: 0.31, y: 0.69 }, 0.1), { x: 0.3, y: 0.7 }, 'bez repova zareza');
+  assert.deepEqual(M.naMrezu({ x: 74, y: 126 }, 50), { x: 50, y: 150 });
+  assert.equal(M.korakCrtanja(10, 3), 10);     // 30 px: crta se svaki cvor
+  assert.equal(M.korakCrtanja(10, 1), 20);     // 10 px je gusto -> svaki drugi
+  assert.equal(M.korakCrtanja(1, 0.5), 50);    // 1..20 daju najvise 10 px, tek 50 daje 25 px
+  assert.equal(M.korakCrtanja(1, 30), 1);
+  assert.deepEqual(M.KORACI, [1, 2, 5, 10, 20, 50, 100]);
+  assert.equal(M.KORAK_PODRAZUMEVAN, 10);
 });

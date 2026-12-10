@@ -104,6 +104,39 @@ function korakMreze(s, minPx = 24) {
   return 10 * st;
 }
 
+/**
+ * F61 (Semir, 09.12.2026: „posebno mreza, posebno snap, vise komandi za snap: grid, mid, end i to sto ima u AC“).
+ * Kao u AutoCAD-u, tri odvojena prekidaca:
+ *   mreza (F7, GRIDMODE) - samo prikaz tacaka/linija mreze, ne hvata nista;
+ *   snap  (F9, SNAPMODE) - grid snap: tacka pada na cvor koraka `korak` i kad je mreza skrivena;
+ *   osnap (F3, OSMODE)   - objektne tacke iz liste `modovi` (END, MID, CEN...).
+ * Jednokratni override (upise se `mid`, `end`, `per`... pa tacka) vazi samo za sledecu tacku.
+ */
+/** Objektne tacke koje Mobi CAD nudi, redom kao u AutoCAD-ovom Object Snap dijalogu (oznaka -> naziv). */
+const OSNAP_MODOVI = { END: 'kraj', MID: 'sredina', CEN: 'centar', QUAD: 'kvadrant', INT: 'presek', PER: 'normala', TAN: 'tangenta', NEA: 'najbliža' };
+/** Podrazumevani OSNAP: isto sto je Mobi CAD hvatao do F61. */
+const OSNAP_PODRAZUMEVANI = ['END', 'MID', 'CEN', 'QUAD', 'INT'];
+/** Komandni nazivi jednokratnog override-a, kao u AutoCAD komandnoj liniji (prva tri slova i puna rec). */
+const PREPIS = { end: 'END', endp: 'END', endpoint: 'END', mid: 'MID', midpoint: 'MID', cen: 'CEN', center: 'CEN', qua: 'QUAD', quad: 'QUAD', quadrant: 'QUAD', int: 'INT', inter: 'INT', intersection: 'INT', per: 'PER', perp: 'PER', perpendicular: 'PER', tan: 'TAN', tangent: 'TAN', nea: 'NEA', near: 'NEA', nearest: 'NEA', non: 'NON', none: 'NON' };
+/** Jednokratni override iz unosa: 'MID'..., 'NON' (bez hvatanja jednom) ili null kad tekst nije naziv moda. */
+function prepisSnapa(tekst) { return PREPIS[String(tekst || '').trim().toLowerCase().replace(/^_/, '')] || null; }
+
+/** Koraci mreze koje Semir bira (jedinice crteza, kao mm u AutoCAD-u); podrazumevan je 10. */
+const KORACI = [1, 2, 5, 10, 20, 50, 100];
+const KORAK_PODRAZUMEVAN = 10;
+
+/** Grid snap: najblizi cvor mreze koraka k (bez -0 i bez repova zareza). */
+function naMrezu(p, k) {
+  const r = (v) => { const n = Number((Math.round(v / k) * k).toFixed(9)); return n === 0 ? 0 : n; };
+  return { x: r(p.x), y: r(p.y) };
+}
+
+/** Razmak linija koje se CRTAJU: korak k puta 1, 2, 5, 10... dok na ekranu nije bar minPx (snap ostaje na k). */
+function korakCrtanja(k, s, minPx = 12) {
+  for (let m = 1; m < 1e9; m *= 10) for (const f of [1, 2, 5]) if (k * m * f * s >= minPx) return k * m * f;
+  return k;
+}
+
 /** Zaokruzen broj za ispis (do 3 decimale, bez suvisnih nula). */
 const fmt = (n) => String(Number((+n).toFixed(3)));
 
@@ -183,7 +216,7 @@ function tekstPaketa(pk) {
 
 /** Ispravno ucitano stanje iz localStorage (ili podrazumevano kad je prazno ili ostecneno). */
 function ucitajStanje(json) {
-  const p = { entities: [], beleske: [], utisak: '', dnevnik: [], prekidaci: { snap: true, orto: false, mreza: true }, pogled: null };
+  const p = { entities: [], beleske: [], utisak: '', dnevnik: [], prekidaci: { osnap: true, orto: false, mreza: true, snap: true, korak: KORAK_PODRAZUMEVAN, modovi: OSNAP_PODRAZUMEVANI.slice() }, pogled: null };
   let s;
   try { s = JSON.parse(json || 'null'); } catch (_) { return p; }
   if (!s || typeof s !== 'object') return p;
@@ -191,9 +224,16 @@ function ucitajStanje(json) {
   if (Array.isArray(s.beleske)) p.beleske = s.beleske.filter((b) => b && typeof b.tekst === 'string');
   if (typeof s.utisak === 'string') p.utisak = s.utisak;
   if (Array.isArray(s.dnevnik)) p.dnevnik = s.dnevnik.slice(-DNEVNIK_MAX);
-  if (s.prekidaci && typeof s.prekidaci === 'object') for (const k of Object.keys(p.prekidaci)) if (typeof s.prekidaci[k] === 'boolean') p.prekidaci[k] = s.prekidaci[k];
+  const sp = s.prekidaci && typeof s.prekidaci === 'object' ? s.prekidaci : null;
+  if (sp && !('osnap' in sp)) {   // zapis pre F61: snap = objektne tacke, mreza = prikaz i grid snap zajedno
+    if (typeof sp.snap === 'boolean') p.prekidaci.osnap = sp.snap;
+    if (typeof sp.mreza === 'boolean') p.prekidaci.mreza = p.prekidaci.snap = sp.mreza;
+    if (typeof sp.orto === 'boolean') p.prekidaci.orto = sp.orto;
+  } else if (sp) for (const k of ['osnap', 'orto', 'mreza', 'snap']) if (typeof sp[k] === 'boolean') p.prekidaci[k] = sp[k];
+  if (sp && KORACI.includes(sp.korak)) p.prekidaci.korak = sp.korak;
+  if (sp && Array.isArray(sp.modovi)) p.prekidaci.modovi = Object.keys(OSNAP_MODOVI).filter((k) => sp.modovi.includes(k));
   if (s.pogled && [s.pogled.cx, s.pogled.cy, s.pogled.s].every(Number.isFinite) && s.pogled.s > 0) p.pogled = s.pogled;
   return p;
 }
 
-module.exports = { KLJUC, DNEVNIK_MAX, ISTORIJA_MAX, procitajUnos, uSmeru, orto, merenje, pogodak, obuhvat, korakMreze, fmt, napravi, opisObjekta, prebroj, paket, tekstPaketa, ucitajStanje };
+module.exports = { KLJUC, DNEVNIK_MAX, ISTORIJA_MAX, procitajUnos, uSmeru, orto, merenje, pogodak, obuhvat, korakMreze, KORACI, KORAK_PODRAZUMEVAN, OSNAP_MODOVI, OSNAP_PODRAZUMEVANI, prepisSnapa, naMrezu, korakCrtanja, fmt, napravi, opisObjekta, prebroj, paket, tekstPaketa, ucitajStanje };

@@ -77,6 +77,7 @@ const accore = DWG.nadjiAccoreconsole();
 // CER.pospremiPad ostaje osigurac ako ipak padne.
 const ESC_QUIT = '\x1b\r\n_.QUIT\r\n_Y\r\n';
 function pokreni(ime, redovi, { zastoj = 5000, rok = 180000 } = {}) {
+  DWG.kapijaAccoreconsole();   // 2026-12-10: noćni prozor 01-05 h i slobodan commit; async spawn ide mimo brave (sinhrona je)
   const scr = path.join(radni, ime + '.scr');
   fs.writeFileSync(scr, redovi.join('\n') + '\n');
   return new Promise((resolve) => {

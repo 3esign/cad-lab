@@ -174,7 +174,8 @@ test('f45: dugmad ka lekcijama (ulaz, uputstvo, Studio) i oznaka verzije na novo
 // ---- pravi AutoCAD 2025: crtez u cm, -PLOT u PDF, merenje PDF-a ----
 const accore = DWG.nadjiAccoreconsole();
 const sablon = path.join(process.env.LOCALAPPDATA || '', 'Autodesk/AutoCAD 2025/R25.0/enu/Template/acadiso.dwt');
-const nemaAcad = !accore || !fs.existsSync(sablon) ? 'nema AutoCAD-a 2025 (accoreconsole ili acadiso.dwt) na ovom telu' : false;
+const nemaAcad = !accore || !fs.existsSync(sablon) ? 'nema AutoCAD-a 2025 (accoreconsole ili acadiso.dwt) na ovom telu'
+  : (DWG.razlogZabraneAccore() || false); // kapija: nocni prozor 01-05 h i slobodan commit (predaja/dwg.js)
 
 /** Pusta skriptu kroz accoreconsole i vraca putanje (PDF tok) iz dobijenog PDF-a, u milimetrima. */
 function stampajIMeri(ime, redovi) {

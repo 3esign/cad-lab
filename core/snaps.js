@@ -2,13 +2,14 @@
 /**
  * cadlab / core / snaps.js
  * OSNAP ekvivalent: pronalazenje karakterističnih tačaka entiteta.
- * Podržano: END, MID, CEN, QUAD, INT, NEA, GRID.
+ * Podržano: END, MID, CEN, QUAD, INT, NEA, PER, TAN, GRID.
+ * PER (podnožje normale) i TAN (tačka dodira) traže prethodnu tačku komande (opts.from), kao u AutoCAD-u.
  *
  * Pravilo: NEA = najbliža tačka NA ENTITETU (duž ograničena krajevima),
  * nikad produžetak; samo XLINE i RAY su sami beskonačni. INT = samo stvarni presek objekata (doc.intersectPair).
  */
 
-const { V, najblizaNaDuzi } = require('./geom');
+const { V, najblizaNaDuzi, parametarNaDuzi, tackaNaDuzi } = require('./geom');
 const { segmenti, arcPoint, arcMidPoint, angleOnArc, closestPointOn, intersectPair } = require('./doc');
 
 /** Najbliža tacka na duzi a-b (ograničena krajevima). Zadrzano zbog starih poziva; isto sto i geom.najblizaNaDuzi. */
@@ -18,13 +19,15 @@ const SREDINA = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
 
 /**
  * Kandidati za snap oko tacke p.
- * opts: { p, enabled?: ['END', ...], tol?, grid = true, gridStep = 10 }
+ * opts: { p, enabled?: ['END', ...], tol?, grid = true, gridStep = 10, from? }
  *  - enabled: racunaju se samo te vrste (bez enabled: sve)
+ *  - from: prethodna tacka komande; samo uz nju postoje PER i TAN (bez nje ih nema)
  *  - tol: INT se trazi samo medju objektima koji prolaze na tol od p
  *    (presek dalji od tol ionako ne moze biti izabran)
  */
 function snapCandidates(entities, opts = {}) {
-  const { p, gridStep = 10, grid = true, tol } = opts;
+  const { p, gridStep = 10, grid = true, tol, from } = opts;
+  const sa = !!from && Number.isFinite(from.x) && Number.isFinite(from.y);
   const hoce = Array.isArray(opts.enabled) ? (k) => opts.enabled.includes(k) : () => true;
   const out = [];
   const dodaj = (kind, e, q) => { if (hoce(kind)) out.push({ kind, e, p: q }); };
@@ -37,6 +40,10 @@ function snapCandidates(entities, opts = {}) {
         for (const [a, b] of segmenti(e)) {
           dodaj('MID', e, SREDINA(a, b));
           if (hoce('NEA')) dodaj('NEA', e, nearestOnSegment(p, a, b));
+          if (sa && hoce('PER')) {   // podnozje normale iz from, samo na samoj duzi (bez produzetka)
+            const t = parametarNaDuzi(from, a, b);
+            if (t >= -1e-9 && t <= 1 + 1e-9) { const q = tackaNaDuzi(a, b, t); dodaj('PER', e, { x: q.x, y: q.y }); }
+          }
         }
         break;
       }
@@ -44,6 +51,10 @@ function snapCandidates(entities, opts = {}) {
       case 'XLINE': {   // beskonacne: nemaju sredinu; RAY ima jedan kraj
         if (e.type === 'RAY') dodaj('END', e, e.p1);
         if (hoce('NEA')) dodaj('NEA', e, closestPointOn(e, p));
+        if (sa && hoce('PER')) {
+          const t = parametarNaDuzi(from, e.p1, e.p2);
+          if (Number.isFinite(t) && (e.type === 'XLINE' || t >= -1e-9)) { const q = tackaNaDuzi(e.p1, e.p2, t); dodaj('PER', e, { x: q.x, y: q.y }); }
+        }
         break;
       }
       case 'CIRCLE':
@@ -60,6 +71,21 @@ function snapCandidates(entities, opts = {}) {
           if (!luk || angleOnArc(e, a)) dodaj('QUAD', e, { x: c.x + r * Math.cos(a), y: c.y + r * Math.sin(a) });
         }
         if (hoce('NEA')) dodaj('NEA', e, closestPointOn(e, p));
+        if (sa) {
+          const u = V.sub(from, c), d = V.len(u);
+          const naLuku = (q) => !luk || angleOnArc(e, Math.atan2(q.y - c.y, q.x - c.x));
+          if (hoce('PER') && d > 1e-12) for (const k of [1, -1]) {   // normala na krug ide kroz centar: bliza i dalja tacka
+            const q = { x: c.x + (k * r * u.x) / d, y: c.y + (k * r * u.y) / d };
+            if (naLuku(q)) dodaj('PER', e, q);
+          }
+          if (hoce('TAN') && d > r * (1 + 1e-9)) {   // dve tacke dodira iz spoljne tacke
+            const a0 = Math.atan2(u.y, u.x), da = Math.acos(r / d);
+            for (const a of [a0 + da, a0 - da]) {
+              const q = { x: c.x + r * Math.cos(a), y: c.y + r * Math.sin(a) };
+              if (naLuku(q)) dodaj('TAN', e, q);
+            }
+          }
+        }
         break;
       }
       default:
@@ -85,7 +111,7 @@ function snapCandidates(entities, opts = {}) {
 /** Da li ugao lezi na luku. Zadrzano zbog starih poziva; isto sto i doc.angleOnArc. */
 const angleWithinArc = angleOnArc;
 
-const PRIORITET = ['END', 'CEN', 'MID', 'QUAD', 'INT'];
+const PRIORITET = ['END', 'CEN', 'MID', 'QUAD', 'INT', 'PER', 'TAN'];
 
 /**
  * Vraca najbolji snap: {kind, point, entity, dist} ili null.
