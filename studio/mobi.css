@@ -79,3 +79,23 @@ dialog textarea { width: 100%; background: var(--poz); border: 1px solid var(--i
 .traka { display: flex; gap: 4px; padding: 5px 8px 0; }
 .traka .d { flex: 1 1 0; min-height: 38px; padding: 0 4px; white-space: nowrap; }
 .traka .ikona { flex: 0 0 40px; }
+/* F63 dinamicki unos (kao DYNMODE u AutoCAD-u): traka pri dnu platna, iznad tastature kad se kuca; alati se tada sklanjaju */
+.din { position: absolute; z-index: 5; left: 6px; right: 6px; bottom: 6px; display: flex; flex-direction: column; gap: 3px;
+  background: rgba(20, 24, 31, .95); border: 1px solid var(--akcent); border-radius: 10px; padding: 5px 6px; box-shadow: 0 -2px 14px rgba(0, 0, 0, .45); }
+.din-red { display: flex; gap: 6px; align-items: flex-end; }
+.din-polje { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; font-size: 11px; color: var(--tiho); }
+.din input { width: 100%; min-height: 40px; font-size: 16px; background: var(--poz); border: 1px solid var(--ivica); border-radius: 7px; padding: 0 8px;
+  color: var(--tekst); font-variant-numeric: tabular-nums; user-select: text; -webkit-user-select: text; }
+.din input::placeholder { color: #6f8fb0; }
+.din input:focus { border-color: var(--zuto); outline: none; }
+.din input.upisano { border-color: var(--akcent); color: var(--akcent); font-weight: 600; }
+.din .d { min-height: 40px; flex: none; }
+.din .din-ok { min-width: 48px; font-size: 18px; }
+.din .din-prek { padding: 0 8px; font-size: 13px; color: var(--tiho); }
+.din .din-prek[aria-pressed="true"] { color: var(--tekst); border-color: var(--akcent); background: #1d3550; }
+.din-poruka { font-size: 12px; color: var(--zuto); white-space: normal; }
+/* prazan deo trake (natpisi, razmaci) propusta dodir na crtez; hvataju samo polja i dugmad */
+.din, .din-red, .din-polje, .din-poruka { pointer-events: none; }
+.din input, .din button { pointer-events: auto; }
+body.kucanje .alati, body.kucanje .traka { display: none; }
+@media (min-width: 700px) { .din { right: auto; width: 420px; } }

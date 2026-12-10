@@ -72,6 +72,7 @@
     dpr = window.devicePixelRatio || 1; W = r.width; H = r.height;
     platno.width = Math.round(W * dpr); platno.height = Math.round(H * dpr);
     if (!pogled) { if (doc.entities.length) ceoCrtez(); else pocetniPogled(); }
+    if (tacke.length) { dinMesto(); uVidno(); }   // F63: tastatura je smanjila platno - oblik koji se crta ostaje vidljiv
     crtaj();
   }
   function vidljivDeo() {
@@ -94,26 +95,198 @@
     if (!sn && prek.snap && (!prepis || prepis === 'NON') && alat !== 'beleska') sn = { kind: 'GRID', point: M.naMrezu(w, prek.korak) };
     let p = sn ? sn.point : w;
     if (prek.orto && zadnja && (!sn || sn.kind === 'GRID') && alat !== 'beleska') { p = M.orto(zadnja, sn ? sn.point : w); if (sn) sn = null; }
-    let fiksno = false;
-    const n = brojUPolju();
-    if (n && zadnja && (DUZINSKI.includes(alat) || (alat === 'krug' && tacke.length === 1))) {
-      const q2 = M.uSmeru(zadnja, p, n);
-      if (q2) { p = q2; sn = null; fiksno = true; }
+    kursor = { q, baza: p, snap0: sn, dodir, w: p, snap: sn };
+    primeni();
+  }
+  /** F63: pregled koji ostaje posle podizanja prsta - kursor stoji na tacki p dok se oblik ne zavrsi. */
+  function drzi(p) { kursor = { q: uEkran(p), baza: p, snap0: null, dodir: false, drzi: true, w: p, snap: null }; primeni(); }
+  /**
+   * Konacna tacka kursora iz baze (prst/mis posle snapa i orta) i upisanih mera: F63 polja dinamickog unosa
+   * (duzina, ugao, poluprecnik...) imaju prednost; bez njih vazi stari broj u donjem polju (duzina u smeru prsta).
+   */
+  function primeni() {
+    if (!kursor) return;
+    Object.assign(kursor, { w: kursor.baza, snap: kursor.snap0, fiksno: false, gotovo: false, luk: null, greska: null, treba: null });
+    const z = tacke[tacke.length - 1];
+    if (!z) return;
+    const polja = M.poljaDin(alat, tacke.length), v = dinVrednosti();
+    if (polja.some((f) => v[f.k] !== null)) {
+      const los = polja.find((f) => Number.isNaN(v[f.k]));
+      if (los) { kursor.greska = dinNaziv(los) + ': upiši broj'; return; }
+      const r = M.primeniDin(alat, z, kursor.baza, v);
+      if (r.greska) kursor.greska = r.greska;
+      else if (r.treba) kursor.treba = r.treba;
+      else Object.assign(kursor, { w: r.p, luk: r.luk || null, fiksno: true, gotovo: !!r.gotovo, snap: null });
+      return;
     }
-    kursor = { q, w: p, snap: sn, dodir, fiksno };
+    const n = brojUPolju();
+    if (n && (DUZINSKI.includes(alat) || (alat === 'krug' && tacke.length === 1))) {
+      const q2 = M.uSmeru(z, kursor.baza, n);
+      if (q2) Object.assign(kursor, { w: q2, snap: null, fiksno: true });
+    }
   }
   /** Alati kod kojih upisan broj znaci duzinu u smeru prsta (kao direktan unos duzine u AutoCAD-u). */
   const DUZINSKI = ['linija', 'mera', 'pomeri', 'kopiraj'];
   /** Pozitivan broj upisan u polje (ili null): tada prst pokazuje samo smer, a duzina je upisana. */
   function brojUPolju() { const r = M.procitajUnos($('unos').value, null); return r.tip === 'broj' && r.n > 0 ? r.n : null; }
 
+  /* ------------------------------------------------------------ F63 dinamicki unos uz tacku */
+  const dinEl = $('din');
+  let dinZnak = '', dinPrecnik = false;
+  const TREBA = {
+    smer: 'Dužina je upisana: prstom pokaži smer (ili upiši i ugao).',
+    duzina: 'Ugao je upisan: prstom pokaži dužinu (ili je upiši).',
+    kraj: 'Prstom pokaži kraj luka (ili upiši i drugu meru).',
+    tacka: 'Prstom pokaži suprotni ugao (ili upiši i drugu meru).',
+  };
+  const dinPolja = () => M.poljaDin(alat, tacke.length);
+  const dinUlazi = () => [...dinEl.querySelectorAll('input[data-k]')];
+  const dinNaziv = (f) => (f.drugi && dinPrecnik ? f.drugi : f.naziv);
+  /** Upisane vrednosti polja { duz, ugao, r, precnik... }: broj, null (prazno) ili NaN (nije broj). */
+  function dinVrednosti() {
+    const v = { precnik: dinPrecnik };
+    if (dinZnak !== alat + ':' + tacke.length) return v;
+    for (const u of dinUlazi()) v[u.dataset.k] = M.brojDin(u.value);
+    return v;
+  }
+  /** Upisane mere za dnevnik (null kad nista nije upisano). */
+  function dinZapis() {
+    const v = dinVrednosti(), o = {};
+    for (const f of dinPolja()) if (Number.isFinite(v[f.k])) o[f.k] = v[f.k];
+    if (!Object.keys(o).length) return null;
+    if (dinPrecnik && 'r' in o && alat === 'krug') o.precnik = true;
+    return o;
+  }
+  function dinIsprazni() { for (const u of dinUlazi()) { u.value = ''; u.classList.remove('upisano'); } }
+  const dinVidljiv = () => !dinEl.hidden;
+  /** Polja za trenutni alat i korak; gradi se samo kad se alat ili broj tacaka promeni (fokus i tastatura ostaju). */
+  function dinGradi() {
+    const polja = dinPolja(), znak = alat + ':' + tacke.length;
+    if (znak === dinZnak) return;
+    const imaoFokus = dinEl.contains(document.activeElement);
+    dinZnak = znak; dinPrecnik = false; dinEl.textContent = '';
+    if (!polja.length) { if (imaoFokus) document.activeElement.blur(); dinEl.hidden = true; return; }
+    const red = document.createElement('div'); red.className = 'din-red';
+    polja.forEach((f, i) => {
+      const l = document.createElement('label'); l.className = 'din-polje';
+      const n = document.createElement('span'); n.textContent = f.naziv; n.dataset.naziv = f.k;
+      const u = document.createElement('input');
+      Object.assign(u, { type: 'text', inputMode: 'decimal', autocomplete: 'off', spellcheck: false });
+      u.dataset.k = f.k; u.setAttribute('enterkeyhint', i < polja.length - 1 ? 'next' : 'done'); u.setAttribute('aria-label', f.naziv);
+      l.append(n, u); red.appendChild(l);
+      if (f.drugi) {
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'd din-prek'; b.id = 'dinRD'; b.textContent = 'R/⌀';
+        b.title = 'Poluprečnik ili prečnik'; b.setAttribute('aria-pressed', 'false');
+        b.addEventListener('pointerdown', (e) => e.preventDefault());   // tastatura ostaje otvorena
+        b.addEventListener('click', () => {
+          dinPrecnik = !dinPrecnik; b.setAttribute('aria-pressed', String(dinPrecnik)); n.textContent = dinNaziv(f);
+          zapis('din-precnik', { precnik: dinPrecnik }); primeni(); crtaj();
+        });
+        red.appendChild(b);
+      }
+    });
+    const ok = document.createElement('button'); ok.type = 'button'; ok.className = 'd naglasak din-ok'; ok.id = 'dinOk'; ok.textContent = '✓'; ok.title = 'Potvrdi upisano (Enter)';
+    ok.addEventListener('pointerdown', (e) => e.preventDefault());
+    ok.addEventListener('click', () => dinPotvrdi(null));
+    red.appendChild(ok);
+    const por = document.createElement('div'); por.className = 'din-poruka'; por.id = 'dinPoruka';
+    dinEl.append(red, por);
+    dinEl.hidden = false;
+    for (const u of dinUlazi()) {
+      u.addEventListener('input', () => { u.classList.toggle('upisano', !!u.value.trim()); if (!kursor && tacke.length) drzi(tacke[tacke.length - 1]); primeni(); crtaj(); });
+      u.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); dinPotvrdi(u); } });
+    }
+  }
+  /**
+   * Enter ili ✓: kad upisane mere odredjuju tacku - upisuje je; kad fali mera, a prst jos nije dao smer - prelazi na
+   * sledece prazno polje (kao Tab u AutoCAD-u); prazna polja i Enter zavrsavaju komandu (kao Enter u AutoCAD-u).
+   */
+  function dinPotvrdi(izPolja) {
+    if (!tacke.length) return;
+    if (!kursor) drzi(tacke[tacke.length - 1]); else primeni();
+    const z = tacke[tacke.length - 1];
+    if (!dinZapis()) { if (izPolja) izPolja.blur(); gotovo(); return; }
+    if (kursor.greska) { upit(kursor.greska, true); return; }
+    const pomeren = kursor.baza && (kursor.baza.x !== z.x || kursor.baza.y !== z.y);
+    if (!kursor.gotovo && !pomeren) {
+      const prazno = dinUlazi().find((u) => !u.value.trim());
+      if (prazno) { prazno.focus(); upit(TREBA[kursor.treba] || 'Upiši i drugu meru ili pokaži prstom.'); return; }
+    }
+    if (kursor.treba) { upit(TREBA[kursor.treba], true); return; }
+    potvrdi(kursor.w, 'din', kursor.luk);
+    dinPosle(izPolja);
+  }
+  /** Posle upisa iz polja: ako alat trazi jos jednu tacku (linija se nastavlja), kursor ostaje u prvom polju. */
+  function dinPosle(izPolja) {
+    if (tacke.length) drzi(tacke[tacke.length - 1]);
+    dinGradi();
+    const prvo = dinUlazi()[0];
+    if (izPolja && prvo) prvo.focus();
+    crtaj();
+  }
+  /** Zive vrednosti u praznim poljima (placeholder), kao brojevi uz gumenu liniju u AutoCAD-u. */
+  function dinZive() {
+    const z = tacke[tacke.length - 1], w = kursor && kursor.w;
+    for (const u of dinUlazi()) {
+      let t = '';
+      if (z && w) {
+        const m = M.merenje(z, w);
+        switch (u.dataset.k) {
+          case 'duz': t = M.fmt(m.d); break;
+          case 'ugao': t = alat === 'luk' ? (kursor.luk ? M.fmt(((kursor.luk.endAngle - kursor.luk.startAngle) * 180 / Math.PI + 360) % 360) : '') : M.fmt(m.u); break;
+          case 'r': t = alat === 'luk' ? (kursor.luk ? M.fmt(kursor.luk.r) : '') : M.fmt(dinPrecnik ? 2 * m.d : m.d); break;
+          case 'sir': t = M.fmt(Math.abs(w.x - z.x)); break;
+          case 'vis': t = M.fmt(Math.abs(w.y - z.y)); break;
+          default: break;
+        }
+      }
+      u.placeholder = t;
+    }
+    const por = $('dinPoruka');
+    if (por) { const t = kursor ? kursor.greska || TREBA[kursor.treba] || '' : ''; por.textContent = t; por.hidden = !t; }
+  }
+  /**
+   * Polja su traka pri dnu platna (iznad tastature kad se kuca), ne uz samu tacku: uz tacku su stajala tacno tamo
+   * gde prst nastavlja oblik, pa je dodir pogadjao polje umesto platna (nalaz sonde F63). Tacke i pregled se drze iznad trake (uVidno).
+   */
+  function dinMesto() {
+    dinGradi();
+    if (!dinEl.hidden) dinZive();
+  }
+  dinEl.addEventListener('focusin', () => { document.body.classList.add('kucanje'); zapis('din-fokus', { alat }); setTimeout(() => { vidljivDeo(); uVidno(); crtaj(); }, 60); });
+  dinEl.addEventListener('focusout', () => setTimeout(() => { if (!dinEl.contains(document.activeElement)) { document.body.classList.remove('kucanje'); vidljivDeo(); crtaj(); } }, 0));
+
+  /**
+   * F63: kad se platno smanji (tastatura telefona), tacke i pregled oblika ostaju vidljivi: pogled se pomeri
+   * (i po potrebi umanji) tako da stanu iznad polja dinamickog unosa. Nikad ne uvecava.
+   */
+  function uVidno() {
+    if (!tacke.length || !W || !H) return;
+    const ents = [...tacke, ...(kursor ? [kursor.w] : [])].map((p) => ({ type: 'POINT', p1: p })).concat(pregledObjekti());
+    const o = M.obuhvat(ents);
+    if (!o) return;
+    const dh = dinEl.hidden ? 0 : dinEl.offsetHeight + 6;
+    const m = 30, x0 = m, x1 = W - m, y0 = m, y1 = H - m - dh;
+    if (y1 - y0 < 30 || x1 - x0 < 30) return;
+    let a = uEkran({ x: o.x0, y: o.y1 }), b = uEkran({ x: o.x1, y: o.y0 });
+    if (a.x >= x0 && b.x <= x1 && a.y >= y0 && b.y <= y1) return;
+    const s = Math.max(S_MIN, Math.min(pogled.s, (x1 - x0) / Math.max(o.x1 - o.x0, 1e-9), (y1 - y0) / Math.max(o.y1 - o.y0, 1e-9)));
+    if (s !== pogled.s) zum(s / pogled.s, { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+    a = uEkran({ x: o.x0, y: o.y1 }); b = uEkran({ x: o.x1, y: o.y0 });
+    // najmanji pomak koji uvodi obuhvat u slobodan deo platna (bez skoka na sredinu)
+    const dx = a.x < x0 ? x0 - a.x : b.x > x1 ? x1 - b.x : 0, dy = a.y < y0 ? y0 - a.y : b.y > y1 ? y1 - b.y : 0;
+    pogled = { s: pogled.s, cx: pogled.cx - dx / pogled.s, cy: pogled.cy + dy / pogled.s };
+    if (kursor) kursor.q = uEkran(kursor.baza);
+    zapis('u-vidno', { s: +M.fmt(pogled.s) });
+  }
+
   /* ------------------------------------------------------------ alati */
   const UPITI = {
     izbor: () => `Izbor (${izabrani.size}): tapni objekat ili prevuci okvir. Dva prsta pomeraju crtež.`,
-    linija: () => (tacke.length ? 'Linija: sledeća tačka ili dužina · Gotovo završava' : 'Linija: prva tačka'),
-    pravougaonik: () => (tacke.length ? 'Pravougaonik: suprotni ugao ili @širina,visina' : 'Pravougaonik: prvi ugao'),
-    krug: () => (tacke.length ? 'Krug: tačka na krugu ili poluprečnik' : 'Krug: centar'),
-    luk: () => ['Luk: početak', 'Luk: tačka na luku', 'Luk: kraj'][tacke.length],
+    linija: () => (tacke.length ? 'Linija: prst ili Dužina/Ugao · Gotovo završava' : 'Linija: prva tačka'),
+    pravougaonik: () => (tacke.length ? 'Pravougaonik: suprotni ugao ili Širina/Visina' : 'Pravougaonik: prvi ugao'),
+    krug: () => (tacke.length ? 'Krug: tačka na krugu ili Poluprečnik' : 'Krug: centar'),
+    luk: () => ['Luk: početak', 'Luk: tačka na luku, ili Poluprečnik/Ugao luka pa kraj', 'Luk: kraj'][tacke.length],
     pomeri: () => (!izabrani.size ? 'Pomeri: prvo izaberi objekte (Izbor)' : tacke.length ? 'Pomeri: nova tačka ili @dx,dy' : `Pomeri ${izabrani.size}: bazna tačka`),
     kopiraj: () => (!izabrani.size ? 'Kopiraj: prvo izaberi objekte (Izbor)' : tacke.length ? 'Kopiraj: nova tačka ili @dx,dy' : `Kopiraj ${izabrani.size}: bazna tačka`),
     mera: () => (tacke.length ? 'Mera: druga tačka' : 'Mera: prva tačka'),
@@ -129,17 +302,20 @@
   }
 
   function postaviAlat(a) {
-    alat = a; tacke = []; poruka = null;
+    alat = a; tacke = []; poruka = null; dinIsprazni();
     for (const b of document.querySelectorAll('.alat[data-alat]')) b.setAttribute('aria-pressed', String(b.dataset.alat === a));
     zapis('alat', { alat: a });
     if ((a === 'pomeri' || a === 'kopiraj') && !izabrani.size) upit(`${a === 'pomeri' ? 'Pomeri' : 'Kopiraj'}: prvo izaberi objekte alatom Izbor, pa se vrati ovde.`, true);
     posle();
   }
 
-  function potvrdi(p, izvor) {
+  function potvrdi(p, izvor, gotovLuk) {
     poruka = null;
-    zapis('tacka', { alat, x: +M.fmt(p.x), y: +M.fmt(p.y), snap: kursor && kursor.snap ? kursor.snap.kind : '', izvor: izvor || 'prst', ...(prepis ? { jednom: prepis } : {}) });
+    const din = dinZapis();
+    zapis('tacka', { alat, x: +M.fmt(p.x), y: +M.fmt(p.y), snap: kursor && kursor.snap ? kursor.snap.kind : '', izvor: izvor || 'prst', ...(prepis ? { jednom: prepis } : {}), ...(din ? { din } : {}) });
     if (prepis) { prepis = null; osveziPrek(); }
+    dinIsprazni();
+    if (gotovLuk && alat === 'luk') { zapamti(); dodaj([gotovLuk]); tacke = []; posle(); return; }
     switch (alat) {
       case 'linija': {
         if (tacke.length) { const n = M.napravi('linija', [tacke[0], p]); if (n.length) { zapamti(); dodaj(n); } }
@@ -209,15 +385,20 @@
     posle();
   }
 
-  function gotovo() { tacke = []; poruka = null; prepis = null; osveziPrek(); zapis('gotovo'); posle(); }
-  function otkazi() { if (prepis) prepis = null; else if (tacke.length) tacke = []; else izabrani.clear(); poruka = null; osveziPrek(); zapis('otkazi'); posle(); }
+  function gotovo() { tacke = []; poruka = null; prepis = null; dinIsprazni(); osveziPrek(); zapis('gotovo'); posle(); }
+  function otkazi() { if (prepis) prepis = null; else if (tacke.length) { tacke = []; dinIsprazni(); } else izabrani.clear(); poruka = null; osveziPrek(); zapis('otkazi'); posle(); }
   /** Jednokratni override (kao Shift+desni klik ili upisano mid u komandnoj liniji AutoCAD-a): vazi samo za sledecu tacku. */
   function jednom(mod) {
     prepis = mod; poruka = null; zapis('jednom', { mod });
-    osveziPrek(); if (kursor && kursor.q) nisani(kursor.q, kursor.dodir); osveziUpit(); crtaj();
+    osveziPrek(); renisani(); osveziUpit(); crtaj();
   }
 
-  function posle() { osveziUpit(); crtaj(); sacuvaj(); }
+  function posle() {
+    if (kursor && kursor.drzi && !tacke.length) kursor = null;
+    if (kursor) primeni();
+    if (tacke.length && !gest) { dinGradi(); uVidno(); }   // F63: tacka i oznaka ne ostaju ispod trake polja ili ivice
+    osveziUpit(); crtaj(); sacuvaj();
+  }
 
   /* ------------------------------------------------------------ unos iz polja */
   $('unosForma').addEventListener('submit', (ev) => {
@@ -240,7 +421,7 @@
     }
     upit(tacke.length ? 'Ovde unesi tačku: x,y ili @dx,dy' : 'Prvo postavi tačku prstom ili upiši x,y', true);
   });
-  $('unos').addEventListener('input', () => { if (kursor && kursor.q) { nisani(kursor.q, kursor.dodir); crtaj(); } });
+  $('unos').addEventListener('input', () => { if (kursor) { primeni(); crtaj(); } });
   $('gotovo').addEventListener('click', gotovo);
   $('otkazi').addEventListener('click', otkazi);
 
@@ -262,7 +443,7 @@
       if (alat === 'izbor') { gest = { tip: 'izbor', start: q, sada: q, pomeren: false, ukloni: e.shiftKey }; return; }
       gest = { tip: 'nisan', mis: true }; nisani(q, false); crtaj(); return;
     }
-    if (prsti.size === 2) { const pp = pinchPodaci(); gest = { tip: 'pinch', d0: pp.d, s0: pogled.s, w0: uSvet(pp.c) }; kursor = null; crtaj(); return; }
+    if (prsti.size === 2) { const pp = pinchPodaci(); gest = { tip: 'pinch', d0: pp.d, s0: pogled.s, w0: uSvet(pp.c) }; if (tacke.length) drzi(tacke[tacke.length - 1]); else kursor = null; crtaj(); return; }
     if (prsti.size > 2) return;
     if (alat === 'izbor') { gest = { tip: 'izbor', start: q, sada: q, pomeren: false }; return; }
     gest = { tip: 'nisan', dodir: true }; nisani(q, true); crtaj();
@@ -292,15 +473,25 @@
     if (gest.tip === 'pinch') { if (!prsti.size) { gest = null; sacuvaj(); } else gest = { tip: 'mrtvo' }; return; }
     if (gest.tip === 'mrtvo') { if (!prsti.size) gest = null; return; }
     const g = gest; gest = null;
-    if (otkazano) { if (g.dodir || g.tip === 'izbor') { kursor = null; crtaj(); } return; }
-    if (g.tip === 'nisan' && kursor) { const p = kursor.w, fiks = kursor.fiksno; if (fiks) $('unos').value = ''; potvrdi(p, fiks ? 'prst+duzina' : 'prst'); if (g.dodir) { kursor = null; crtaj(); } }
+    if (otkazano) { if (g.dodir || g.tip === 'izbor') { if (g.dodir && tacke.length) drzi(tacke[tacke.length - 1]); else kursor = null; crtaj(); } return; }
+    if (g.tip === 'nisan' && kursor) {
+      if (kursor.greska || kursor.treba) {   // F63: upisane mere jos ne odredjuju tacku - tacka se ne upisuje, pregled ostaje gde je prst
+        upit(kursor.greska || TREBA[kursor.treba], true);
+        if (g.dodir) drzi(kursor.baza);
+        crtaj(); return;
+      }
+      const p = kursor.w, fiks = kursor.fiksno, luk = kursor.luk, imaDin = !!dinZapis();
+      if (fiks && !imaDin) $('unos').value = '';
+      potvrdi(p, imaDin ? 'prst+din' : fiks ? 'prst+duzina' : 'prst', luk);
+      if (g.dodir) { if (tacke.length) drzi(tacke[tacke.length - 1]); else kursor = null; crtaj(); }
+    }
     else if (g.tip === 'izbor' && !g.pomeren) izaberiNa(g.start);
     else if (g.tip === 'izbor') izaberiOkvirom(g.start, tackaDog(e), g.ukloni);
     else sacuvaj();
   }
   platno.addEventListener('pointerup', (e) => kraj(e, false));
   platno.addEventListener('pointercancel', (e) => kraj(e, true));
-  platno.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse' && !gest) { kursor = null; crtaj(); } });
+  platno.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse' && !gest) { if (tacke.length && kursor) kursor.drzi = true; else kursor = null; crtaj(); } });
   platno.addEventListener('contextmenu', (e) => e.preventDefault());
   platno.addEventListener('wheel', (e) => { e.preventDefault(); zum(Math.exp(-e.deltaY * 0.0015), tackaDog(e)); if (kursor) nisani(tackaDog(e), false); crtaj(); sacuvaj(); }, { passive: false });
 
@@ -352,19 +543,53 @@
     ctx.stroke(); ctx.restore();
   }
 
-  function pregled() {
-    if (!kursor || !tacke.length) return;
+  /** Objekti pregleda (gumena linija, krug, pravougaonik, luk...) od poslednje tacke do kursora. */
+  function pregledObjekti() {
+    if (!kursor || !tacke.length) return [];
     const k = kursor.w, z = tacke[tacke.length - 1];
-    ctx.save(); ctx.strokeStyle = '#4fb3ff'; ctx.lineWidth = 1.5; ctx.setLineDash([6, 4]);
     let ents = [];
-    if (alat === 'linija' || alat === 'mera' || (alat === 'luk' && tacke.length === 1)) ents = [{ type: 'LINE', p1: z, p2: k }];
+    if (alat === 'luk' && kursor.luk) ents = [kursor.luk];
+    else if (alat === 'linija' || alat === 'mera' || (alat === 'luk' && tacke.length === 1)) ents = [{ type: 'LINE', p1: z, p2: k }];
     else if (alat === 'luk' && tacke.length === 2) ents = M.napravi('luk', [...tacke, k]);
     else if (alat === 'pravougaonik' || alat === 'krug') ents = M.napravi(alat, [...tacke, k]);
     else if (alat === 'pomeri' || alat === 'kopiraj') { ents = K.moveEntities(doc.entities.filter((e) => izabrani.has(e.id)), k.x - z.x, k.y - z.y); ents.push({ type: 'LINE', p1: z, p2: k }); }
     if (alat === 'krug' && tacke.length === 1) ents.push({ type: 'LINE', p1: z, p2: k });
-    for (const e of ents) { putanja(e); ctx.stroke(); }
+    return ents;
+  }
+  /** Uloga zadate tacke u alatu, za oznaku uz nju. */
+  const ULOGA = { linija: ['Od'], mera: ['Od'], krug: ['Centar'], pravougaonik: ['Ugao 1'], luk: ['Početak', 'Tačka 2'], pomeri: ['Baza'], kopiraj: ['Baza'] };
+  function pregled() {
+    if (!tacke.length) return;
+    if (kursor) {
+      ctx.save(); ctx.strokeStyle = kursor.greska || kursor.treba ? '#ff6b6b' : '#4fb3ff'; ctx.lineWidth = kursor.fiksno ? 2 : 1.5; ctx.setLineDash([6, 4]);
+      for (const e of pregledObjekti()) { putanja(e); ctx.stroke(); }
+      ctx.restore();
+    }
+    // F63: zadate tacke se jasno vide - krug i tacka; poslednja dobija krstic preko celog platna i oznaku sa koordinatama
+    ctx.save();
+    tacke.forEach((t, i) => {
+      const p = uEkran(t), zadnja = i === tacke.length - 1;
+      if (zadnja) {
+        ctx.strokeStyle = 'rgba(79,179,255,.38)'; ctx.lineWidth = 1; ctx.setLineDash([3, 5]);
+        ctx.beginPath(); ctx.moveTo(0, Math.round(p.y) + 0.5); ctx.lineTo(W, Math.round(p.y) + 0.5); ctx.moveTo(Math.round(p.x) + 0.5, 0); ctx.lineTo(Math.round(p.x) + 0.5, H); ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      ctx.strokeStyle = '#4fb3ff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(p.x, p.y, zadnja ? 11 : 8, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = '#4fb3ff'; ctx.beginPath(); ctx.arc(p.x, p.y, 3.5, 0, Math.PI * 2); ctx.fill();
+      if (zadnja) {
+        const t2 = `${(ULOGA[alat] || [])[i] || 'Tačka'} · x ${M.fmt(t.x)}  y ${M.fmt(t.y)}`;
+        ctx.font = '600 13px system-ui, sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+        const tw = ctx.measureText(t2).width + 12;
+        let tx = p.x + 16, ty = p.y - 24;
+        if (tx + tw > W - 4) tx = p.x - 16 - tw;
+        if (ty < 14) ty = p.y + 26;
+        tx = Math.max(4, tx);
+        ctx.fillStyle = 'rgba(20, 24, 31, .9)'; ctx.fillRect(tx, ty - 11, tw, 22);
+        ctx.strokeStyle = '#4fb3ff'; ctx.lineWidth = 1; ctx.strokeRect(tx + 0.5, ty - 10.5, tw - 1, 21);
+        ctx.fillStyle = '#e6e9ee'; ctx.fillText(t2, tx + 6, ty + 0.5);
+      }
+    });
     ctx.restore();
-    for (const t of tacke) { const p = uEkran(t); ctx.fillStyle = '#4fb3ff'; ctx.fillRect(p.x - 3, p.y - 3, 6, 6); }
   }
 
   function igle() {
@@ -411,6 +636,7 @@
   function ocitavanje(lupaC) {
     const el = $('ocitavanje');
     if (!kursor) { el.hidden = true; $('koord').textContent = ''; return; }
+    if (dinVidljiv() && !(gest && gest.tip === 'nisan')) { el.hidden = true; $('koord').textContent = `x ${M.fmt(kursor.w.x)}  y ${M.fmt(kursor.w.y)}`; return; }   // mere su u poljima uz tacku
     const w = kursor.w, z = tacke[tacke.length - 1];
     $('koord').textContent = `x ${M.fmt(w.x)}  y ${M.fmt(w.y)}`;
     const delovi = [];
@@ -441,6 +667,7 @@
     igle();
     nisanKrst();
     const c = lupa();
+    dinMesto();
     ocitavanje(c);
   }
 
@@ -578,7 +805,7 @@
   $('ceo').addEventListener('click', () => { ceoCrtez(); zapis('ceo'); crtaj(); sacuvaj(); });
   /* F61: OSNAP (F3), ORTO (F8), SNAP (F9, grid snap) i MREZA (F7, samo prikaz) su odvojeni, kao u AutoCAD-u */
   const PREK = { pOsnap: 'osnap', pOrto: 'orto', pSnap: 'snap', pMreza: 'mreza' };
-  const renisani = () => { if (kursor && kursor.q) nisani(kursor.q, kursor.dodir); };
+  function renisani() { if (!kursor) return; if (kursor.drzi) primeni(); else nisani(kursor.q, kursor.dodir); }
   function osveziPrek() {
     for (const [id, k] of Object.entries(PREK)) $(id).setAttribute('aria-pressed', String(prek[k]));
     $('pSnap').textContent = 'Snap ' + prek.korak;
@@ -628,6 +855,9 @@
     if (e.key === 'F7') { e.preventDefault(); $('pMreza').click(); return; }
     if (e.key === 'F9') { e.preventDefault(); $('pSnap').click(); return; }
     if (e.key === 'F3') { e.preventDefault(); $('pOsnap').click(); return; }
+    if (/^[0-9.\-]$/.test(e.key) && dinVidljiv() && !$('unos').value) {   // F63: kao u AutoCAD-u, kucanje ide u dinamicki unos
+      e.preventDefault(); const f = dinUlazi()[0]; f.value += e.key; f.focus(); f.dispatchEvent(new Event('input')); return;
+    }
     if (/^[0-9@.\-]$/.test(e.key)) { e.preventDefault(); const f = $('unos'); f.value += e.key; f.focus(); return; }
     const a = PRECICE[e.key.toLowerCase()];
     if (a && !e.altKey) { e.preventDefault(); postaviAlat(a); }
@@ -646,7 +876,9 @@
 
   /** Za sondu i pregled u konzoli: stanje bez menjanja. */
   window.mobiCad = {
-    stanje: () => ({ alat, tacke: tacke.slice(), entities: JSON.parse(JSON.stringify(doc.entities)), izabrani: [...izabrani], beleske: JSON.parse(JSON.stringify(beleske)), prekidaci: { ...prek }, pogled: { ...pogled }, kursor: kursor && { w: kursor.w, snap: kursor.snap && kursor.snap.kind }, upit: $('upit').textContent, istorija: istorija.length }),
+    stanje: () => ({ alat, tacke: tacke.slice(), entities: JSON.parse(JSON.stringify(doc.entities)), izabrani: [...izabrani], beleske: JSON.parse(JSON.stringify(beleske)), prekidaci: { ...prek }, pogled: { ...pogled }, kursor: kursor && { w: kursor.w, baza: kursor.baza, snap: kursor.snap && kursor.snap.kind, drzi: !!kursor.drzi, fiksno: !!kursor.fiksno, gotovo: !!kursor.gotovo, luk: kursor.luk || null, greska: kursor.greska || '', treba: kursor.treba || '' },
+      din: { vidljiv: dinVidljiv(), polja: dinUlazi().map((u) => ({ k: u.dataset.k, v: u.value, ph: u.placeholder })), precnik: dinPrecnik, poruka: ($('dinPoruka') || {}).textContent || '' },
+      platno: { W, H }, upit: $('upit').textContent, istorija: istorija.length }),
     uEkran: (p) => { const q = uEkran(p), r = platno.getBoundingClientRect(); return { x: q.x + r.left, y: q.y + r.top }; },
     paket: napraviPaket,
     verzija: VERZIJA,

@@ -224,6 +224,113 @@ function tekstPaketa(pk) {
   return red.join('\n');
 }
 
+
+/**
+ * F63 dinamicki unos (Semir, 10.12.2026: „kad tapnem prvu tacku hocu da vidim nesto da se orijentisem … i da imam
+ * dinamicni unos duzine ili sta vec za koji oblik“). Kao DYNMODE u AutoCAD-u: posle prve tacke uz nju stoje polja
+ * po alatu; upisana vrednost zakljucava tu meru, a ono sto nije upisano daje prst (ili mis).
+ */
+const POLJA_DIN = {
+  linija: [{ k: 'duz', naziv: 'Dužina' }, { k: 'ugao', naziv: 'Ugao' }],
+  mera: [{ k: 'duz', naziv: 'Dužina' }, { k: 'ugao', naziv: 'Ugao' }],
+  pomeri: [{ k: 'duz', naziv: 'Rastojanje' }, { k: 'ugao', naziv: 'Ugao' }],
+  kopiraj: [{ k: 'duz', naziv: 'Rastojanje' }, { k: 'ugao', naziv: 'Ugao' }],
+  krug: [{ k: 'r', naziv: 'Poluprečnik', drugi: 'Prečnik' }],
+  pravougaonik: [{ k: 'sir', naziv: 'Širina' }, { k: 'vis', naziv: 'Visina' }],
+  luk: [{ k: 'r', naziv: 'Poluprečnik' }, { k: 'ugao', naziv: 'Ugao luka' }],
+};
+/** Polja dinamickog unosa za alat posle n zadatih tacaka ([] kad ih nema: pre prve tacke i u drugom koraku luka). */
+function poljaDin(alat, n) { return n === 1 && POLJA_DIN[alat] ? POLJA_DIN[alat] : []; }
+
+/** Broj iz polja dinamickog unosa: prazno -> null; prihvata i decimalni zarez (tastatura telefona); NaN kad nije broj. */
+function brojDin(t) {
+  const s = String(t == null ? '' : t).trim().replace(',', '.');
+  return s ? broj(s) : null;
+}
+
+const RAD = Math.PI / 180;
+const smerOd = (a, k) => { if (!k) return null; const s = V.norm(V.sub(k, a)); return s.x || s.y ? s : null; };
+const normUgao = (u) => { const d = 2 * Math.PI; return ((u % d) + d) % d; };
+
+/** Luk od S do E: poluprecnik r, ugao luka T (rad, 0 < T < 2pi), ccw = true kad ide suprotno kazaljci. */
+function lukSE(S, E, r, T, ccw) {
+  const c = V.dist(S, E);
+  if (!(c > 1e-9 && r > 1e-9 && T > 1e-9 && T < 2 * Math.PI - 1e-9)) return null;
+  const sgn = ccw ? 1 : -1, d = V.mul(V.sub(E, S), 1 / c), n = { x: -d.y * sgn, y: d.x * sgn };
+  const C = V.add(V.mul(V.add(S, E), 0.5), V.mul(n, r * Math.cos(T / 2)));
+  const ug = (p) => normUgao(Math.atan2(p.y - C.y, p.x - C.x));
+  const [od, ka] = ccw ? [S, E] : [E, S];
+  return { type: 'ARC', center: C, r, startAngle: ug(od), endAngle: ug(ka) };
+}
+
+/**
+ * Rezultat dinamickog unosa. a = poslednja zadata tacka, k = tacka prsta/kursora (posle snapa i orta; moze null),
+ * v = { duz, ugao, r, precnik, sir, vis } (brojevi ili null). Vraca:
+ *   { p, gotovo }            p = sledeca tacka alata; gotovo = sve mere upisane, prst nije potreban (↵ potvrdjuje)
+ *   { p, luk, gotovo }       za luk sa upisanom merom: p je kraj, luk je gotov objekat
+ *   { greska }               mere su nemoguce (npr. poluprecnik manji od pola tetive)
+ *   { treba }                nedostaje smer ili tacka: prst ga daje
+ * Bez ijedne upisane mere vraca { p: k } (obicno crtanje prstom).
+ */
+function primeniDin(alat, a, k, v = {}) {
+  const r = primeniDinSirovo(alat, a, k, v);
+  if (r.p) r.p = cistaTacka(r.p);
+  if (r.luk) r.luk.center = cistaTacka(r.luk.center);
+  return r;
+}
+/** Tacka bez repova zareza i bez -0 (3e-15 -> 0), da upisana mera ostane tacna u .dxf i u ispisu. */
+const cistaTacka = (p) => { const c = (n) => { const x = Number(n.toFixed(9)); return x === 0 ? 0 : x; }; return { x: c(p.x), y: c(p.y) }; };
+function primeniDinSirovo(alat, a, k, v) {
+  const ima = (x) => Number.isFinite(x);
+  const polja = POLJA_DIN[alat] || [];
+  if (!polja.some((f) => ima(v[f.k]))) return k ? { p: k, gotovo: false } : { treba: 'tacka' };
+  if (alat === 'krug') {
+    const r = v.precnik ? v.r / 2 : v.r;
+    if (!(r > 0)) return { greska: (v.precnik ? 'Prečnik' : 'Poluprečnik') + ' mora biti veći od 0.' };
+    const s = smerOd(a, k) || { x: 1, y: 0 };
+    return { p: V.add(a, V.mul(s, r)), gotovo: true };
+  }
+  if (alat === 'pravougaonik') {
+    const zn = (t) => (t < 0 ? -1 : 1);
+    const dx = ima(v.sir) ? (v.sir < 0 ? v.sir : v.sir * zn(k ? k.x - a.x : 1)) : k ? k.x - a.x : null;
+    const dy = ima(v.vis) ? (v.vis < 0 ? v.vis : v.vis * zn(k ? k.y - a.y : 1)) : k ? k.y - a.y : null;
+    if (dx === null || dy === null) return { treba: 'tacka' };
+    if (ima(v.sir) && !v.sir) return { greska: 'Širina mora biti različita od 0.' };
+    if (ima(v.vis) && !v.vis) return { greska: 'Visina mora biti različita od 0.' };
+    return { p: { x: a.x + dx, y: a.y + dy }, gotovo: ima(v.sir) && ima(v.vis) };
+  }
+  if (alat === 'luk') {
+    const T0 = ima(v.ugao) ? v.ugao * RAD : null;
+    if (T0 !== null && (Math.abs(T0) < 1e-9 || Math.abs(T0) >= 2 * Math.PI)) return { greska: 'Ugao luka je između 0 i 360°.' };
+    if (ima(v.r) && !(v.r > 0)) return { greska: 'Poluprečnik mora biti veći od 0.' };
+    const ccw = T0 === null || T0 > 0, T1 = T0 === null ? null : Math.abs(T0);
+    if (ima(v.r) && T1 !== null) {   // oba upisana: prst daje samo smer tetive (bez prsta: desno)
+      const s = smerOd(a, k) || { x: 1, y: 0 }, E = V.add(a, V.mul(s, 2 * v.r * Math.sin(T1 / 2)));
+      const luk = lukSE(a, E, v.r, T1, ccw);
+      return luk ? { p: E, luk, gotovo: true } : { greska: 'Luk nije određen.' };
+    }
+    if (!smerOd(a, k)) return { treba: 'kraj' };
+    const c = V.dist(a, k);
+    if (ima(v.r)) {
+      if (c > 2 * v.r + 1e-9) return { greska: `Poluprečnik ${fmt(v.r)} je manji od pola tetive (${fmt(c / 2)}): kraj je predaleko.` };
+      const luk = lukSE(a, k, v.r, 2 * Math.asin(Math.min(1, c / (2 * v.r))), true);
+      return luk ? { p: k, luk, gotovo: false } : { greska: 'Luk nije određen.' };
+    }
+    const luk = lukSE(a, k, c / (2 * Math.sin(T1 / 2)), T1, ccw);
+    return luk ? { p: k, luk, gotovo: false } : { greska: 'Luk nije određen.' };
+  }
+  // linija, mera, pomeri, kopiraj: duzina i ugao (0 = desno, suprotno kazaljci), kao duzina<ugao u AutoCAD-u
+  if (ima(v.ugao)) {
+    const u = { x: Math.cos(v.ugao * RAD), y: Math.sin(v.ugao * RAD) };
+    if (ima(v.duz)) return { p: V.add(a, V.mul(u, v.duz)), gotovo: true };
+    if (!k) return { treba: 'duzina' };
+    return { p: V.add(a, V.mul(u, V.dot(V.sub(k, a), u))), gotovo: false };   // ugao zakljucan, duzina iz prsta (projekcija)
+  }
+  const s = smerOd(a, k);
+  if (!s) return { treba: 'smer' };
+  return { p: V.add(a, V.mul(s, v.duz)), gotovo: false };
+}
+
 /** Ispravno ucitano stanje iz localStorage (ili podrazumevano kad je prazno ili ostecneno). */
 function ucitajStanje(json) {
   const p = { entities: [], beleske: [], utisak: '', dnevnik: [], prekidaci: { osnap: true, orto: false, mreza: true, snap: true, korak: KORAK_PODRAZUMEVAN, modovi: OSNAP_PODRAZUMEVANI.slice() }, pogled: null };
@@ -246,4 +353,4 @@ function ucitajStanje(json) {
   return p;
 }
 
-module.exports = { KLJUC, DNEVNIK_MAX, ISTORIJA_MAX, procitajUnos, uSmeru, orto, merenje, pogodak, okvirIzbora, obuhvat, korakMreze, KORACI, KORAK_PODRAZUMEVAN, OSNAP_MODOVI, OSNAP_PODRAZUMEVANI, prepisSnapa, naMrezu, korakCrtanja, fmt, napravi, opisObjekta, prebroj, paket, tekstPaketa, ucitajStanje };
+module.exports = { KLJUC, DNEVNIK_MAX, ISTORIJA_MAX, procitajUnos, uSmeru, orto, merenje, pogodak, okvirIzbora, obuhvat, korakMreze, KORACI, KORAK_PODRAZUMEVAN, OSNAP_MODOVI, OSNAP_PODRAZUMEVANI, prepisSnapa, naMrezu, korakCrtanja, fmt, napravi, opisObjekta, prebroj, paket, tekstPaketa, ucitajStanje, POLJA_DIN, poljaDin, brojDin, primeniDin, lukSE };
