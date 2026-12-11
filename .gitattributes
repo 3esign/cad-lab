@@ -1,0 +1,12 @@
+# Krajevi redova (F72): u gitu i na disku uvek LF, bez obzira na core.autocrlf.
+# Bez ovoga Git for Windows (autocrlf=true) pri checkout/merge pise CRLF,
+# a testovi porede bajtove (otisak ?v=, velicine, izvorni tekst) i padaju.
+* text=auto eol=lf
+
+# Binarni fajlovi se nikad ne diraju.
+*.png binary
+*.pdf binary
+*.dwg binary
+
+# AutoCAD probe u tests/acad2025/ cuvaju CRLF bajt-za-bajt
+# (sopstveni tests/acad2025/.gitattributes: *.dxf i *.scr su -text).
