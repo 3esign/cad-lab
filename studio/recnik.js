@@ -36,7 +36,7 @@
       opis: 'Natpisi iznad trake. <b>Home</b> ima skoro sve za crtanje i izmenu, <b>Annotate</b> kote i tekst, <b>Output</b> štampu.',
       dokaz: [['cuix', 'Text="Home"'], ['cuix', 'Text="Annotate"'], ['cuix', 'Text="Output"']] },
     { id: 'panel', grupa: 'ekran', en: 'Panel: Draw, Modify, Layers', sr: 'panel, grupa alata',
-      opis: 'Deo kartice sa srodnim alatima: <b>Draw</b> (crtanje), <b>Modify</b> (izmena), <b>Layers</b> (slojevi), <b>Annotation</b> (kote i tekst). Strelica u dnu panela otvara još alata.',
+      opis: 'Deo kartice sa srodnim alatima: <b>Draw</b> (crtanje), <b>Modify</b> (izmena), <b>Layers</b> (slojevi), <b>Annotation</b> (kote i tekst). Strelica u dnu panela otvara još alata. Traka alata u Studiju ima iste panele, sa imenom ispod dugmadi.',
       dokaz: [['cuix', 'Text="Draw"'], ['cuix', 'Text="Modify"'], ['cuix', 'Text="Layers"'], ['cuix', 'Text="Annotation"']] },
     { id: 'commandline', grupa: 'ekran', en: 'Command Line', sr: 'komandna linija',
       opis: 'Red na dnu ekrana. Ovde kucaš komande i čitaš šta AutoCAD traži. Kad ne znaš šta dalje, pogledaj ovde.',

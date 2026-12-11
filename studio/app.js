@@ -673,19 +673,47 @@
       box.appendChild(b);
     }
     osveziDyn();
+    osveziTraku();
+  }
+
+  // ------------------------------------------------------------ F69: traka po panelima (kao kartica Home u AutoCAD-u)
+  // Na racunaru se vide svi paneli; na telefonu jedan, izabran jezickom. Izbor se pamti u pregledacu.
+  const traka = $('alati'), KLJUC_PANELA = 'cadlab.panel';
+  /** Pokazuje panel p (na telefonu). pamti=true kad ga je student sam izabrao. */
+  function izaberiPanel(p, pamti) {
+    if (!J.PANELI[p]) return;
+    traka.dataset.izabran = p;
+    traka.querySelectorAll('[data-tab]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === p)));
+    if (pamti) upisi(KLJUC_PANELA, p);
+  }
+  traka.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => izaberiPanel(b.dataset.tab, true)));
+  izaberiPanel(J.PANELI[localStorage.getItem(KLJUC_PANELA)] ? localStorage.getItem(KLJUC_PANELA) : 'crtanje');
+  /** Dugme komande koja sada radi je oznaceno; komanda otkucana u komandnoj liniji otvara svoj panel,
+   *  pa student na telefonu vidi gde je taj alat na traci. */
+  let radiKom = null;
+  function osveziTraku() {
+    const ime = S.kom ? S.kom.ime : null;
+    if (ime === radiKom) return;
+    radiKom = ime;
+    traka.querySelectorAll('.alat[data-k]').forEach((b) => b.classList.toggle('radi', b.dataset.k === ime));
+    const p = ime && J.panelAlata(ime);
+    if (p && p !== traka.dataset.izabran) izaberiPanel(p);
   }
 
   // ------------------------------------------------------------ F51: jezik interfejsa (SR / SR+EN / EN)
   /** Srpski natpis i opis svakog dugmeta alata, sloja i pogleda, onako kako su u index.html. */
-  const PREVODIVA = [...document.querySelectorAll('.alat[data-k], [data-sloj], [data-pogled]')].map((b) => ({
-    b, vrsta: b.dataset.k ? 'alat' : b.dataset.sloj ? 'sloj' : 'pogled', kljuc: b.dataset.k || b.dataset.sloj || b.dataset.pogled,
-    sr: b.textContent, naslov: b.getAttribute('title'),
+  // F69: dugme sa ikonicom nosi natpis u <span class="natpis">, pa se menja samo on (ikonica ostaje); paneli i jezicci trake idu istim putem
+  const PREVODIVA = [...document.querySelectorAll('.alat[data-k], [data-sloj], [data-pogled], [data-panel-ime], [data-tab]')].map((b) => ({
+    b, t: b.querySelector('.natpis') || b,
+    vrsta: b.dataset.k ? 'alat' : b.dataset.sloj ? 'sloj' : b.dataset.pogled ? 'pogled' : 'panel',
+    kljuc: b.dataset.k || b.dataset.sloj || b.dataset.pogled || b.dataset.panelIme || b.dataset.tab,
+    sr: (b.querySelector('.natpis') || b).textContent, naslov: b.getAttribute('title'),
   }));
   function osveziNatpise() {
     for (const d of PREVODIVA) {
       const n = J.natpis(S.jezik, d.vrsta, d.kljuc, d.sr);
       // sitan engleski natpis je u data-en i crta ga CSS (::after): tekst dugmeta ostaje srpski naziv kao pre F51
-      d.b.textContent = n.glavni;
+      d.t.textContent = n.glavni;
       if (n.sporedni) d.b.dataset.en = n.sporedni; else delete d.b.dataset.en;
       const naslov = [n.naslov, d.naslov].filter(Boolean).join(' — ');
       if (naslov) d.b.title = naslov; else d.b.removeAttribute('title');
@@ -1641,7 +1669,7 @@
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { pokusajReda = 0; posaljiIzReda(); } });
   window.addEventListener('pageshow', (e) => { if (e.persisted) { osveziPrijavu(); pokusajReda = 0; posaljiIzReda(); } });
   // ulaz za automatske provere (headless): window.cadlabStudio
-  window.cadlabStudio = { S, VERZIJA, otvoriZaglavlje, sacuvajZaglavlje, upisiIndeks, zaglavljeNa, kucaTekst, stampa: { otvori: otvoriStampu, list: listStampe, pripremi: pripremiStampu, zavrsi: zavrsiStampu, izbor: ST_IZBOR, osvezi: osveziStampu, zaglavlje: postaviZaglavljeLista }, preuzmiDxf, postaviJezik, izborKlik, klikSloja, klikPogleda, osveziKorake, postaviSirinu, primeniZapamcenu, uvecanje: () => ({ otvoren: uvDlg.open, ...uv, okvir: uvO }), biraSada: () => M.biraSada(), uProzoruSada: (p) => M.uProzoruSada(p), pogresanSloj: () => G.pogresanSloj(S.ocekivano, predato()), vidljivo, potpisCrteza, potpisCrtezaStari, uklopiUzKarticu, prikaziPotvrdu, zumOkvir, zumSve, ocistiProveru, crtezIzmenjen, ponisti, razlika: () => S.proveraRazlika, predaj, tacka, pokreni, predato, paket, kljuc, okvirCrtanja, zaglavlje: () => zaglavljeStudija(), pregled: (p) => M.pregled(p, okvirPogleda(S.view, W() / 2, H() / 2, W(), H())), prozor: (p) => M.prozor(p), oceni: () => G.oceni(S.ocekivano, predato()), oceniKote: () => PK.oceniKoteStudija(S.ent, S.vezba, S.indeks), upisiIme, otvoriUredjivac, poljeNaEkranu, poljeZaglavljaNa, psvtKljuc: kljucPsvt, psvtStanje, psvtOceni, nedelja0ZaPaket, posaljiProfesoru, prijavaStudija, posaljiIzReda, osveziRed, stavkeReda };
+  window.cadlabStudio = { S, VERZIJA, izaberiPanel, otvoriZaglavlje, sacuvajZaglavlje, upisiIndeks, zaglavljeNa, kucaTekst, stampa: { otvori: otvoriStampu, list: listStampe, pripremi: pripremiStampu, zavrsi: zavrsiStampu, izbor: ST_IZBOR, osvezi: osveziStampu, zaglavlje: postaviZaglavljeLista }, preuzmiDxf, postaviJezik, izborKlik, klikSloja, klikPogleda, osveziKorake, postaviSirinu, primeniZapamcenu, uvecanje: () => ({ otvoren: uvDlg.open, ...uv, okvir: uvO }), biraSada: () => M.biraSada(), uProzoruSada: (p) => M.uProzoruSada(p), pogresanSloj: () => G.pogresanSloj(S.ocekivano, predato()), vidljivo, potpisCrteza, potpisCrtezaStari, uklopiUzKarticu, prikaziPotvrdu, zumOkvir, zumSve, ocistiProveru, crtezIzmenjen, ponisti, razlika: () => S.proveraRazlika, predaj, tacka, pokreni, predato, paket, kljuc, okvirCrtanja, zaglavlje: () => zaglavljeStudija(), pregled: (p) => M.pregled(p, okvirPogleda(S.view, W() / 2, H() / 2, W(), H())), prozor: (p) => M.prozor(p), oceni: () => G.oceni(S.ocekivano, predato()), oceniKote: () => PK.oceniKoteStudija(S.ent, S.vezba, S.indeks), upisiIme, otvoriUredjivac, poljeNaEkranu, poljeZaglavljaNa, psvtKljuc: kljucPsvt, psvtStanje, psvtOceni, nedelja0ZaPaket, posaljiProfesoru, prijavaStudija, posaljiIzReda, osveziRed, stavkeReda };
   // samoproba sama otkuca resenje vezbe: ucitava se samo lokalno (fajl ili localhost), nikad sa javne adrese
   if (LOKALNO && /[?&]proba=1/.test(location.search)) { const sc = document.createElement('script'); sc.src = 'proba.js'; document.body.appendChild(sc); }
 })();

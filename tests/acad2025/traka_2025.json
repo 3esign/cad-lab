@@ -1,0 +1,237 @@
+{
+ "izvor": "C:/Program Files/Autodesk/AutoCAD 2025/UserDataCache/en-US/Support/acad.cuix; RibbonRoot.cui (kartice ID_TabHome i ID_TabAnnotate, paneli i dugmad) + MenuGroup.cui (komanda makroa); procitano 2026-12-11, node tests/acad2025/traka-home.cjs <raspakovan cuix>, sesija c1796496986655rajw/f69",
+ "kartice": {
+  "Home": [
+   {
+    "panel": "Draw",
+    "komande": [
+     "LINE",
+     "PLINE",
+     "CIRCLE",
+     "ARC",
+     "RECTANG",
+     "POLYGON",
+     "ELLIPSE",
+     "HATCH",
+     "GRADIENT",
+     "BOUNDARY",
+     "XLINE",
+     "RAY",
+     "POINT",
+     "DIVIDE",
+     "MEASURE",
+     "REGION",
+     "WIPEOUT",
+     "HELIX",
+     "DONUT"
+    ]
+   },
+   {
+    "panel": "Modify",
+    "komande": [
+     "MOVE",
+     "COPY",
+     "STRETCH",
+     "ROTATE",
+     "MIRROR",
+     "SCALE",
+     "TRIM",
+     "EXTEND",
+     "FILLET",
+     "CHAMFER",
+     "BLEND",
+     "ARRAYRECT",
+     "ARRAYPATH",
+     "ARRAYPOLAR",
+     "ERASE",
+     "EXPLODE",
+     "OFFSET",
+     "SETBYLAYER",
+     "CHSPACE",
+     "LENGTHEN",
+     "PEDIT",
+     "HATCHEDIT",
+     "ARRAYEDIT",
+     "ALIGN",
+     "BREAK",
+     "BREAKATPOINT",
+     "JOIN",
+     "REVERSE",
+     "NCOPY",
+     "OVERKILL",
+     "HATCHTOBACK"
+    ]
+   },
+   {
+    "panel": "Annotation",
+    "komande": [
+     "MTEXT",
+     "TEXT",
+     "DIM",
+     "DIMLINEAR",
+     "DIMALIGNED",
+     "DIMANGULAR",
+     "DIMARC",
+     "DIMRADIUS",
+     "DIMDIAMETER",
+     "DIMORDINATE",
+     "DIMJOGGED",
+     "MLEADER",
+     "MLEADERALIGN",
+     "MLEADERCOLLECT",
+     "TABLE",
+     "MLEADERSTYLE",
+     "TABLESTYLE"
+    ]
+   },
+   {
+    "panel": "Layers",
+    "komande": [
+     "LAYOFF",
+     "LAYISO",
+     "LAYFRZ",
+     "LAYLCK",
+     "LAYMCUR",
+     "LAYON",
+     "LAYUNISO",
+     "LAYTHW",
+     "LAYULK",
+     "LAYMCH",
+     "LAYERP",
+     "LAYCUR",
+     "COPYTOLAYER",
+     "LAYVPI",
+     "LAYMRG",
+     "LAYDEL"
+    ]
+   },
+   {
+    "panel": "Block",
+    "komande": [
+     "DETECT",
+     "BLOCK",
+     "BEDIT",
+     "EATTEDIT",
+     "BREPLACE",
+     "ATTDEF",
+     "BATTMAN",
+     "ATTSYNC"
+    ]
+   },
+   {
+    "panel": "Properties",
+    "komande": [
+     "LIST"
+    ]
+   },
+   {
+    "panel": "Groups",
+    "komande": [
+     "GROUP",
+     "UNGROUP",
+     "GROUPEDIT",
+     "CLASSICGROUP"
+    ]
+   },
+   {
+    "panel": "Utilities",
+    "komande": [
+     "MEASUREGEOM",
+     "QSELECT",
+     "AI"
+    ]
+   },
+   {
+    "panel": "Clipboard",
+    "komande": [
+     "PASTECLIP",
+     "PASTEBLOCK",
+     "PASTEASHYPERLINK",
+     "PASTEORIG",
+     "PASTESPEC",
+     "CUTCLIP",
+     "CUTBASE",
+     "COPYCLIP",
+     "COPYBASE"
+    ]
+   }
+  ],
+  "Annotate": [
+   {
+    "panel": "Text",
+    "komande": [
+     "MTEXT",
+     "TEXT",
+     "TEXTALIGN",
+     "JUSTIFYTEXT",
+     "SCALETEXT"
+    ]
+   },
+   {
+    "panel": "Dimensions",
+    "komande": [
+     "DIM",
+     "DIMBREAK",
+     "DIMSPACE",
+     "DIMJOGLINE",
+     "DIMINSPECT",
+     "DIMREASSOCIATE",
+     "DIMLINEAR",
+     "DIMALIGNED",
+     "DIMANGULAR",
+     "DIMARC",
+     "DIMRADIUS",
+     "DIMDIAMETER",
+     "DIMJOGGED",
+     "DIMORDINATE",
+     "QDIM",
+     "DIMCONTINUE",
+     "DIMBASELINE",
+     "TOLERANCE",
+     "DIMEDIT",
+     "DIMTEDIT",
+     "DIMOVERRIDE"
+    ]
+   },
+   {
+    "panel": "Centerlines",
+    "komande": [
+     "CENTERMARK",
+     "CENTERLINE"
+    ]
+   },
+   {
+    "panel": "Leaders",
+    "komande": [
+     "MLEADER",
+     "MLEADERALIGN",
+     "MLEADERCOLLECT"
+    ]
+   },
+   {
+    "panel": "Tables",
+    "komande": [
+     "TABLE",
+     "DATALINKUPDATE",
+     "DATAEXTRACTION",
+     "DATALINK"
+    ]
+   },
+   {
+    "panel": "Markup",
+    "komande": [
+     "WIPEOUT"
+    ]
+   },
+   {
+    "panel": "Annotation Scaling",
+    "komande": [
+     "AIOBJECTSCALEADD",
+     "AIOBJECTSCALEREMOVE",
+     "OBJECTSCALE",
+     "ANNORESET"
+    ]
+   }
+  ]
+ }
+}

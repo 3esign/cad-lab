@@ -232,7 +232,7 @@ test('list zadatka: V13-V15 crtaju ose crta-tackom sa prepustom 3 mm i napomenom
 
 test('studio: dugme sloja Ose postoji, platno crta sloj OSE crta-tackom, ciljevi V13-V15 traze osu', () => {
   const html = fs.readFileSync(path.join(__dirname, '..', 'studio', 'index.html'), 'utf8');
-  assert.match(html, /<button class="izbor" data-sloj="OSE"[^>]*>Ose<\/button>/);
+  assert.match(html, /<button class="izbor" data-sloj="OSE"[^>]*>(?:<svg class="ik"[^>]*>(?:(?!<\/svg>)[\s\S])*<\/svg><span class="natpis">)?Ose(?:<\/span>)?<\/button>/);
   const app = fs.readFileSync(path.join(__dirname, '..', 'studio', 'app.js'), 'utf8');
   assert.match(app, /osa = e\.layer === 'OSE'/);
   assert.match(app, /osa \? \[14 \* debljina, 3 \* debljina, 2 \* debljina, 3 \* debljina\]/);

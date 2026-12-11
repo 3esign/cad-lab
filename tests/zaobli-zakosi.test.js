@@ -226,8 +226,8 @@ test('studio: alijasi F i CHA; dugmad Zaobli i Zakosi postoje', () => {
   assert.equal(K.komanda('f'), 'FILLET');
   assert.equal(K.komanda('_cha'), 'CHAMFER');
   const html = require('fs').readFileSync(require('path').join(__dirname, '../studio/index.html'), 'utf8');
-  assert.match(html, /data-k="FILLET"[^>]*>Zaobli</);
-  assert.match(html, /data-k="CHAMFER"[^>]*>Zakosi</);
+  assert.match(html, /data-k="FILLET"[^>]*>(?:<svg class="ik"[^>]*>(?:(?!<\/svg>)[\s\S])*<\/svg><span class="natpis">)?Zaobli</);
+  assert.match(html, /data-k="CHAMFER"[^>]*>(?:<svg class="ik"[^>]*>(?:(?!<\/svg>)[\s\S])*<\/svg><span class="natpis">)?Zakosi</);
 });
 
 /* --------------------------------------------------------- vezba i predaja */

@@ -7,7 +7,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2314181f'/%3E%3Cpath d='M7 25V11h10v6h8v8z' fill='none' stroke='%234fb3ff' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E">
 <meta name="theme-color" content="#14181f">
 <title>cad-lab studio · tri projekcije</title>
-<link rel="stylesheet" href="studio.css?v=986840a051">
+<link rel="stylesheet" href="studio.css?v=4dd746a320">
 </head>
 <body class="studio">
 <noscript><p style="padding:16px">cad-lab studio radi samo sa uključenim JavaScript-om. Uključi ga u podešavanjima pregledača, pa osveži stranicu.</p></noscript>
@@ -124,11 +124,6 @@
       <button class="izbor" data-pogled="tlocrt" title="Osnova: pogled odozgo, crta se ispod prednjeg izgleda.">Osnova</button>
       <button class="izbor" data-pogled="bokocrt" title="Bočni izgled: pogled s leva, crta se desno od prednjeg izgleda.">Bočni izgled</button>
     </span>
-    <span class="grupa" role="group" aria-label="Sloj">
-      <button class="izbor" data-sloj="VIDLJIVE" aria-pressed="true">Vidljive</button>
-      <button class="izbor" data-sloj="NEVIDLJIVE">Nevidljive</button>
-      <button class="izbor" data-sloj="OSE" title="Ose valjaka i rupa: crta-tačka, prelaze konturu 2–5 mm">Ose</button>
-    </span>
   </div>
   <div id="istorija" class="istorija" aria-live="polite"></div>
   <div class="komandna">
@@ -136,32 +131,73 @@
     <span id="upitSr" class="upit-sr" hidden></span>
     <span id="opcije" class="opcije"></span>
     <input id="unos" class="unos" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" placeholder="L, XL, REC, C, A, O, TR, E, M, CO, MI, AR, U, Z · 10,20 · @30,0 · @25<90">
+    <span class="upravljanje grupa" role="group" aria-label="Poništi, zum, Enter, Esc">
+      <button class="alat" data-k="UNDO">↶</button>
+      <button class="alat" data-k="ZOOM">Zum E</button>
+      <button class="alat enter" data-k="ENTER">↵</button>
+      <button class="alat" data-k="ESC">Esc</button>
+    </span>
   </div>
-  <div class="alati">
-    <button class="alat" data-k="LINE">Linija</button>
-    <button class="alat" data-k="XLINE" title="XLINE: pomoćna prava bez kraja (ne ocenjuje se; TRIM je pretvara u ivicu)">Pomoćna</button>
-    <button class="alat" data-k="RECTANG">Pravoug.</button>
-    <button class="alat" data-k="CIRCLE" title="CIRCLE (C): centar i poluprečnik; opcije Prečnik, 3T, 2T">Krug</button>
-    <button class="alat" data-k="ARC" title="ARC (A): tri tačke ili Centar, početak, kraj">Luk</button>
-    <button class="alat" data-k="CENTERMARK" title="CENTERMARK (CM): izaberi krug ili luk; krst osa na sloju Ose, 3,5 mm preko kruga; Enter završava">Centar</button>
-    <button class="alat" data-k="CENTERLINE" title="CENTERLINE (CL): izaberi dve paralelne ivice; osa na sredini na sloju Ose, 3,5 mm preko krajeva">Osa</button>
-    <button class="alat" data-k="OFFSET">Offset</button>
-    <button class="alat" data-k="TRIM">Trim</button>
-    <button class="alat" data-k="FILLET" title="FILLET (F): zaobli ugao dve linije; Poluprečnik 0 spaja ih u oštar ugao">Zaobli</button>
-    <button class="alat" data-k="CHAMFER" title="CHAMFER (CHA): zakosi ugao dve linije; opcija Dužine">Zakosi</button>
-    <button class="alat" data-k="DIMLINEAR" title="DIMLINEAR (DLI): kota između dve tačke (OSNAP na teme ili ivicu), pa položaj kotne linije; opcije Hor, Ver, Tekst">Kota</button>
-    <button class="alat" data-k="DIMDIAMETER" title="DIMDIAMETER (DDI): izaberi krug ili luk, pa položaj kote; Ø i mera, opcija Tekst">Kota Ø</button>
-    <button class="alat" data-k="DIMRADIUS" title="DIMRADIUS (DRA): izaberi krug ili luk, pa položaj kote; R i mera, opcija Tekst">Kota R</button>
-    <button class="alat" data-k="TEXT" title="TEXT (DT): početna tačka, visina, ugao, pa upiši red teksta; Enter = sledeći red, Enter u praznom redu završava">Tekst</button>
-    <button class="alat" data-k="ERASE">Briši</button>
-    <button class="alat" data-k="MOVE">Pomeri</button>
-    <button class="alat" data-k="COPY">Kopiraj</button>
-    <button class="alat" data-k="MIRROR">Ogledalo</button>
-    <button class="alat" data-k="ARRAY">Niz</button>
-    <button class="alat" data-k="UNDO">↶</button>
-    <button class="alat" data-k="ZOOM">Zum E</button>
-    <button class="alat enter" data-k="ENTER">↵</button>
-    <button class="alat" data-k="ESC">Esc</button>
+  <div class="alati" id="alati" data-izabran="crtanje">
+    <!-- F69: traka po panelima kao kartica Home u AutoCAD-u 2025 (acad.cuix: Draw, Modify, Annotation, Layers; Centerlines je na kartici Annotate).
+         Na telefonu se vidi jedan panel, a bira se jezičkom. Ikonice su sopstvene, jednostavni crteži (SVG). -->
+    <div class="jezicci" role="tablist" aria-label="Paneli alata">
+      <button type="button" class="jezicak" role="tab" data-tab="crtanje" aria-selected="true">Crtanje</button>
+      <button type="button" class="jezicak" role="tab" data-tab="izmena" aria-selected="false">Izmena</button>
+      <button type="button" class="jezicak" role="tab" data-tab="napomene" aria-selected="false">Napomene</button>
+      <button type="button" class="jezicak" role="tab" data-tab="ose" aria-selected="false">Osne linije</button>
+      <button type="button" class="jezicak" role="tab" data-tab="slojevi" aria-selected="false">Slojevi</button>
+    </div>
+    <div class="paneli">
+      <section class="panel-alata" data-panel="crtanje" role="group" aria-labelledby="panelCrtanje">
+        <div class="panel-dugmad">
+          <button class="alat" data-k="LINE"><svg class="ik" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 16 16 4"/><rect x="2" y="14" width="4" height="4"/><rect x="14" y="2" width="4" height="4"/></svg><span class="natpis">Linija</span></button>
+          <button class="alat" data-k="CIRCLE" title="CIRCLE (C): centar i poluprečnik; opcije Prečnik, 3T, 2T"><svg class="ik" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.5"/><path d="M10 10 15.3 4.7"/><circle class="p" cx="10" cy="10" r="1.3"/></svg><span class="natpis">Krug</span></button>
+          <button class="alat" data-k="ARC" title="ARC (A): tri tačke ili Centar, početak, kraj"><svg class="ik" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 15A7 7 0 0 1 17 15"/><circle class="p" cx="3" cy="15" r="1.5"/><circle class="p" cx="10" cy="8" r="1.5"/><circle class="p" cx="17" cy="15" r="1.5"/></svg><span class="natpis">Luk</span></button>
+          <button class="alat" data-k="RECTANG"><svg class="ik" viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="5" width="14" height="10"/><circle class="p" cx="3" cy="15" r="1.5"/><circle class="p" cx="17" cy="5" r="1.5"/></svg><span class="natpis">Pravoug.</span></button>
+          <button class="alat" data-k="XLINE" title="XLINE: pomoćna prava bez kraja (ne ocenjuje se; TRIM je pretvara u ivicu)"><svg class="ik" viewBox="0 0 20 20" aria-hidden="true"><path d="M1 17 19 3"/><circle cx="10" cy="10" r="2"/></svg><span class="natpis">Pomoćna</span></button>
+        </div>
+        <div class="panel-ime" id="panelCrtanje" data-panel-ime="crtanje">Crtanje</div>
+      </section>
+      <section class="panel-alata" data-panel="izmena" role="group" aria-labelledby="panelIzmena">
+        <div class="panel-dugmad">
+          <button class="alat" data-k="MOVE"><svg class="ik" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2v16M2 10h16M7.5 4.5 10 2l2.5 2.5M7.5 15.5 10 18l2.5-2.5M4.5 7.5 2 10l2.5 2.5M15.5 7.5 18 10l-2.5 2.5"/></svg><span class="natpis">Pomeri</span></button>
+          <button class="alat" data-k="COPY"><svg class="ik" viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="8.5" width="8" height="8"/><rect x="9.5" y="3.5" width="8" height="8"/></svg><span class="natpis">Kopiraj</span></button>
+          <button class="alat" data-k="MIRROR"><svg class="ik" viewBox="0 0 20 20" aria-hidden="true"><path d="M8 4 3 15h5zM12 4l5 11h-5z"/><path class="tanko" d="M10 1.5v17" stroke-dasharray="2.2 1.6"/></svg><span class="natpis">Ogledalo</span></button>
+          <button class="alat" data-k="TRIM"><svg class="ik" viewBox="0 0 20 20" aria-hidden="true"><path d="M8 3v14M2 10h6"/><path class="tanko" d="M9.5 10H18" stroke-dasharray="2 1.8"/></svg><span class="natpis">Trim</span></button>
+          <button class="alat" data-k="FILLET" title="FILLET (F): zaobli ugao dve linije; Poluprečnik 0 spaja ih u oštar ugao"><svg class="ik" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 3v8a6 6 0 0 0 6 6h7"/></svg><span class="natpis">Zaobli</span></button>
+          <button class="alat" data-k="CHAMFER" title="CHAMFER (CHA): zakosi ugao dve linije; opcija Dužine"><svg class="ik" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 3v8l6 6h7"/></svg><span class="natpis">Zakosi</span></button>
+          <button class="alat" data-k="ARRAY"><svg class="ik" viewBox="0 0 20 20" aria-hidden="true"><rect x="2" y="4" width="4" height="4"/><rect x="8" y="4" width="4" height="4"/><rect x="14" y="4" width="4" height="4"/><rect x="2" y="12" width="4" height="4"/><rect x="8" y="12" width="4" height="4"/><rect x="14" y="12" width="4" height="4"/></svg><span class="natpis">Niz</span></button>
+          <button class="alat" data-k="ERASE"><svg class="ik" viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 12.5 10.5 5.5l5 5-7 7h-3zM7 9l5 5M8.5 17.5H17"/></svg><span class="natpis">Briši</span></button>
+          <button class="alat" data-k="OFFSET"><svg class="ik" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 16a7 7 0 0 1 14 0"/><path class="tanko" d="M6.5 16a3.5 3.5 0 0 1 7 0"/></svg><span class="natpis">Offset</span></button>
+        </div>
+        <div class="panel-ime" id="panelIzmena" data-panel-ime="izmena">Izmena</div>
+      </section>
+      <section class="panel-alata" data-panel="napomene" role="group" aria-labelledby="panelNapomene">
+        <div class="panel-dugmad">
+          <button class="alat" data-k="TEXT" title="TEXT (DT): početna tačka, visina, ugao, pa upiši red teksta; Enter = sledeći red, Enter u praznom redu završava"><svg class="ik" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 17 10 3l6 14M6.6 11.5h6.8"/></svg><span class="natpis">Tekst</span></button>
+          <button class="alat" data-k="DIMLINEAR" title="DIMLINEAR (DLI): kota između dve tačke (OSNAP na teme ili ivicu), pa položaj kotne linije; opcije Hor, Ver, Tekst"><svg class="ik" viewBox="0 0 20 20" aria-hidden="true"><path class="tanko" d="M3 17V6M17 17V6"/><path d="M3 9h14"/><path class="p" d="M3 9l3-1.4v2.8zM17 9l-3-1.4v2.8z"/></svg><span class="natpis">Kota</span></button>
+          <button class="alat" data-k="DIMRADIUS" title="DIMRADIUS (DRA): izaberi krug ili luk, pa položaj kote; R i mera, opcija Tekst"><svg class="ik" viewBox="0 0 20 20" aria-hidden="true"><circle class="tanko" cx="9" cy="11" r="6.5"/><path d="M9 11 13.6 6.4"/><path class="p" d="M13.6 6.4 12.6 8.95 11.05 7.39z"/></svg><span class="natpis">Kota R</span></button>
+          <button class="alat" data-k="DIMDIAMETER" title="DIMDIAMETER (DDI): izaberi krug ili luk, pa položaj kote; Ø i mera, opcija Tekst"><svg class="ik" viewBox="0 0 20 20" aria-hidden="true"><circle class="tanko" cx="10" cy="10" r="7"/><path d="M5.05 14.95 14.95 5.05"/><path class="p" d="M14.95 5.05 13.96 7.6 12.4 6.04zM5.05 14.95 6.04 12.4 7.6 13.96z"/></svg><span class="natpis">Kota Ø</span></button>
+        </div>
+        <div class="panel-ime" id="panelNapomene" data-panel-ime="napomene">Napomene</div>
+      </section>
+      <section class="panel-alata" data-panel="ose" role="group" aria-labelledby="panelOse">
+        <div class="panel-dugmad">
+          <button class="alat" data-k="CENTERMARK" title="CENTERMARK (CM): izaberi krug ili luk; krst osa na sloju Ose, 3,5 mm preko kruga; Enter završava"><svg class="ik" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="5.5"/><path class="tanko" d="M10 1.5v17M1.5 10h17" stroke-dasharray="5 1.5 1.5 1.5"/></svg><span class="natpis">Centar</span></button>
+          <button class="alat" data-k="CENTERLINE" title="CENTERLINE (CL): izaberi dve paralelne ivice; osa na sredini na sloju Ose, 3,5 mm preko krajeva"><svg class="ik" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 5h12M4 15h12"/><path class="tanko" d="M1 10h18" stroke-dasharray="5 1.5 1.5 1.5"/></svg><span class="natpis">Osa</span></button>
+        </div>
+        <div class="panel-ime" id="panelOse" data-panel-ime="ose">Osne linije</div>
+      </section>
+      <section class="panel-alata" data-panel="slojevi" role="group" aria-labelledby="panelSlojevi">
+        <div class="panel-dugmad grupa" role="group" aria-label="Sloj">
+          <button class="izbor" data-sloj="VIDLJIVE" aria-pressed="true"><svg class="ik" viewBox="0 0 20 20" aria-hidden="true"><path class="debelo" d="M2 10h16"/></svg><span class="natpis">Vidljive</span></button>
+          <button class="izbor" data-sloj="NEVIDLJIVE"><svg class="ik" viewBox="0 0 20 20" aria-hidden="true"><path d="M2 10h16" stroke-dasharray="3.2 2"/></svg><span class="natpis">Nevidljive</span></button>
+          <button class="izbor" data-sloj="OSE" title="Ose valjaka i rupa: crta-tačka, prelaze konturu 2–5 mm"><svg class="ik" viewBox="0 0 20 20" aria-hidden="true"><path class="tanko" d="M1 10h18" stroke-dasharray="6 1.6 1.4 1.6"/></svg><span class="natpis">Ose</span></button>
+        </div>
+        <div class="panel-ime" id="panelSlojevi" data-panel-ime="slojevi">Slojevi</div>
+      </section>
+    </div>
   </div>
 </footer>
 
@@ -324,7 +360,7 @@
 </dialog>
 
 <div id="listZaStampu" class="list-za-stampu" aria-hidden="true"></div>
-<script src="cadlab.bundle.js?v=986840a051"></script>
-<script src="app.js?v=986840a051"></script>
+<script src="cadlab.bundle.js?v=4dd746a320"></script>
+<script src="app.js?v=4dd746a320"></script>
 </body>
 </html>

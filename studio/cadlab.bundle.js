@@ -4852,6 +4852,22 @@ const BEZ_PREVODA = Object.freeze(['ENTER', 'ESC']);
 
 const SLOJEVI = Object.freeze({ VIDLJIVE: 'Visible', NEVIDLJIVE: 'Hidden', OSE: 'Center' });
 const POGLEDI = Object.freeze({ nacrt: 'Front', tlocrt: 'Top', bokocrt: 'Left' });
+/**
+ * F69: paneli trake, kao kartica Home u AutoCAD-u 2025 (acad.cuix, RibbonRoot.cui: ID_TabHome = Draw, Modify,
+ * Annotation, Layers; Center Mark i Centerline su na kartici Annotate, panel Centerlines). Redosled alata u panelu je
+ * redosled iz acad.cuix (bez alata koje Studio nema). Dokaz: tests/acad2025/traka_2025.json.
+ */
+const PANELI = Object.freeze({
+  crtanje: Object.freeze({ en: 'Draw', kartica: 'Home', alati: ['LINE', 'CIRCLE', 'ARC', 'RECTANG', 'XLINE'] }),
+  izmena: Object.freeze({ en: 'Modify', kartica: 'Home', alati: ['MOVE', 'COPY', 'MIRROR', 'TRIM', 'FILLET', 'CHAMFER', 'ARRAY', 'ERASE', 'OFFSET'] }),
+  napomene: Object.freeze({ en: 'Annotation', kartica: 'Home', alati: ['TEXT', 'DIMLINEAR', 'DIMRADIUS', 'DIMDIAMETER'] }),
+  ose: Object.freeze({ en: 'Centerlines', kartica: 'Annotate', alati: ['CENTERMARK', 'CENTERLINE'] }),
+  slojevi: Object.freeze({ en: 'Layers', kartica: 'Home', slojevi: ['VIDLJIVE', 'NEVIDLJIVE', 'OSE'] }),
+});
+/** Dugmad van panela (uz komandnu liniju): Undo je u AutoCAD-u na traci za brz pristup, ostalo su tasteri. */
+const UPRAVLJANJE = Object.freeze(['UNDO', 'ZOOM', 'ENTER', 'ESC']);
+/** Panel u kome je alat (data-k) ili null. */
+const panelAlata = (k) => Object.keys(PANELI).find((p) => (PANELI[p].alati || []).includes(k)) || null;
 
 /**
  * Opcije upita po komandi: vrednost Studija -> [natpis u AutoCAD-u, vrednost koja se salje].
@@ -4999,7 +5015,7 @@ function upit(j, ime, sr, opc) {
   return { glavni: (ime ? ime + ' ' : '') + en + ':', sporedni: j === 'sren' ? sr : null, opcije: opcije(ime, opc, j), preveden: true };
 }
 
-/** Natpis dugmeta: { glavni, sporedni, naslov } za alat (data-k), sloj (data-sloj) ili pogled (data-pogled). */
+/** Natpis dugmeta: { glavni, sporedni, naslov } za alat (data-k), sloj (data-sloj), pogled (data-pogled) ili panel trake (F69). */
 function natpis(j, vrsta, kljuc, sr) {
   j = jezik(j);
   if (vrsta === 'alat') {
@@ -5009,14 +5025,14 @@ function natpis(j, vrsta, kljuc, sr) {
     if (j === 'en') return { glavni: a[0], sporedni: null, naslov: `${a[0]} (${a[1]}) · ${sr}` };
     return { glavni: sr, sporedni: a[1], naslov: `${a[0]} (${a[1]})` };
   }
-  const en = (vrsta === 'sloj' ? SLOJEVI : POGLEDI)[kljuc];
+  const en = vrsta === 'panel' ? (PANELI[kljuc] || {}).en : (vrsta === 'sloj' ? SLOJEVI : POGLEDI)[kljuc];
   if (!en || j === 'sr') return { glavni: sr, sporedni: null, naslov: null };
   if (j === 'en') return { glavni: en, sporedni: null, naslov: sr };
   return { glavni: sr, sporedni: en, naslov: null };
 }
 
 module.exports = {
-  JEZICI, PODRAZUMEVANI, KLJUC, NATPISI_JEZIKA, OPIS_JEZIKA, ALATI, BEZ_PREVODA, SLOJEVI, POGLEDI, OPCIJE, UPITI,
+  JEZICI, PODRAZUMEVANI, KLJUC, NATPISI_JEZIKA, OPIS_JEZIKA, ALATI, BEZ_PREVODA, SLOJEVI, POGLEDI, PANELI, UPRAVLJANJE, panelAlata, OPCIJE, UPITI,
   jezik, upit, upitEn, opcije, natpis,
 };
 

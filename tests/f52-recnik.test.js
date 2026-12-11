@@ -56,7 +56,7 @@ test('f52: tvrdnje „U Studiju“ odgovaraju Studiju (dugmad, skraćenice, upit
   assert.match(html, /data-k="ESC">Esc</);
   assert.match(html, /data-k="ENTER">↵</);
   assert.match(html, /data-k="ZOOM">Zum E</);
-  assert.match(html, /data-k="DIMLINEAR"[^>]*>Kota</);
+  assert.match(html, /data-k="DIMLINEAR"[^>]*>(?:<svg class="ik"[^>]*>(?:(?!<\/svg>)[\s\S])*<\/svg><span class="natpis">)?Kota</);
   assert.ok(D.poId('extents').studio.includes(J.ALATI.ZOOM[0]), 'Zoom Extents');
   assert.ok(D.poId('dimension').studio.includes(J.ALATI.DIMLINEAR[0]), 'Linear');
   assert.ok(D.poId('undo').studio.includes(J.ALATI.UNDO[1]), 'U');

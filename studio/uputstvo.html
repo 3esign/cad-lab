@@ -7,7 +7,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2314181f'/%3E%3Cpath d='M7 25V11h10v6h8v8z' fill='none' stroke='%234fb3ff' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E">
 <meta name="theme-color" content="#14181f">
 <title>Uputstvo · cad-lab studio</title>
-<link rel="stylesheet" href="studio.css?v=986840a051">
+<link rel="stylesheet" href="studio.css?v=4dd746a320">
 <style>
   html, body { overflow: auto; height: auto; min-height: 100%; }
   body { display: block; }
@@ -121,12 +121,31 @@
     <tr><td>Platno (sredina)</td><td>Ovde crtaš. Mere su u milimetrima; jedino se vežba V20 (vikendica) crta u centimetrima. Jedinica piše uz koordinate.</td></tr>
     <tr><td><b>OSNAP</b>, <b>ORTHO</b>, <b>GRID</b></td><td>Hvatanje tačaka na postojećim linijama, crtanje samo vodoravno i uspravno, mreža.</td></tr>
     <tr><td><b>DYN</b></td><td>Polja za mere na samom platnu dok crtaš: dužina i ugao, širina i visina, poluprečnik.</td></tr>
-    <tr><td>Pogled i sloj</td><td>Kom pogledu i kom sloju pripada ono što sada crtaš.</td></tr>
-    <tr><td>Komandna linija</td><td>Ovde kucaš komande i brojeve, kao u AutoCAD-u. Iznad nje je istorija, a pored upita su opcije komande.</td></tr>
-    <tr><td>Dugmad alata (dole)</td><td>Iste komande na dodir: Linija, Offset, Trim, Briši, ↶, Zum E, ↵, Esc.</td></tr>
+    <tr><td>Pogled</td><td>Kom pogledu pripada ono što sada crtaš (Prednji izgled, Osnova, Bočni izgled).</td></tr>
+    <tr><td>Komandna linija</td><td>Ovde kucaš komande i brojeve, kao u AutoCAD-u. Iznad nje je istorija, a pored upita su opcije komande. Desno od polja su ↶ (poništi), Zum E (ceo crtež), ↵ (Enter) i Esc.</td></tr>
+    <tr><td>Traka alata (dole)</td><td>Alati podeljeni u panele kao u AutoCAD-u: Crtanje, Izmena, Napomene, Osne linije, Slojevi. Vidi <a href="#traka">Gde je koji alat</a>.</td></tr>
     <tr><td><b>SR</b> · <b>SR+EN</b> · <b>EN</b></td><td>Jezik dugmadi i komandne linije. Na telefonu je gore u traci, na računaru dole pored DYN. Vidi <a href="#jezik">Engleski kao u AutoCAD-u</a>.</td></tr>
   </table>
   </div>
+
+  <h3 id="traka">Gde je koji alat</h3>
+  <p>U AutoCAD-u su alati na traci (Ribbon), podeljeni u panele. Ime panela piše ispod njegove dugmadi. Studio ima iste panele i isti redosled alata kao kartica <b>Home</b> u AutoCAD-u 2025, pa ćeš svaki alat tamo naći na istom mestu.</p>
+  <div class="tabela-okvir">
+  <table>
+    <tr><th>Panel u Studiju</th><th>U AutoCAD-u</th><th>Alati</th></tr>
+    <tr><td><b>Crtanje</b></td><td>Home → <b>Draw</b></td><td>Linija (Line), Krug (Circle), Luk (Arc), Pravougaonik (Rectangle), Pomoćna (Construction Line)</td></tr>
+    <tr><td><b>Izmena</b></td><td>Home → <b>Modify</b></td><td>Pomeri (Move), Kopiraj (Copy), Ogledalo (Mirror), Trim, Zaobli (Fillet), Zakosi (Chamfer), Niz (Array), Briši (Erase), Offset</td></tr>
+    <tr><td><b>Napomene</b></td><td>Home → <b>Annotation</b></td><td>Tekst (Single Line Text), Kota (Linear), Kota R (Radius), Kota Ø (Diameter)</td></tr>
+    <tr><td><b>Osne linije</b></td><td>Annotate → <b>Centerlines</b></td><td>Centar (Center Mark), Osa (Centerline)</td></tr>
+    <tr><td><b>Slojevi</b></td><td>Home → <b>Layers</b></td><td>Vidljive, Nevidljive, Ose. Ikonica pokazuje vrstu linije: puna, isprekidana, crta-tačka.</td></tr>
+  </table>
+  </div>
+  <ul>
+    <li><b>Na telefonu</b> se vidi jedan panel. Biraš ga jezičkom iznad dugmadi (Crtanje, Izmena, Napomene, Osne linije, Slojevi). Izmena ima devet alata, pa je u dva reda. Kad položiš telefon, svi paneli su u jednom redu koji se prevlači prstom.</li>
+    <li><b>Kad otkucaš komandu</b> (na primer <code>TR</code>), njeno dugme se označi, a na telefonu se otvori njen panel. Tako vidiš gde je alat na traci.</li>
+    <li><b>Ikonice</b> su jednostavni crteži napravljeni za Studio. Liče na ono što alat radi, ali nisu iste kao u AutoCAD-u. Zato uči <b>nazive</b>, jer su oni isti.</li>
+    <li>U AutoCAD-u je <b>Undo</b> (↶) gore levo, na traci za brz pristup (Quick Access Toolbar). Zato i u Studiju nije u panelu, nego stoji uz komandnu liniju.</li>
+  </ul>
 
   <h3 id="jezik">Engleski kao u AutoCAD-u</h3>
   <p>AutoCAD 2025 je na engleskom, pa i na ispitu radiš na engleskom. Zato Studio ima prekidač sa tri položaja:</p>
@@ -216,7 +235,7 @@
     <li><b>Bočni izgled</b>: pogled s leva. Crta se desno od prednjeg izgleda.</li>
   </ul>
   <div class="vazno"><b>Pre crtanja izaberi pogled</b> dugmetom dole. Svaka linija pripada pogledu koji je u tom trenutku izabran. Ako sve nacrtaš pod jednim pogledom, druga dva ostaju prazna i provera ih ne priznaje.</div>
-  <p>Slojevi:</p>
+  <p>Slojevi (panel <b>Slojevi</b> na traci alata):</p>
   <ul>
     <li><b>Vidljive</b>: ivice koje se u tom pogledu vide.</li>
     <li><b>Nevidljive</b>: ivice zaklonjene telom (isprekidana linija).</li>

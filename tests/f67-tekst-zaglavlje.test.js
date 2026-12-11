@@ -196,7 +196,7 @@ test('f67 Štampa A4: tekst je u crtezu (menja se sa razmerom), zaglavlje je na 
 
 test('f67 Studio: dugme Tekst, Uredi zaglavlje (dvoklik), polja IME i INDEKS u Štampi A4, razmak u tekstu, engleski naziv iz acad.cuix', () => {
   const html = procitaj('studio/index.html'), app = procitaj('studio/app.js');
-  assert.match(html, /<button class="alat" data-k="TEXT" title="TEXT \(DT\)[^"]*">Tekst<\/button>/);
+  assert.match(html, /<button class="alat" data-k="TEXT" title="TEXT \(DT\)[^"]*"><svg class="ik"[^>]*>(?:(?!<\/svg>)[\s\S])*<\/svg><span class="natpis">Tekst<\/span><\/button>/);
   assert.match(html, /<dialog id="zaglavljeDlg"[^>]*>[\s\S]*id="zagIme"[\s\S]*id="zagIndeks"[\s\S]*id="zagVezba"[\s\S]*id="zagRazmera"[\s\S]*id="zagSacuvaj"/);
   assert.match(html, /id="stampaPoljaZag"[\s\S]*id="stampaIme"[\s\S]*id="stampaIndeks"[\s\S]*id="stampaRazmera"/, 'polja su iznad razmere');
   assert.match(app, /platno\.addEventListener\('dblclick'/);

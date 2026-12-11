@@ -97,7 +97,7 @@ test('f44: stranica uputstva postoji, pokriva tok rada i ne koristi stare nazive
   const html = procitaj('studio/index.html');
   const dugmad = [...u.matchAll(/<tr><td><code>[^\n]*?<\/td><td>([^<]+)<\/td>/g)].flatMap((m) => m[1].split(' · '));
   assert.ok(dugmad.length >= 20, 'tabela komandi: ' + dugmad.length);
-  for (const d of dugmad) assert.ok(new RegExp(`<button class="alat[^"]*" data-k="[A-Z]+"[^>]*>${d.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}</button>`).test(html), 'dugme alata „' + d + '“ postoji u Studiju');
+  for (const d of dugmad) assert.ok(new RegExp(`<button class="alat[^"]*" data-k="[A-Z]+"[^>]*>(?:<svg class="ik"[^>]*>(?:(?!</svg>)[\\s\\S])*</svg><span class="natpis">)?${d.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:</span>)?</button>`).test(html), 'dugme alata „' + d + '“ postoji u Studiju');
   // unutrasnji linkovi vode na fajlove koji postoje
   for (const m of u.matchAll(/href="([^"#:]+)"/g)) {
     const cilj = m[1] === './' ? 'index.html' : m[1].replace(/\?.*$/, '');
