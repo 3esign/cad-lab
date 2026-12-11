@@ -127,7 +127,7 @@ test('f45: strana lekcija — tri lekcije, kalkulator, samoprovera; brojevi u te
   for (const j of Object.keys(R.JEDINICE)) assert.ok(h.includes(`<option value="${j}"`), 'jedinica ' + j);
   for (const n of R.RAZMERE) assert.ok(h.includes(`<option value="${n}"`), 'razmera 1:' + n);
   for (const p of Object.keys(R.PAPIRI)) assert.ok(h.includes(`<option value="${p}"`), 'papir ' + p);
-  assert.match(h, /<option value="cm" selected>/); assert.match(h, /<option value="100" selected>/); assert.match(h, /<option value="A4" selected>/);
+  assert.match(h, /<option value="cm" selected>/); assert.match(h, /<option value="100" selected>/); assert.match(h, /<option value="A3" selected>/);   // F75: Zadatak 1 je na A3 (Semir 12.12)
   // tabela "Tekst i kote" je isti racun kao kalkulator
   const t = bezOznaka(h).replace(/\s+/g, ' ');
   for (const j of Object.keys(R.JEDINICE)) {
@@ -139,6 +139,8 @@ test('f45: strana lekcija — tri lekcije, kalkulator, samoprovera; brojevi u te
   // koraci stampe nose brojeve iz racuna i nazive polja iz AutoCAD-a 2025 (provereni u resursima programa: AcPltRes.dll, unitsRes.dll, AcDimRes.dll)
   const okvir = R.okvirUModelu('A4', true, 'cm', 100);
   assert.ok(h.includes(`<code>${okvir.sirina},${okvir.visina}</code>`), 'okvir lista u Modelu');
+  const okvirA3 = R.okvirUModelu('A3', true, 'cm', 100);   // F75: brzi put za Zadatak 1 je polozen A3
+  assert.ok(h.includes(`<code>${okvirA3.sirina},${okvirA3.visina}</code>`), 'okvir A3 u brzom putu');
   assert.ok(h.includes(`<code>${R.PAPIRI.A4.acad}</code>`) && h.includes(`<code>${R.PAPIRI.A3.acad}</code>`), 'nazivi papira');
   assert.ok(h.includes(`<code>1</code> mm = <code>${R.jedinicaPoMm('cm', 100)}</code> units`));
   assert.ok(h.includes(`<code>${R.viewport('cm', 100).xp}</code>`) && h.includes(`<code>${R.viewport('cm', 50).xp}</code>`));

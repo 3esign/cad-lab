@@ -1648,7 +1648,10 @@
         : `Crtež ne staje na list u 1:${n} (${broj(l.mera.sirina)} × ${broj(l.mera.visina)} mm). Izaberi sitniju razmeru${p && p.n ? ` (npr. 1:${p.n})` : ''} ili drugu orijentaciju.`;
     return l;
   }
+  /** F75: zadatak koji traži list (V21 → A3) bira taj papir dok student u tom zadatku sam ne izabere drugi. */
+  const ST_RUCNO = new Set();
   function otvoriStampu() {
+    if (S.v && S.v.list && !ST_RUCNO.has(S.vezba)) ST_IZBOR.format = ST.formatLista(S.v.list);
     const p = predlogStampe();
     ST_IZBOR.predlog = p; ST_IZBOR.orijentacija = p.orijentacija; ST_IZBOR.n = p.n || ST.RAZMERE[ST.RAZMERE.length - 1];
     osveziStampu();
@@ -1666,7 +1669,7 @@
     zapisi('stampa-format', { format: ST_IZBOR.format, predlog: p });
     return osveziStampu();
   }
-  stDlg.querySelectorAll('[data-format]').forEach((b) => b.addEventListener('click', () => postaviFormat(b.dataset.format)));
+  stDlg.querySelectorAll('[data-format]').forEach((b) => b.addEventListener('click', () => { ST_RUCNO.add(S.vezba); postaviFormat(b.dataset.format); }));
   /** Zaglavlje na listu: ukljuci/iskljuci, pamti se; razmera koju je student izabrao ostaje, predlog se preracuna. */
   function postaviZaglavljeLista(da) {
     ST_IZBOR.zaglavlje = !!da;

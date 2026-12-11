@@ -7,7 +7,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2314181f'/%3E%3Cpath d='M7 25V11h10v6h8v8z' fill='none' stroke='%234fb3ff' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E">
 <meta name="theme-color" content="#14181f">
 <title>Lekcije: jedinice, razmera, štampa · cad-lab studio</title>
-<link rel="stylesheet" href="studio.css?v=382eb2ea0c">
+<link rel="stylesheet" href="studio.css?v=ed69318066">
 <style>
   html, body { overflow: auto; height: auto; min-height: 100%; }
   body { display: block; }
@@ -113,8 +113,8 @@
   </nav>
 
   <div class="zadatak-nedelje" id="zadatak">
-    <b>Zadatak 1, predaja do ponedeljka 14.12. u ponoć:</b> A4 sa tri varijante osnove vikendice od 40 m² unutrašnjeg prostora, nacrtane u AutoCAD-u ili u Studiju, u razmeri <b>1:100</b>. <a href="uputstvo.html#v21">Kako se predaje</a>.
-    Najkraći put: crtaj u <b>centimetrima</b> (lekcija 1), pa štampaj po <a href="#brzi-put">brzom putu iz Modela</a> (lekcija 3). Konačni A3 ide preko <a href="#layout">Layout-a</a>.
+    <b>Zadatak 1, predaja do ponedeljka 14.12. u ponoć:</b> list <b>A3</b> sa tri varijante osnove vikendice od 40 m² unutrašnjeg prostora, nacrtane u AutoCAD-u ili u Studiju, u razmeri <b>1:100</b>. <a href="uputstvo.html#v21">Kako se predaje</a>.
+    Najkraći put: crtaj u <b>centimetrima</b> (lekcija 1), pa štampaj po <a href="#brzi-put">brzom putu iz Modela</a> (lekcija 3) ili preko <a href="#layout">Layout-a</a>. Oba puta daju A3.
   </div>
 
   <h2 id="slika">Cela slika</h2>
@@ -259,14 +259,14 @@
     <p><b>Zašto je to važno:</b> crtež na ekranu ne možeš da poneseš na gradilište. Tek odštampan u razmeri postaje dokument po kome se gradi.</p>
     <p><b>Kako vežbaš:</b> odštampaj vikendicu u PDF <a href="#brzi-put">brzim putem</a>, pa lenjirom izmeri odštampan list: zid od 8 m treba da meri 8 cm. Ako ne meri, prođi <a href="#kontrola">kontrolnu listu</a>.</p>
   </div>
-  <p>Postoje dva puta. Brzi put štampa pravo iz Modela i dovoljan je za A4 u ponedeljak. Pravi put ide preko Layout-a, sa okvirom i zaglavljem, i njime se radi konačni A3.</p>
+  <p>Postoje dva puta. Oba daju list A3 za Zadatak 1. Brzi put štampa pravo iz Modela. Pravi put ide preko Layout-a, sa okvirom i zaglavljem.</p>
 
-  <h3 id="brzi-put">Brzi put: iz Modela u PDF (A4, 1:100, crtež u cm)</h3>
+  <h3 id="brzi-put">Brzi put: iz Modela u PDF (A3, 1:100, crtež u cm)</h3>
   <ol>
-    <li><b>Okvir lista.</b> U Modelu nacrtaj pravougaonik veličine lista u razmeri: <code>REC</code> <kbd>↵</kbd> <code>0,0</code> <kbd>↵</kbd> <code>2970,2100</code> <kbd>↵</kbd>. To je položen A4 u 1:100 (297 × 210 mm, puta 10). Tri osnove sa kotama složi unutar njega, bar 100 jedinica (1 cm na papiru) od ivice.</li>
+    <li><b>Okvir lista.</b> U Modelu nacrtaj pravougaonik veličine lista u razmeri: <code>REC</code> <kbd>↵</kbd> <code>0,0</code> <kbd>↵</kbd> <code>4200,2970</code> <kbd>↵</kbd>. To je položen A3 u 1:100 (420 × 297 mm, puta 10). Tri osnove sa kotama složi unutar njega, bar 100 jedinica (1 cm na papiru) od ivice.</li>
     <li><kbd>Ctrl</kbd>+<kbd>P</kbd> (komanda <code>PLOT</code>).</li>
     <li><b>Printer/plotter → Name:</b> <code>DWG To PDF.pc3</code>.</li>
-    <li><b>Paper size:</b> <code>ISO full bleed A4 (297.00 x 210.00 MM)</code>.</li>
+    <li><b>Paper size:</b> <code>ISO full bleed A3 (420.00 x 297.00 MM)</code>. Za vežbu na A4 biraš <code>ISO full bleed A4 (297.00 x 210.00 MM)</code>, a okvir u koraku 1 je <code>2970,2100</code>.</li>
     <li><b>Plot area → What to plot:</b> <code>Window</code>, pa klikni dva suprotna ugla okvira (uključi OSNAP da uhvati uglove).</li>
     <li><b>Plot offset:</b> štikliraj <b>Center the plot</b>.</li>
     <li><b>Plot scale:</b> isključi <b>Fit to paper</b>. U polja ispod liste Scale upiši <code>1</code> mm = <code>10</code> units.</li>
@@ -275,9 +275,9 @@
     <li><b>Štampanje PDF-a:</b> u programu iz kog štampaš izaberi <b>Actual size</b> / <b>Stvarna veličina</b> / <b>100%</b>. Nikako „Fit“, „Shrink“ ili „Uklopi u stranu“: to smanji crtež i razmera više nije 1:100.</li>
     <li><b>Lenjir.</b> Izmeri na papiru zid čiju dužinu znaš. Zid od 5 m mora da meri tačno <b>50 mm</b>.</li>
   </ol>
-  <p class="sitno">Ovaj put je proveren u AutoCAD-u 2025: crtež u centimetrima, „1 mm = 10 units“, zid od 500 jedinica u PDF-u meri 50,0 mm. Ako štampaš pravo na štampač umesto u PDF, biraš njega i papir A4; štampač ima margine, pa ono što je uz samu ivicu okvira ne izlazi.</p>
+  <p class="sitno">Ovaj put je proveren u AutoCAD-u 2025: crtež u centimetrima, „1 mm = 10 units“, zid od 500 jedinica u PDF-u meri 50,0 mm (proba je rađena na A4; A3 menja samo okvir i papir, razmera je ista). Ako štampaš pravo na štampač umesto u PDF, biraš njega i papir A3; štampač ima margine, pa ono što je uz samu ivicu okvira ne izlazi.</p>
 
-  <h3 id="layout">Pravi put: Layout sa okvirom i zaglavljem (konačni A3)</h3>
+  <h3 id="layout">Pravi put: Layout sa okvirom i zaglavljem (A3)</h3>
   <p>Layout je slika lista papira. Na njemu je <b>1 jedinica = 1 mm</b>, bez obzira na jedinicu crteža u Modelu. Crtež se na list gleda kroz „prozor“ (viewport) kome se zadaje razmera.</p>
   <ol>
     <li>Klikni karticu <b>Layout1</b> dole levo.</li>
@@ -297,9 +297,9 @@
   </div>
 
   <h3 id="studio-stampa">Isto u Studiju: zaglavlje je na listu, tekst je u crtežu</h3>
-  <p>Ako još nemaš AutoCAD, <b>Štampa A4</b> u Studiju radi isto što i Layout.</p>
+  <p>Ako još nemaš AutoCAD, <b>Štampa</b> u Studiju radi isto što i Layout. Papir biraš dugmetom A4 ili A3; za Zadatak 1 Studio sam izabere <b>A3</b>.</p>
   <ul>
-    <li><b>Zaglavlje</b> je deo lista, kao zaglavlje na Layout-u. Uvek je iste veličine, široko 90 mm, u 1:1 kao i u 1:100. Ime i indeks upisuješ dvoklikom na zaglavlje ili u poljima Štampe A4.</li>
+    <li><b>Zaglavlje</b> je deo lista, kao zaglavlje na Layout-u. Uvek je iste veličine, široko 90 mm, u 1:1 kao i u 1:100. Ime i indeks upisuješ dvoklikom na zaglavlje ili u poljima Štampe.</li>
     <li><b>Tekst</b> koji napišeš komandom <code>DT</code> (TEXT) deo je crteža, kao tekst u Modelu. Zato se smanjuje sa razmerom: u 1:2 tekst visine 5 izlazi kao 2,5 mm na papiru.</li>
     <li>Pravilo je isto kao u AutoCAD-u: <b>visina teksta u crtežu = visina na papiru × faktor</b>. Za crtež u mm faktor je razmera (1:2 → 2). Za crtež u cm podeli razmeru sa 10 (1:50 → 5, pa 2,5 mm na papiru traži tekst visine <code>12.5</code>).</li>
   </ul>
@@ -359,7 +359,7 @@
       <label>Razmera
         <select id="kRazmera"><option value="20">1:20</option><option value="25">1:25</option><option value="50">1:50</option><option value="100" selected>1:100</option><option value="200">1:200</option><option value="500">1:500</option></select></label>
       <label>Papir
-        <select id="kPapir"><option value="A4" selected>A4</option><option value="A3">A3</option></select></label>
+        <select id="kPapir"><option value="A4">A4</option><option value="A3" selected>A3</option></select></label>
       <label>Položaj lista
         <select id="kPolozaj"><option value="polozen" selected>položen (Landscape)</option><option value="uspravan">uspravan (Portrait)</option></select></label>
       <label>Širina osnove (m)
@@ -410,7 +410,7 @@
     <a class="dugme" href="uputstva/Uputstvo_Autodesk_2025_Union_Nikola_Tesla_FGM.html">Kako do AutoCAD-a 2025</a>
   </div>
 </main>
-<script src="razmera.js?v=382eb2ea0c"></script>
-<script src="lekcije.js?v=382eb2ea0c"></script>
+<script src="razmera.js?v=ed69318066"></script>
+<script src="lekcije.js?v=ed69318066"></script>
 </body>
 </html>
