@@ -7,7 +7,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2314181f'/%3E%3Cpath d='M7 25V11h10v6h8v8z' fill='none' stroke='%234fb3ff' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E">
 <meta name="theme-color" content="#14181f">
 <title>cad-lab studio · tri projekcije</title>
-<link rel="stylesheet" href="studio.css?v=310c869adb">
+<link rel="stylesheet" href="studio.css?v=986840a051">
 </head>
 <body class="studio">
 <noscript><p style="padding:16px">cad-lab studio radi samo sa uključenim JavaScript-om. Uključi ga u podešavanjima pregledača, pa osveži stranicu.</p></noscript>
@@ -152,6 +152,7 @@
     <button class="alat" data-k="DIMLINEAR" title="DIMLINEAR (DLI): kota između dve tačke (OSNAP na teme ili ivicu), pa položaj kotne linije; opcije Hor, Ver, Tekst">Kota</button>
     <button class="alat" data-k="DIMDIAMETER" title="DIMDIAMETER (DDI): izaberi krug ili luk, pa položaj kote; Ø i mera, opcija Tekst">Kota Ø</button>
     <button class="alat" data-k="DIMRADIUS" title="DIMRADIUS (DRA): izaberi krug ili luk, pa položaj kote; R i mera, opcija Tekst">Kota R</button>
+    <button class="alat" data-k="TEXT" title="TEXT (DT): početna tačka, visina, ugao, pa upiši red teksta; Enter = sledeći red, Enter u praznom redu završava">Tekst</button>
     <button class="alat" data-k="ERASE">Briši</button>
     <button class="alat" data-k="MOVE">Pomeri</button>
     <button class="alat" data-k="COPY">Kopiraj</button>
@@ -220,6 +221,10 @@
           <button type="button" class="izbor" data-zaglavlje="da" aria-pressed="true" title="IME, INDEKS, VEŽBA i RAZMERA u donjem desnom uglu lista, uvek 90 mm širine">Na listu</button>
           <button type="button" class="izbor" data-zaglavlje="ne" aria-pressed="false" title="List samo sa okvirom i kontrolnom duži">Bez zaglavlja</button>
         </span></div>
+      <div id="stampaPoljaZag" class="stampa-polja-zag">
+        <div class="stampa-red"><label class="stampa-naziv" for="stampaIme">IME I PREZIME</label><input id="stampaIme" maxlength="60" autocomplete="name" spellcheck="false" placeholder="upiši ime i prezime"></div>
+        <div class="stampa-red"><label class="stampa-naziv" for="stampaIndeks">INDEKS</label><input id="stampaIndeks" autocomplete="off" spellcheck="false" placeholder="npr. 125/26" title="Od indeksa zavise mere zadatka: drugi indeks otvara drugi zadatak"></div>
+      </div>
       <div class="stampa-red"><label class="stampa-naziv" for="stampaRazmera">Plot scale</label>
         <span><select id="stampaRazmera"></select> <span id="stampaPredlog" class="sitno"></span></span></div>
       <div class="stampa-red"><span class="stampa-naziv"></span><span id="stampaJedinica" class="sitno"></span></div>
@@ -235,6 +240,22 @@
     <button id="stampaj" class="dugme naglasak">Štampaj ili sačuvaj PDF</button>
     <button id="stampaDxf" class="dugme" title="Isti crtež kao DXF, za AutoCAD">Preuzmi DXF</button>
     <button id="zatvoriStampu" class="dugme">Zatvori</button>
+  </div>
+</dialog>
+
+<dialog id="zaglavljeDlg" class="dlg zaglavlje-dlg" aria-labelledby="zaglavljeNaslov">
+  <h2 id="zaglavljeNaslov">Uredi zaglavlje <span class="en-oznaka">EATTEDIT</span></h2>
+  <p class="sitno">Isto kao dvoklik na zaglavlje u AutoCAD-u: upiši ime i indeks. Upisano se vidi u zaglavlju na platnu, na listu Štampe A4, u DXF-u i u predaji.</p>
+  <div class="zag-polja">
+    <label class="stampa-red"><span class="stampa-naziv">IME I PREZIME</span><input id="zagIme" maxlength="60" autocomplete="name" spellcheck="false" placeholder="upiši ime i prezime"></label>
+    <label class="stampa-red"><span class="stampa-naziv">INDEKS</span><input id="zagIndeks" autocomplete="off" spellcheck="false" placeholder="npr. 125/26"></label>
+    <p class="sitno zag-napomena">Od indeksa zavise mere zadatka. Kad promeniš indeks, otvara se zadatak za taj indeks; crtež pod starim indeksom ostaje sačuvan.</p>
+    <div class="stampa-red"><span class="stampa-naziv">VEŽBA</span><span><b id="zagVezba"></b> <span class="sitno">upisuje se samo, iz izabrane vežbe</span></span></div>
+    <div class="stampa-red"><span class="stampa-naziv">RAZMERA</span><span><b id="zagRazmera"></b> <span class="sitno">bira se u Štampi A4 (Plot scale)</span></span></div>
+  </div>
+  <div class="dlg-dugmad">
+    <button id="zagSacuvaj" class="dugme naglasak" type="button">Sačuvaj</button>
+    <button id="zagOdustani" class="dugme" type="button">Odustani</button>
   </div>
 </dialog>
 
@@ -303,7 +324,7 @@
 </dialog>
 
 <div id="listZaStampu" class="list-za-stampu" aria-hidden="true"></div>
-<script src="cadlab.bundle.js?v=310c869adb"></script>
-<script src="app.js?v=310c869adb"></script>
+<script src="cadlab.bundle.js?v=986840a051"></script>
+<script src="app.js?v=986840a051"></script>
 </body>
 </html>

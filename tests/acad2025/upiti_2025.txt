@@ -88,3 +88,9 @@ Specify third point on circle:
 Specify through point:
 Type = Polar  Associative = Yes
 Type = Rectangular  Associative = Yes
+# F67: TEXT, izmereno 2026-12-11 (isti accoreconsole, /l en-US, acadiso.dwt); izvor: c1796496986655rajw/f67/acad/upiti-text.cjs
+Current text style:  "Standard"  Text height:  2.5000  Annotative:  No  Justify:  Left
+Specify start point of text or [Justify/Style]:
+Specify height <2.5000>:
+Specify rotation angle of text <0>:
+Enter text:

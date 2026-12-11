@@ -247,6 +247,49 @@ function duziKote(e) {
   return c ? [...c.duzi, ...c.strelice.flatMap((t) => [[t[0], t[1]], [t[1], t[2]], [t[2], t[0]]])] : [];
 }
 
+/* ------------------------------------------------------------------ TEKST (F67) */
+
+/**
+ * TEXT (jedan red, kao DTEXT u AutoCAD-u): p1 = pocetak osnovne linije (poravnanje Left), height = visina velikog slova
+ * u jedinicama crteza, rotation u radijanima (suprotno kazaljci), text. Font je Arial (stil Standard u acadiso.dwt):
+ * visina slova je visina velikog slova, pa je em (font-size) = height / ARIAL_VELIKO.
+ */
+const ARIAL_VELIKO = 0.716;   // visina velikog slova Arial-a u em (1467/2048)
+/** Sirine znakova Arial-a u hiljaditim delovima em (AFM); slovo sa kvacicom ima sirinu osnovnog slova. */
+const ARIAL_SIRINE = (() => {
+  const m = {};
+  const red = (znaci, w) => { for (const z of znaci) m[z] = w; };
+  red("'", 191); red('ijl', 222); red('|', 260); red(' !,./:;I[]\\ft', 278); red('()-r`{}', 333); red('"', 355); red('*', 389);
+  red('Jcksvxyz', 500); red('#$0123456789?L_abdeghnopqu', 556); red('+<=>~', 584); red('FTZ', 611);
+  red('&ABEKPSVXY', 667); red('CDHNRUw', 722); red('GOQ', 778); red('Mm', 833); red('%', 889); red('W', 944); red('@', 1015);
+  m['đ'] = 556; m['Đ'] = 722; m['Ø'] = 778; m['ø'] = 611; m['°'] = 400; m['±'] = 549;
+  return Object.freeze(m);
+})();
+/** Sirina reda teksta (jedinice crteza) za visinu h: zbir sirina znakova Arial-a. */
+function sirinaTeksta(s, h) {
+  let w = 0;
+  for (const z of String(s || '')) {
+    const osnova = ARIAL_SIRINE[z] != null ? z : z.normalize('NFD').charAt(0);
+    w += ARIAL_SIRINE[osnova] != null ? ARIAL_SIRINE[osnova] : 556;
+  }
+  return (w / 1000) * (h / ARIAL_VELIKO);
+}
+/** Okvir teksta kao 4 temena (dole levo, dole desno, gore desno, gore levo): od osnovne linije do vrha velikog slova, zarotiran. */
+function okvirTeksta(e) {
+  const h = e.height > 0 ? e.height : 2.5, w = Math.max(sirinaTeksta(e.text, h), h * 0.3);
+  const c = Math.cos(e.rotation || 0), s = Math.sin(e.rotation || 0), p = e.p1;
+  const T = (x, y) => ({ x: p.x + x * c - y * s, y: p.y + x * s + y * c });
+  return [T(0, 0), T(w, 0), T(w, h), T(0, h)];
+}
+/** Ivice okvira teksta kao duzi (izbor, isticanje i pregled pomeranja; OSNAP, TRIM i presek ih ne vide). */
+const iviceTeksta = (e) => { const t = okvirTeksta(e); return t.map((q, i) => [q, t[(i + 1) % 4]]); };
+/** Da li je tacka u okviru teksta. */
+function uTekstu(e, p) {
+  const c = Math.cos(-(e.rotation || 0)), s = Math.sin(-(e.rotation || 0)), dx = p.x - e.p1.x, dy = p.y - e.p1.y;
+  const x = dx * c - dy * s, y = dx * s + dy * c, h = e.height > 0 ? e.height : 2.5, w = Math.max(sirinaTeksta(e.text, h), h * 0.3);
+  return x >= 0 && x <= w && y >= 0 && y <= h;
+}
+
 let uid = 0;
 /** Oznaka koja jos ne postoji u crtezu (crtez ucitan iz fajla vec moze imati E1, E2...). */
 function noviId(doc) {
@@ -414,6 +457,15 @@ function closestPointOn(e, p) {
       }
       return best;
     }
+    case 'TEXT': {   // F67: klik u okvir teksta ga pogadja (rastojanje 0), inace najbliza tacka ivice okvira
+      if (uTekstu(e, p)) return { x: p.x, y: p.y };
+      let best = null, bd = Infinity;
+      for (const [a, b] of iviceTeksta(e)) {
+        const q = najblizaNaDuzi(p, a, b), d = V.dist(q, p);
+        if (d < bd) { bd = d; best = q; }
+      }
+      return best;
+    }
     default: return null;
   }
 }
@@ -503,7 +555,13 @@ function preslikaj(e, T) {
       break;
     }
     case 'DIMENSION': return KOTA.preslikajKotu(e, f);
-    default: if (e.p1) k.p1 = f(e.p1);   // TEXT, POINT
+    case 'TEXT': {   // F67: rotacija i niz okrecu tekst; ogledalo pomera pocetak, a tekst ostaje citljiv (MIRRTEXT = 0)
+      k.p1 = f(e.p1);
+      if (det >= 0) { const r = normAngle((e.rotation || 0) + Math.atan2(T[2], T[0])); k.rotation = r < 1e-12 || r > 2 * Math.PI - 1e-12 ? 0 : r; }
+      if (Math.abs(skala - 1) > 1e-9 && e.height > 0) k.height = e.height * skala;
+      break;
+    }
+    default: if (e.p1) k.p1 = f(e.p1);   // POINT
   }
   return k;
 }
@@ -539,6 +597,7 @@ function tetive(e, okvir) {
 function segmentiUOkviru(e, okvir = VELIKI_OKVIR) {
   if (e.type === 'CIRCLE' || e.type === 'ARC') return tetive(e, okvir);
   if (e.type === 'DIMENSION') return duziKote(e);
+  if (e.type === 'TEXT') return iviceTeksta(e);   // okvir teksta: isticanje i pregled pomeranja
   if (!beskonacan(e)) return segmenti(e);
   let [t0, t1] = OPSEG_PRAVE[e.type];
   const d = V.sub(e.p2, e.p1);
@@ -561,9 +620,10 @@ function tackeObuhvata(e) {
       return [...endpoints(e), ...kv.map((a) => arcPoint(e, a))];
     }
     case 'DIMENSION': return duziKote(e).flat();
+    case 'TEXT': return okvirTeksta(e);      // ceo tekst mora biti u prozoru (Window), kao u AutoCAD-u
     case 'RAY':
     case 'XLINE': return null;               // beskonacni: nikad ceo u prozoru
-    default: return e.p1 ? [e.p1] : null;   // TEXT, POINT
+    default: return e.p1 ? [e.p1] : null;   // POINT
   }
 }
 
@@ -579,6 +639,7 @@ function uProzoru(e, a, b, presecanje) {
   if (!presecanje) return false;
   const ivice = { type: 'LWPOLYLINE', closed: true, vertices: [{ x: o.minx, y: o.miny }, { x: o.maxx, y: o.miny }, { x: o.maxx, y: o.maxy }, { x: o.minx, y: o.maxy }] };
   if (e.type === 'DIMENSION') return duziKote(e).some(([p1, p2]) => intersectPair({ type: 'LINE', p1, p2 }, ivice).length > 0);
+  if (e.type === 'TEXT') return iviceTeksta(e).some(([p1, p2]) => intersectPair({ type: 'LINE', p1, p2 }, ivice).length > 0) || uTekstu(e, a);
   return intersectPair(e, ivice).length > 0;
 }
 
@@ -587,6 +648,7 @@ module.exports = {
   segmenti, endpoints, arcPoint, arcMidPoint, closestPointOn, entityLength, arcSweep, angleOnArc,
   intersectPair, preslikaj, lukKrozTriTacke, lukOdCentra,
   OPSEG_PRAVE, jePrava, beskonacan, segmentiUOkviru, tackeObuhvata, uProzoru,
+  ARIAL_VELIKO, sirinaTeksta, okvirTeksta, iviceTeksta, uTekstu,
 };
 
 };
@@ -829,6 +891,7 @@ function offsetEntity(e, dist) {
 function trimAt(entities, pick) {
   let target = null, bestD = Infinity;
   for (const e of entities) {
+    if (e.type === 'TEXT') continue;   // F67: tekst se ne odseca (kao u AutoCAD-u), pa ga TRIM ne bira
     const cp = closestPointOn(e, pick);
     if (!cp) continue;
     const d = V.dist(cp, pick);
@@ -1243,9 +1306,11 @@ function entityToDxf(e) {
       for (const v of e.vertices) { o.push(P(10, fmt(v.x)), P(20, fmt(v.y)), P(30, 0.0)); if (v.bulge) o.push(P(42, fmt(v.bulge))); }
       break;
     }
-    case 'TEXT':
+    case 'TEXT':   // F67: 50 = ugao u stepenima (samo kad nije 0, kao sto pise AutoCAD), 72 = 0 poravnanje Left
       o.push(P(10, fmt(e.p1.x)), P(20, fmt(e.p1.y)), P(30, 0.0),
-        P(40, fmt(e.height || 2.5)), P(1, dxfEscape(e.text || '')), P(72, 0));
+        P(40, fmt(e.height || 2.5)), P(1, dxfEscape(e.text || '')));
+      if (e.rotation) o.push(P(50, fmt(deg(normAngle(e.rotation)))));
+      o.push(P(72, 0));
       break;
     case 'POINT':
       o.push(P(10, fmt(e.p1.x)), P(20, fmt(e.p1.y)), P(30, 0.0));
@@ -1631,7 +1696,7 @@ function parseDxfDoc(text) {
         break;
       case 3: if (cur.type === 'ATTDEF') cur.upit = value; break;
       case 41: if (cur.type === 'INSERT') cur.razmera = broj(value); break;
-      case 50: cur.startAngle = (broj(value) * Math.PI) / 180; break;
+      case 50: if (cur.type === 'TEXT') cur.rotation = (broj(value) * Math.PI) / 180; else cur.startAngle = (broj(value) * Math.PI) / 180; break;
       case 51: cur.endAngle = (broj(value) * Math.PI) / 180; break;
       case 70:
         // ATTRIB/ATTDEF: 1 nevidljiv, 2 konstantan, 4 provera, 8 unapred zadat
@@ -3655,7 +3720,7 @@ module.exports = { POLJA, SMEROVI, polja, broj, prikaz, ugao, izKursora, tacka, 
  *   alijasi   — sta student kuca (pored punog imena)
  *   upit(k)   — [tekst upita, [[natpis dugmeta, vrednost], ...]]
  *   tacka(k, p, c, izvor) — klik, dodir ili otkucana tacka
- *   tekst(k, T, c) — otkucan tekst (T = velikim slovima); undefined = nije obradjen, pa se cita kao tacka
+ *   tekst(k, T, c, sirovo) — otkucan tekst (T = velikim slovima, sirovo = kako je otkucan); undefined = nije obradjen, pa se cita kao tacka
  *   enter(k, c)    — Enter; vraca true ako ga je komanda obradila, inace se komanda zavrsava
  *   oslonac(k)     — tacka od koje se racunaju @dx,dy i direktna duzina
  *   ortho          — da li ORTHO vazi od oslonca
@@ -3734,6 +3799,17 @@ function radijalnaKomanda(vrsta, alijasi) {
     },
   };
 }
+
+/** TEXT (F67): tekst ide na svoj sloj, kao kote; podrazumevana visina je TEXTSIZE iz acadiso.dwt (2.5),
+ *  dugmad nude cesce visine (ISO 3098: 2.5, 3.5, 5, 7). Sledeci red ide RAZMAK_REDOVA visina ispod (kao DTEXT).
+ *  RAZMAK_REDOVA je izmeren u AutoCAD-u 2025 (11.12, stil Standard = arial.ttf): red ispod je 4.0160 za visinu 2.5
+ *  i 8.0321 za visinu 5, i vodoravno i uspravno (tests/acad2025/text_2025.txt). */
+const SLOJ_TEKSTA = 'TEKST';
+const VISINA_TEKSTA = 2.5;
+const VISINE_TEKSTA = Object.freeze([2.5, 3.5, 5, 7]);
+const RAZMAK_REDOVA = 1.60642;
+const MAX_TEKST = 200;
+const fmtBroj = (v) => String(+(+v).toFixed(4));
 
 /** OFFSET: rastojanja (mm) ponuđena dugmadima uz upit, da kucanje na telefonu ne bude obavezno. */
 const OFFSET_RASTOJANJA = Object.freeze([5, 10, 15, 20, 25]);
@@ -3814,6 +3890,7 @@ const KOMANDE = {
       if (!k.cilj) {
         const e = c.najblizi(p);
         if (!e) return c.poruka('Nema objekta ispod kursora.');
+        if (!DOC.jePrava(e) && !(e.center && e.r > 0)) return c.poruka('OFFSET radi sa linijama, krugovima i lukovima.');   // F67: tekst i kote nemaju offset
         k.cilj = e.id; k.izbor = [e.id];
         return undefined;
       }
@@ -4243,6 +4320,73 @@ const KOMANDE = {
     ortho: false,
   },
 
+  /**
+   * TEXT (DT, DTEXT), F67: jedan red teksta kao DTEXT u AutoCAD-u: pocetna tacka (levo, na osnovnoj liniji), visina,
+   * ugao, pa redovi teksta; svaki Enter daje sledeci red ispod, Enter u praznom redu zavrsava. Klik dok se kuca
+   * pocinje novi tekst na tom mestu. Visina i ugao mogu i tackom (rastojanje i pravac od pocetne tacke).
+   * Tekst ide na sloj TEKST (kao kote na KOTE), ne ocenjuje se, a ulazi u DXF i na list Štampe A4.
+   */
+  TEXT: {
+    alijasi: ['DT', 'DTEXT'],
+    pocetak: (k, S) => { k.podV = S.poslednjaVisina > 0 ? S.poslednjaVisina : VISINA_TEKSTA; k.podU = S.poslednjiUgaoTeksta || 0; },
+    upit(k) {
+      if (!k.p) return ['Početna tačka teksta', []];
+      if (k.visina == null) return [`Visina <${fmtBroj(k.podV)}>`, [['↵ ' + fmtBroj(k.podV), ''], ...VISINE_TEKSTA.filter((v) => v !== k.podV).map((v) => [fmtBroj(v), String(v)])]];
+      if (k.ugao == null) return [`Ugao teksta <${fmtBroj(k.podU)}>`, [['↵ ' + fmtBroj(k.podU), ''], ...[0, 90].filter((u) => u !== k.podU).map((u) => [String(u), String(u)])]];
+      return ['Upiši tekst (↵ u praznom redu završava)', []];
+    },
+    tacka(k, p, c, izvor) {
+      if (!k.p || (k.visina != null && k.ugao != null)) {   // pocetak, ili klik dok se kuca: nov tekst na tom mestu
+        k.p = p; k.red = 0;
+        c.zapisi('tacka', { k: 'TEXT', p, izvor });
+        return undefined;
+      }
+      const d = Math.hypot(p.x - k.p.x, p.y - k.p.y);
+      if (k.visina == null) {
+        if (!(d >= 1e-6)) return c.poruka('Visina mora biti veća od 0.');
+        k.visina = +d.toFixed(6); c.S.poslednjaVisina = k.visina;
+        return undefined;
+      }
+      k.ugao = d < 1e-6 ? 0 : +((Math.atan2(p.y - k.p.y, p.x - k.p.x) * 180) / Math.PI).toFixed(6);
+      if (k.ugao < 0) k.ugao += 360;
+      c.S.poslednjiUgaoTeksta = k.ugao;
+      return undefined;
+    },
+    tekst(k, T, c, sirovo) {
+      if (!k.p) return undefined;   // pocetna tacka se cita kao tacka (10,20 · @5,0)
+      if (k.visina == null) {
+        const v = U.broj(T);
+        if (v == null || v <= 0) { c.poruka('Visina mora biti pozitivan broj (npr. 2.5).'); return true; }
+        k.visina = v; c.S.poslednjaVisina = v;
+        return true;
+      }
+      if (k.ugao == null) {
+        const u = U.broj(T);
+        if (u == null) { c.poruka('Ugao teksta je broj u stepenima (0 vodoravno, 90 uspravno).'); return true; }
+        k.ugao = ((u % 360) + 360) % 360; c.S.poslednjiUgaoTeksta = k.ugao;
+        return true;
+      }
+      const s = String(sirovo == null ? T : sirovo).trim().slice(0, MAX_TEKST);
+      const ug = (k.ugao * Math.PI) / 180, pomak = k.red * RAZMAK_REDOVA * k.visina;
+      const p1 = U.zaokruzi({ x: k.p.x + pomak * Math.sin(ug), y: k.p.y - pomak * Math.cos(ug) });
+      c.snimak();
+      const e = { id: c.novId(), type: 'TEXT', p1, height: k.visina, rotation: ug ? +ug.toFixed(9) : 0, text: s, layer: SLOJ_TEKSTA, pogled: c.S.pogled };
+      c.S.ent.push(e);
+      k.red++; k.izbor = [];
+      c.posle('tekst', { id: e.id, p1, visina: k.visina, ugao: k.ugao, tekst: s });
+      return true;
+    },
+    enter(k, c) {
+      if (!k.p) return false;
+      if (k.visina == null) { k.visina = k.podV; c.S.poslednjaVisina = k.visina; return true; }
+      if (k.ugao == null) { k.ugao = k.podU; c.S.poslednjiUgaoTeksta = k.ugao; return true; }
+      return false;   // Enter u praznom redu: kraj
+    },
+    oslonac: (k) => (k.p && (k.visina == null || k.ugao == null) ? k.p : null),
+    ortho: false,
+    pregled: (k, kur) => (k.p && (k.visina == null || k.ugao == null) ? [[k.p, kur]] : []),
+  },
+
   ZOOM: {
     alijasi: ['Z'],
     upit: () => ['Zum', [['Sve', 'E'], ['Vežba', 'V']]],
@@ -4530,10 +4674,10 @@ function motor(S, spolja) {
     S.prozorIzbora = p;
     return true;
   }
-  /** Izabrani objekti prelaze na sloj ili u pogled (kao izbor sloja u listi dok su objekti izabrani). Kote ostaju na svom sloju. */
+  /** Izabrani objekti prelaze na sloj ili u pogled (kao izbor sloja u listi dok su objekti izabrani). Kote i tekst ostaju na svom sloju. */
   function dodeli(sta) {
     const ids = new Set(zivIzbor());
-    const meta = S.ent.filter((e) => ids.has(e.id) && (sta.pogled || e.type !== 'DIMENSION'));
+    const meta = S.ent.filter((e) => ids.has(e.id) && (sta.pogled || (e.type !== 'DIMENSION' && e.type !== 'TEXT')));
     if (!meta.length) return 0;
     const skup = new Set(meta.map((e) => e.id));
     c.snimak();
@@ -4597,7 +4741,7 @@ function motor(S, spolja) {
       pokreni(ime);
       return;
     }
-    const r = d.tekst && !uIzboru(d, k) ? d.tekst(k, t.toUpperCase(), c) : undefined;   // u izboru tekst je tacka
+    const r = d.tekst && !uIzboru(d, k) ? d.tekst(k, t.toUpperCase(), c, t) : undefined;   // u izboru tekst je tacka; TEXT dobija i otkucano kako jeste
     if (r !== undefined) { zavrsi(r); return; }
     const p = U.tacka(t, { poslednja: oslonac(), kursor: S.kursor, ortho: S.ortho });
     if (p) { tacka(p, 'unos'); return; }
@@ -4643,7 +4787,7 @@ function motor(S, spolja) {
   };
 }
 
-module.exports = { KOMANDE, ALIJASI, KRAJ, TIHO, SLOJ_KOTA, SLOJ_OSA, OFFSET_RASTOJANJA, komanda, motor };
+module.exports = { KOMANDE, ALIJASI, KRAJ, TIHO, SLOJ_KOTA, SLOJ_OSA, SLOJ_TEKSTA, VISINA_TEKSTA, VISINE_TEKSTA, RAZMAK_REDOVA, OFFSET_RASTOJANJA, komanda, motor };
 
 };
   defs["studio/jezik.js"] = function (module, exports, require) {
@@ -4694,6 +4838,7 @@ const ALATI = Object.freeze({
   DIMLINEAR: ['Linear', 'DIMLINEAR'],
   DIMDIAMETER: ['Diameter', 'DIMDIAMETER'],
   DIMRADIUS: ['Radius', 'DIMRADIUS'],
+  TEXT: ['Single Line Text', 'TEXT'],
   ERASE: ['Erase', 'ERASE'],
   MOVE: ['Move', 'MOVE'],
   COPY: ['Copy', 'COPY'],
@@ -4806,6 +4951,11 @@ const UPITI = [
   [/^Izaberi krug ili luk za oznaku centra$/, () => 'Select circle or arc to add center mark'],
   [/^Izaberi prvu liniju$/, () => 'Select first line'],
   [/^Izaberi drugu liniju$/, () => 'Select second line'],
+  // TEXT (F67, izmereno u AutoCAD-u 2025 11.12): Justify/Style Studio nema, pa se ne nude
+  [/^Početna tačka teksta$/, () => 'Specify start point of text'],
+  [/^Visina <(.+)>$/, (m) => `Specify height <${m[1]}>`],
+  [/^Ugao teksta <(.+)>$/, (m) => `Specify rotation angle of text <${m[1]}>`],
+  [/^Upiši tekst\b/, () => 'Enter text'],
   // ZOOM
   [/^Zum$/, (m, z) => `Enter an option ${z.zag}`],
 ];
@@ -5378,6 +5528,7 @@ module.exports = { SLOBODNI, nadjiSlobodan };
  * (kao monochrome.ctb), debljine po sloju i crtice merene na papiru. Pregledac ga stampa ili cuva kao PDF;
  * stranu odredjuje @page (stilStrane). Polja i pojmovi su isti kao u AutoCAD-ovom dijalogu PLOT:
  * Paper size ISO A4, orijentacija, Plot area Extents (samo crtez), Center the plot, Plot scale.
+ * F67: tekst (TEXT/DT) ide na list u razmeri crteza, kao tekst u Model prostoru AutoCAD-a: visina slova na papiru = visina * k.
  *
  * F66: zaglavlje pripada listu, ne crtezu (kao u AutoCAD Layout-u: zaglavlje u paper space, crtez u viewportu).
  * Uvek je iste velicine na papiru (90 mm, redovi 6 mm, tekst 2,5 mm) u donjem desnom uglu okvira, naslonjeno na traku,
@@ -5450,7 +5601,7 @@ function poljeCrteza(orijentacija, saZaglavljem) { return poljaCrteza(orijentaci
 const staneU = (ob, k, q) => ob.sirina * k <= q.x1 - q.x0 + 1e-9 && ob.visina * k <= q.y1 - q.y0 + 1e-9;
 
 /** Sta se stampa: konacni objekti (pomocne prave XLINE i RAY nemaju kraj i ne stampaju se). */
-const zaStampu = (e) => !!e && !DOC.beskonacan(e) && ['LINE', 'CIRCLE', 'ARC', 'LWPOLYLINE', 'DIMENSION'].includes(e.type);
+const zaStampu = (e) => !!e && !DOC.beskonacan(e) && ['LINE', 'CIRCLE', 'ARC', 'LWPOLYLINE', 'DIMENSION', 'TEXT'].includes(e.type);
 
 /** Plot area Extents: obuhvat crteza u jedinicama crteza. Od F66 studio ne daje zg (zaglavlje je na listu, ne u crtezu);
  *  zg (core/dxf.js zaglavljeGeometrija) dodaje zaglavlje kakvo je na platnu, kad to pozivalac izricito trazi. */
@@ -5465,6 +5616,7 @@ function obuhvat(ent, zg) {
       if (k.tekst && k.tekst.p) dodaj(k.tekst.p);
       continue;
     }
+    if (e.type === 'TEXT') { if (e.p1 && String(e.text || '').trim()) DOC.okvirTeksta(e).forEach(dodaj); continue; }   // F67: ceo okvir teksta
     (DOC.tackeObuhvata(e) || []).forEach(dodaj);
   }
   if (zg) { dodaj(zg.baza); dodaj({ x: zg.baza.x + zg.sirina, y: zg.baza.y + zg.visina }); }
@@ -5537,7 +5689,7 @@ function list(o) {
 
   // --- objekti crteza, po slojevima (svaki objekat svoja putanja: crtice pocinju na pocetku objekta, kao u AutoCAD-u)
   for (const s of ['VIDLJIVE', 'NEVIDLJIVE', 'OSE']) {
-    const grupa = ent.filter((e) => e.type !== 'DIMENSION' && sloj(e) === s);
+    const grupa = ent.filter((e) => e.type !== 'DIMENSION' && e.type !== 'TEXT' && sloj(e) === s);   // F67: tekst ide posebno (ne njegov okvir)
     if (!grupa.length) continue;
     out.push(`<g class="sloj-${s.toLowerCase()}" stroke-width="${DEBLJINE[s]}"${crtica(s)}>`);
     for (const e of grupa) {
@@ -5563,6 +5715,14 @@ function list(o) {
       for (const t of c.strelice) out.push(`<path fill="#000" stroke="none" d="M${t.map(T).join(' L')} Z"/>`);
       if (c.tekst && c.tekst.s) out.push(tekst(X(c.tekst.p.x), Y(c.tekst.p.y), c.tekst.s, c.tekst.visina * k, c.tekst.ugao, 'middle'));
     }
+    out.push('</g>');
+  }
+  // --- tekst (F67, TEXT/DT): visina je visina velikog slova u jedinicama crteza, pa je na papiru height * k mm
+  //     (Arial: font-size = visina / ARIAL_VELIKO); levo poravnanje na osnovnoj liniji, ugao kao u crtezu
+  const tekstovi = ent.filter((e) => e.type === 'TEXT' && e.p1 && String(e.text || '').trim());
+  if (tekstovi.length) {
+    out.push('<g class="sloj-tekst">');
+    for (const e of tekstovi) out.push(tekst(X(e.p1.x), Y(e.p1.y), String(e.text).trim(), ((e.height > 0 ? e.height : 2.5) * k) / DOC.ARIAL_VELIKO, e.rotation || 0, 'start', 'tekst-crteza'));
     out.push('</g>');
   }
   // --- okvir lista i traka sa razmerom i kontrolnom duzi
@@ -5608,9 +5768,9 @@ function list(o) {
 }
 
 /** Tekst na listu: (x, y) je levi ili srednji kraj osnovne linije u mm papira, visina u mm, ugao u radijanima (svet, nagore). */
-function tekst(x, y, s, visina, ugao, sidro) {
+function tekst(x, y, s, visina, ugao, sidro, klasa) {
   const rot = ugao ? ` transform="rotate(${fmt(-ugao * 180 / Math.PI)} ${fmt(x)} ${fmt(y)})"` : '';
-  return `<text x="${fmt(x)}" y="${fmt(y)}" font-family="${FONT}" font-size="${fmt(visina)}" text-anchor="${sidro}" fill="#000" stroke="none"${rot}>${bezXml(s)}</text>`;
+  return `<text${klasa ? ` class="${klasa}"` : ''} x="${fmt(x)}" y="${fmt(y)}" font-family="${FONT}" font-size="${fmt(visina)}" text-anchor="${sidro}" fill="#000" stroke="none"${rot}>${bezXml(s)}</text>`;
 }
 
 module.exports = { PAPIR, OKVIR, TRAKA, RAZMAK, KONTROLNA, RAZMERE, MM_PO_JEDINICI, DEBLJINE, CRTICE, ZAGLAVLJE, mmNaPapiru, jedinicaPoMm, poljeCrteza, poljaCrteza, mestoZaglavlja, zaStampu, obuhvat, staje, najvecaRazmera, predlog, stilStrane, list };
@@ -5896,8 +6056,8 @@ const NEDELJE = Object.freeze([
   {
     n: 4, tema: 'Anotacija',
     ishod: 'Student kotira i oznacava crtez tako da ga drugi moze izraditi bez pitanja.',
-    uvodi: ['DIMLINEAR'],
-    samoAutocad: ['TEXT', 'DIMSTYLE', 'HATCH', 'BLOCK', 'INSERT'],
+    uvodi: ['DIMLINEAR', 'TEXT'],
+    samoAutocad: ['DIMSTYLE', 'HATCH', 'BLOCK', 'INSERT'],
   },
   {
     n: 5, tema: 'Kruzni oblici, list i predaja',
@@ -6607,6 +6767,7 @@ const SLOJEVI = {
   NEVIDLJIVE: { name: 'NEVIDLJIVE', color: 8, linetype: 'CONTINUOUS', lineweight: 25 },
   OSE: { name: 'OSE', color: 1, linetype: 'CENTER', lineweight: 18 },   // crvena, crta-tacka (DXF dobija LTYPE tabelu sa CENTER)
   KOTE: { name: 'KOTE', color: 3, linetype: 'CONTINUOUS', lineweight: 18 },   // zelena, kao u tests/acad2025/kote.scr
+  TEKST: { name: 'TEKST', color: 7, linetype: 'CONTINUOUS', lineweight: 25 },   // F67: TEXT (DT) iz studija
 };
 
 /** Slojevi DXF-a: 0, VIDLJIVE i NEVIDLJIVE uvek; OSE i KOTE samo kad crtez ima nesto na njima
@@ -6615,12 +6776,15 @@ function slojeviZa(ent) {
   const s = { '0': SLOJEVI['0'], VIDLJIVE: SLOJEVI.VIDLJIVE, NEVIDLJIVE: SLOJEVI.NEVIDLJIVE };
   if (ent.some((e) => e.layer === 'OSE')) s.OSE = SLOJEVI.OSE;
   if (ent.some((e) => e.layer === 'KOTE')) s.KOTE = SLOJEVI.KOTE;
+  if (ent.some((e) => e.layer === 'TEKST')) s.TEKST = SLOJEVI.TEKST;
   return s;
 }
 
 /** Sta ulazi u crtez predaje (crtez.json i DXF). Ocenjuju se LINE, CIRCLE i ARC; pomocne prave (XLINE, RAY) ne ulaze. */
 const CRTEZ = { LINE: 'linija', CIRCLE: 'krugova', ARC: 'lukova' };
 const uCrtezu = (e) => !!(e && CRTEZ[e.type] && (e.type === 'LINE' ? e.p1 && e.p2 : e.center && typeof e.r === 'number'));
+/** F67: tekst (TEXT, DT) ide u DXF i na list za stampu; ne ocenjuje se i ne ulazi u crtez.json. */
+const jeTekst = (e) => !!(e && e.type === 'TEXT' && e.p1 && Number.isFinite(e.p1.x) && Number.isFinite(e.p1.y) && String(e.text || '').trim());
 /** Objekat za DXF: samo geometrija i sloj (kota: tacke definicije, vrsta, ugao i tekst). */
 function uDxf(e) {
   if (e.type === 'DIMENSION') {
@@ -6633,6 +6797,7 @@ function uDxf(e) {
       kota: { vrsta: k.vrsta, ugao: k.ugao || 0, d13: k.d13, d14: k.d14 } };
   }
   if (e.type === 'LINE') return { type: 'LINE', layer: e.layer, p1: e.p1, p2: e.p2 };
+  if (e.type === 'TEXT') return { type: 'TEXT', layer: e.layer || 'TEKST', p1: e.p1, height: e.height, text: String(e.text), ...(e.rotation ? { rotation: e.rotation } : {}) };
   const k = { type: e.type, layer: e.layer, center: e.center, r: e.r };
   return e.type === 'ARC' ? { ...k, startAngle: e.startAngle, endAngle: e.endAngle } : k;
 }
@@ -6660,23 +6825,23 @@ function zaglavljePaketa(indeks, vezbaId, ime) {
 /**
  * F65: crtez.dxf iz entiteta studija — isti fajl koji ide u .cadpack i koji student preuzima dugmetom "Preuzmi DXF"
  * (i za slobodan crtez, koji nije vezba: tada se jedinica i uvecanje zaglavlja zadaju izricito).
- * Ulaze LINE, CIRCLE, ARC i kote; pomocne prave (XLINE, RAY) ne ulaze.
+ * Ulaze LINE, CIRCLE, ARC, kote i tekst (F67, sloj TEKST); pomocne prave (XLINE, RAY) ne ulaze.
  * @param {{ent:object[], indeks:string, vezba:string, ime?:string, jedinice?:string, razmeraZaglavlja?:number}} u
  */
 function dxfCrteza(u) {
-  const ent = (u.ent || []).filter(uCrtezu), kote = (u.ent || []).filter(jeKota);
+  const ent = (u.ent || []).filter(uCrtezu), kote = (u.ent || []).filter(jeKota), tekst = (u.ent || []).filter(jeTekst);
   const zaglavlje = zaglavljePaketa(String(u.indeks || '').trim() || 'primer', u.vezba, u.ime);
   if (u.razmeraZaglavlja > 1) zaglavlje.razmera = u.razmeraZaglavlja;
   return DXF.entitiesToDxf({
-    entities: [...ent, ...kote].map(uDxf),
-    layers: slojeviZa([...ent, ...kote]),
+    entities: [...ent, ...kote, ...tekst].map(uDxf),
+    layers: slojeviZa([...ent, ...kote, ...tekst]),
     zaglavlje,
     jedinice: u.jedinice || RV.jedinicaVezbe(u.vezba),
   });
 }
 
 /** F65: objekti koji idu u DXF i na list za stampu (isto pravilo kao crtez predaje). */
-const zaIzlaz = (ent) => (ent || []).filter((e) => uCrtezu(e) || jeKota(e));
+const zaIzlaz = (ent) => (ent || []).filter((e) => uCrtezu(e) || jeKota(e) || jeTekst(e));
 
 // ------------------------------------------------------------ sastavi
 /**
@@ -6897,7 +7062,7 @@ function proveri(tekst) {
   return izv;
 }
 
-module.exports = { dxfCrteza, zaIzlaz, FORMAT, sha256, kanonski, sastavi, proveri, nedelja0Manifest, predatoIzEntiteta, ocekivanoZa, oceniKoteStudija, jeKota, NEDELJA_KOTA, utf8, zaglavljePaketa };
+module.exports = { dxfCrteza, zaIzlaz, jeTekst, FORMAT, sha256, kanonski, sastavi, proveri, nedelja0Manifest, predatoIzEntiteta, ocekivanoZa, oceniKoteStudija, jeKota, NEDELJA_KOTA, utf8, zaglavljePaketa };
 
 };
   defs["predaja/rasturene.js"] = function (module, exports, require) {

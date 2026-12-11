@@ -1,0 +1,9 @@
+# F67: TEXT u AutoCAD-u 2025 (accoreconsole V.72.0.0, /l en-US, acadiso.dwt), izmereno 2026-12-11
+# izvor: c1796496986655rajw/f67/acad/upiti-text.cjs; red ispod = TEXT pa Enter na "Specify start point of text"
+# stil Standard: arial.ttf, TEXTSIZE 2.5
+REZ TEXT [Red jedan] p=0,100 h=2.5 rot=0
+REZ TEXT [Red dva] p=0,95.984 h=2.5 rot=0
+REZ TEXT [Visina pet] p=0,200 h=5 rot=0
+REZ TEXT [Drugi red pet] p=0,191.9679 h=5 rot=0
+REZ TEXT [Uspravno] p=100,200 h=5 rot=1.570796
+REZ TEXT [Uspravno dva] p=108.0321,200 h=5 rot=1.570796

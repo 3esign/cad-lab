@@ -7,7 +7,7 @@
  *   alijasi   — sta student kuca (pored punog imena)
  *   upit(k)   — [tekst upita, [[natpis dugmeta, vrednost], ...]]
  *   tacka(k, p, c, izvor) — klik, dodir ili otkucana tacka
- *   tekst(k, T, c) — otkucan tekst (T = velikim slovima); undefined = nije obradjen, pa se cita kao tacka
+ *   tekst(k, T, c, sirovo) — otkucan tekst (T = velikim slovima, sirovo = kako je otkucan); undefined = nije obradjen, pa se cita kao tacka
  *   enter(k, c)    — Enter; vraca true ako ga je komanda obradila, inace se komanda zavrsava
  *   oslonac(k)     — tacka od koje se racunaju @dx,dy i direktna duzina
  *   ortho          — da li ORTHO vazi od oslonca
@@ -86,6 +86,17 @@ function radijalnaKomanda(vrsta, alijasi) {
     },
   };
 }
+
+/** TEXT (F67): tekst ide na svoj sloj, kao kote; podrazumevana visina je TEXTSIZE iz acadiso.dwt (2.5),
+ *  dugmad nude cesce visine (ISO 3098: 2.5, 3.5, 5, 7). Sledeci red ide RAZMAK_REDOVA visina ispod (kao DTEXT).
+ *  RAZMAK_REDOVA je izmeren u AutoCAD-u 2025 (11.12, stil Standard = arial.ttf): red ispod je 4.0160 za visinu 2.5
+ *  i 8.0321 za visinu 5, i vodoravno i uspravno (tests/acad2025/text_2025.txt). */
+const SLOJ_TEKSTA = 'TEKST';
+const VISINA_TEKSTA = 2.5;
+const VISINE_TEKSTA = Object.freeze([2.5, 3.5, 5, 7]);
+const RAZMAK_REDOVA = 1.60642;
+const MAX_TEKST = 200;
+const fmtBroj = (v) => String(+(+v).toFixed(4));
 
 /** OFFSET: rastojanja (mm) ponuđena dugmadima uz upit, da kucanje na telefonu ne bude obavezno. */
 const OFFSET_RASTOJANJA = Object.freeze([5, 10, 15, 20, 25]);
@@ -166,6 +177,7 @@ const KOMANDE = {
       if (!k.cilj) {
         const e = c.najblizi(p);
         if (!e) return c.poruka('Nema objekta ispod kursora.');
+        if (!DOC.jePrava(e) && !(e.center && e.r > 0)) return c.poruka('OFFSET radi sa linijama, krugovima i lukovima.');   // F67: tekst i kote nemaju offset
         k.cilj = e.id; k.izbor = [e.id];
         return undefined;
       }
@@ -595,6 +607,73 @@ const KOMANDE = {
     ortho: false,
   },
 
+  /**
+   * TEXT (DT, DTEXT), F67: jedan red teksta kao DTEXT u AutoCAD-u: pocetna tacka (levo, na osnovnoj liniji), visina,
+   * ugao, pa redovi teksta; svaki Enter daje sledeci red ispod, Enter u praznom redu zavrsava. Klik dok se kuca
+   * pocinje novi tekst na tom mestu. Visina i ugao mogu i tackom (rastojanje i pravac od pocetne tacke).
+   * Tekst ide na sloj TEKST (kao kote na KOTE), ne ocenjuje se, a ulazi u DXF i na list Štampe A4.
+   */
+  TEXT: {
+    alijasi: ['DT', 'DTEXT'],
+    pocetak: (k, S) => { k.podV = S.poslednjaVisina > 0 ? S.poslednjaVisina : VISINA_TEKSTA; k.podU = S.poslednjiUgaoTeksta || 0; },
+    upit(k) {
+      if (!k.p) return ['Početna tačka teksta', []];
+      if (k.visina == null) return [`Visina <${fmtBroj(k.podV)}>`, [['↵ ' + fmtBroj(k.podV), ''], ...VISINE_TEKSTA.filter((v) => v !== k.podV).map((v) => [fmtBroj(v), String(v)])]];
+      if (k.ugao == null) return [`Ugao teksta <${fmtBroj(k.podU)}>`, [['↵ ' + fmtBroj(k.podU), ''], ...[0, 90].filter((u) => u !== k.podU).map((u) => [String(u), String(u)])]];
+      return ['Upiši tekst (↵ u praznom redu završava)', []];
+    },
+    tacka(k, p, c, izvor) {
+      if (!k.p || (k.visina != null && k.ugao != null)) {   // pocetak, ili klik dok se kuca: nov tekst na tom mestu
+        k.p = p; k.red = 0;
+        c.zapisi('tacka', { k: 'TEXT', p, izvor });
+        return undefined;
+      }
+      const d = Math.hypot(p.x - k.p.x, p.y - k.p.y);
+      if (k.visina == null) {
+        if (!(d >= 1e-6)) return c.poruka('Visina mora biti veća od 0.');
+        k.visina = +d.toFixed(6); c.S.poslednjaVisina = k.visina;
+        return undefined;
+      }
+      k.ugao = d < 1e-6 ? 0 : +((Math.atan2(p.y - k.p.y, p.x - k.p.x) * 180) / Math.PI).toFixed(6);
+      if (k.ugao < 0) k.ugao += 360;
+      c.S.poslednjiUgaoTeksta = k.ugao;
+      return undefined;
+    },
+    tekst(k, T, c, sirovo) {
+      if (!k.p) return undefined;   // pocetna tacka se cita kao tacka (10,20 · @5,0)
+      if (k.visina == null) {
+        const v = U.broj(T);
+        if (v == null || v <= 0) { c.poruka('Visina mora biti pozitivan broj (npr. 2.5).'); return true; }
+        k.visina = v; c.S.poslednjaVisina = v;
+        return true;
+      }
+      if (k.ugao == null) {
+        const u = U.broj(T);
+        if (u == null) { c.poruka('Ugao teksta je broj u stepenima (0 vodoravno, 90 uspravno).'); return true; }
+        k.ugao = ((u % 360) + 360) % 360; c.S.poslednjiUgaoTeksta = k.ugao;
+        return true;
+      }
+      const s = String(sirovo == null ? T : sirovo).trim().slice(0, MAX_TEKST);
+      const ug = (k.ugao * Math.PI) / 180, pomak = k.red * RAZMAK_REDOVA * k.visina;
+      const p1 = U.zaokruzi({ x: k.p.x + pomak * Math.sin(ug), y: k.p.y - pomak * Math.cos(ug) });
+      c.snimak();
+      const e = { id: c.novId(), type: 'TEXT', p1, height: k.visina, rotation: ug ? +ug.toFixed(9) : 0, text: s, layer: SLOJ_TEKSTA, pogled: c.S.pogled };
+      c.S.ent.push(e);
+      k.red++; k.izbor = [];
+      c.posle('tekst', { id: e.id, p1, visina: k.visina, ugao: k.ugao, tekst: s });
+      return true;
+    },
+    enter(k, c) {
+      if (!k.p) return false;
+      if (k.visina == null) { k.visina = k.podV; c.S.poslednjaVisina = k.visina; return true; }
+      if (k.ugao == null) { k.ugao = k.podU; c.S.poslednjiUgaoTeksta = k.ugao; return true; }
+      return false;   // Enter u praznom redu: kraj
+    },
+    oslonac: (k) => (k.p && (k.visina == null || k.ugao == null) ? k.p : null),
+    ortho: false,
+    pregled: (k, kur) => (k.p && (k.visina == null || k.ugao == null) ? [[k.p, kur]] : []),
+  },
+
   ZOOM: {
     alijasi: ['Z'],
     upit: () => ['Zum', [['Sve', 'E'], ['Vežba', 'V']]],
@@ -882,10 +961,10 @@ function motor(S, spolja) {
     S.prozorIzbora = p;
     return true;
   }
-  /** Izabrani objekti prelaze na sloj ili u pogled (kao izbor sloja u listi dok su objekti izabrani). Kote ostaju na svom sloju. */
+  /** Izabrani objekti prelaze na sloj ili u pogled (kao izbor sloja u listi dok su objekti izabrani). Kote i tekst ostaju na svom sloju. */
   function dodeli(sta) {
     const ids = new Set(zivIzbor());
-    const meta = S.ent.filter((e) => ids.has(e.id) && (sta.pogled || e.type !== 'DIMENSION'));
+    const meta = S.ent.filter((e) => ids.has(e.id) && (sta.pogled || (e.type !== 'DIMENSION' && e.type !== 'TEXT')));
     if (!meta.length) return 0;
     const skup = new Set(meta.map((e) => e.id));
     c.snimak();
@@ -949,7 +1028,7 @@ function motor(S, spolja) {
       pokreni(ime);
       return;
     }
-    const r = d.tekst && !uIzboru(d, k) ? d.tekst(k, t.toUpperCase(), c) : undefined;   // u izboru tekst je tacka
+    const r = d.tekst && !uIzboru(d, k) ? d.tekst(k, t.toUpperCase(), c, t) : undefined;   // u izboru tekst je tacka; TEXT dobija i otkucano kako jeste
     if (r !== undefined) { zavrsi(r); return; }
     const p = U.tacka(t, { poslednja: oslonac(), kursor: S.kursor, ortho: S.ortho });
     if (p) { tacka(p, 'unos'); return; }
@@ -995,4 +1074,4 @@ function motor(S, spolja) {
   };
 }
 
-module.exports = { KOMANDE, ALIJASI, KRAJ, TIHO, SLOJ_KOTA, SLOJ_OSA, OFFSET_RASTOJANJA, komanda, motor };
+module.exports = { KOMANDE, ALIJASI, KRAJ, TIHO, SLOJ_KOTA, SLOJ_OSA, SLOJ_TEKSTA, VISINA_TEKSTA, VISINE_TEKSTA, RAZMAK_REDOVA, OFFSET_RASTOJANJA, komanda, motor };

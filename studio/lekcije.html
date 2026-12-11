@@ -7,7 +7,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2314181f'/%3E%3Cpath d='M7 25V11h10v6h8v8z' fill='none' stroke='%234fb3ff' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E">
 <meta name="theme-color" content="#14181f">
 <title>Lekcije: jedinice, razmera, štampa · cad-lab studio</title>
-<link rel="stylesheet" href="studio.css?v=310c869adb">
+<link rel="stylesheet" href="studio.css?v=986840a051">
 <style>
   html, body { overflow: auto; height: auto; min-height: 100%; }
   body { display: block; }
@@ -296,6 +296,14 @@
     <b>Više razmera na jednom listu.</b> Svaki viewport ima svoju razmeru. Osnova u 1:100 (<code>1/10xp</code>) i detalj u 1:50 (<code>1/5xp</code>) mogu na isti A3. To je glavni razlog zašto se konačni list radi preko Layout-a.
   </div>
 
+  <h3 id="studio-stampa">Isto u Studiju: zaglavlje je na listu, tekst je u crtežu</h3>
+  <p>Ako još nemaš AutoCAD, <b>Štampa A4</b> u Studiju radi isto što i Layout.</p>
+  <ul>
+    <li><b>Zaglavlje</b> je deo lista, kao zaglavlje na Layout-u. Uvek je iste veličine, široko 90 mm, u 1:1 kao i u 1:100. Ime i indeks upisuješ dvoklikom na zaglavlje ili u poljima Štampe A4.</li>
+    <li><b>Tekst</b> koji napišeš komandom <code>DT</code> (TEXT) deo je crteža, kao tekst u Modelu. Zato se smanjuje sa razmerom: u 1:2 tekst visine 5 izlazi kao 2,5 mm na papiru.</li>
+    <li>Pravilo je isto kao u AutoCAD-u: <b>visina teksta u crtežu = visina na papiru × faktor</b>. Za crtež u mm faktor je razmera (1:2 → 2). Za crtež u cm podeli razmeru sa 10 (1:50 → 5, pa 2,5 mm na papiru traži tekst visine <code>12.5</code>).</li>
+  </ul>
+
   <h3 id="kontrola">Kontrolna lista pre štampe</h3>
   <p>Šest provera, istim redom svaki put. Brojevi su za crtež u centimetrima i 1:100.</p>
   <ol class="kontrolna">
@@ -402,7 +410,7 @@
     <a class="dugme" href="uputstva/Uputstvo_Autodesk_2025_Union_Nikola_Tesla_FGM.html">Kako do AutoCAD-a 2025</a>
   </div>
 </main>
-<script src="razmera.js?v=310c869adb"></script>
-<script src="lekcije.js?v=310c869adb"></script>
+<script src="razmera.js?v=986840a051"></script>
+<script src="lekcije.js?v=986840a051"></script>
 </body>
 </html>

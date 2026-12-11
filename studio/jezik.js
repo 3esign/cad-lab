@@ -45,6 +45,7 @@ const ALATI = Object.freeze({
   DIMLINEAR: ['Linear', 'DIMLINEAR'],
   DIMDIAMETER: ['Diameter', 'DIMDIAMETER'],
   DIMRADIUS: ['Radius', 'DIMRADIUS'],
+  TEXT: ['Single Line Text', 'TEXT'],
   ERASE: ['Erase', 'ERASE'],
   MOVE: ['Move', 'MOVE'],
   COPY: ['Copy', 'COPY'],
@@ -157,6 +158,11 @@ const UPITI = [
   [/^Izaberi krug ili luk za oznaku centra$/, () => 'Select circle or arc to add center mark'],
   [/^Izaberi prvu liniju$/, () => 'Select first line'],
   [/^Izaberi drugu liniju$/, () => 'Select second line'],
+  // TEXT (F67, izmereno u AutoCAD-u 2025 11.12): Justify/Style Studio nema, pa se ne nude
+  [/^Početna tačka teksta$/, () => 'Specify start point of text'],
+  [/^Visina <(.+)>$/, (m) => `Specify height <${m[1]}>`],
+  [/^Ugao teksta <(.+)>$/, (m) => `Specify rotation angle of text <${m[1]}>`],
+  [/^Upiši tekst\b/, () => 'Enter text'],
   // ZOOM
   [/^Zum$/, (m, z) => `Enter an option ${z.zag}`],
 ];

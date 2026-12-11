@@ -311,7 +311,7 @@ body.vuce-panel, body.vuce-panel * { cursor: col-resize !important; user-select:
 
 /* Zum stranice je dozvoljen (pristupacnost). Na dodirnim uredjajima polja za unos imaju 16px da iOS ne uvecava stranicu sam pri fokusu. */
 @media (pointer: coarse) {
-  .unos, .polje input, .polje select, .ime-uredjivac { font-size: 16px !important; }
+  .unos, .polje input, .polje select, .ime-uredjivac, .stampa-red input { font-size: 16px !important; }
 }
 .skladiste-upozorenje { position: absolute; left: 8px; right: 8px; top: 8px; z-index: 4; background: #3a1d1d; border: 1px solid var(--lose); color: #ffd9d9; border-radius: 8px; padding: 8px 10px; font-size: 14px; line-height: 1.35; }
 
@@ -331,6 +331,12 @@ a.dugme { text-decoration: none; display: inline-flex; align-items: center; colo
 .stampa-red { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 8px; align-items: center; }
 .stampa-naziv { color: var(--tiho); font-size: 12px; }
 .stampa-red select { background: #222a36; border: 1px solid var(--ivica); border-radius: 6px; padding: 4px 8px; min-height: 32px; }
+.stampa-red input { background: var(--poz); border: 1px solid var(--ivica); border-radius: 6px; padding: 4px 8px; min-height: 32px; color: var(--tekst); min-width: 0; width: 100%; box-sizing: border-box; }
+/* F67: polja zaglavlja u Štampi A4 i dijalog Uredi zaglavlje */
+.stampa-polja-zag { display: grid; gap: 6px; border-left: 3px solid var(--ivica); padding-left: 8px; }
+.zaglavlje-dlg { width: min(520px, 94vw); }
+.zag-polja { display: grid; gap: 8px; font-size: 14px; }
+.zag-napomena { margin: -2px 0 4px; }
 .stampa-staje { margin: 4px 0 0; color: var(--dobro); font-size: 13px; }
 .stampa-staje.lose { color: var(--lose); font-weight: 600; }
 .stampa-pregled-okvir { background: #3a4150; border-radius: 8px; padding: 10px; display: flex; justify-content: center; }
@@ -342,6 +348,15 @@ a.dugme { text-decoration: none; display: inline-flex; align-items: center; colo
 @media (max-width: 760px) {
   .stampa-raspored { grid-template-columns: 1fr; }
   .stampa-red { grid-template-columns: 1fr; gap: 2px; }
+  /* F68: na telefonu je pregled lista prvi, odmah ispod naslova: student vidi isti list kao na laptopu pre polja */
+  .stampa-pregled-okvir { order: -1; }
+  .stampa-pregled { width: min(100%, 260px); }
+  .stampa-pregled.polozeno { width: 100%; }
+}
+/* F68: nizak ekran (telefon polozeno): pregled ne sme pod lepljiva dugmad na dnu, pa je visina lista vezana za visinu ekrana */
+@media (max-height: 500px) {
+  .stampa-pregled { width: min(100%, calc((100vh - 230px) / 1.4142)); min-width: 90px; }
+  .stampa-pregled.polozeno { width: min(100%, calc((100vh - 230px) * 1.4142)); }
 }
 /* Stampa lista: samo list A4 (SVG u mm), bez studija, bez margina pregledaca; @page velicinu upisuje app.js */
 @media print {

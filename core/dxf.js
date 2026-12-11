@@ -159,9 +159,11 @@ function entityToDxf(e) {
       for (const v of e.vertices) { o.push(P(10, fmt(v.x)), P(20, fmt(v.y)), P(30, 0.0)); if (v.bulge) o.push(P(42, fmt(v.bulge))); }
       break;
     }
-    case 'TEXT':
+    case 'TEXT':   // F67: 50 = ugao u stepenima (samo kad nije 0, kao sto pise AutoCAD), 72 = 0 poravnanje Left
       o.push(P(10, fmt(e.p1.x)), P(20, fmt(e.p1.y)), P(30, 0.0),
-        P(40, fmt(e.height || 2.5)), P(1, dxfEscape(e.text || '')), P(72, 0));
+        P(40, fmt(e.height || 2.5)), P(1, dxfEscape(e.text || '')));
+      if (e.rotation) o.push(P(50, fmt(deg(normAngle(e.rotation)))));
+      o.push(P(72, 0));
       break;
     case 'POINT':
       o.push(P(10, fmt(e.p1.x)), P(20, fmt(e.p1.y)), P(30, 0.0));
@@ -547,7 +549,7 @@ function parseDxfDoc(text) {
         break;
       case 3: if (cur.type === 'ATTDEF') cur.upit = value; break;
       case 41: if (cur.type === 'INSERT') cur.razmera = broj(value); break;
-      case 50: cur.startAngle = (broj(value) * Math.PI) / 180; break;
+      case 50: if (cur.type === 'TEXT') cur.rotation = (broj(value) * Math.PI) / 180; else cur.startAngle = (broj(value) * Math.PI) / 180; break;
       case 51: cur.endAngle = (broj(value) * Math.PI) / 180; break;
       case 70:
         // ATTRIB/ATTDEF: 1 nevidljiv, 2 konstantan, 4 provera, 8 unapred zadat

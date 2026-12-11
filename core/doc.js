@@ -16,6 +16,49 @@ function duziKote(e) {
   return c ? [...c.duzi, ...c.strelice.flatMap((t) => [[t[0], t[1]], [t[1], t[2]], [t[2], t[0]]])] : [];
 }
 
+/* ------------------------------------------------------------------ TEKST (F67) */
+
+/**
+ * TEXT (jedan red, kao DTEXT u AutoCAD-u): p1 = pocetak osnovne linije (poravnanje Left), height = visina velikog slova
+ * u jedinicama crteza, rotation u radijanima (suprotno kazaljci), text. Font je Arial (stil Standard u acadiso.dwt):
+ * visina slova je visina velikog slova, pa je em (font-size) = height / ARIAL_VELIKO.
+ */
+const ARIAL_VELIKO = 0.716;   // visina velikog slova Arial-a u em (1467/2048)
+/** Sirine znakova Arial-a u hiljaditim delovima em (AFM); slovo sa kvacicom ima sirinu osnovnog slova. */
+const ARIAL_SIRINE = (() => {
+  const m = {};
+  const red = (znaci, w) => { for (const z of znaci) m[z] = w; };
+  red("'", 191); red('ijl', 222); red('|', 260); red(' !,./:;I[]\\ft', 278); red('()-r`{}', 333); red('"', 355); red('*', 389);
+  red('Jcksvxyz', 500); red('#$0123456789?L_abdeghnopqu', 556); red('+<=>~', 584); red('FTZ', 611);
+  red('&ABEKPSVXY', 667); red('CDHNRUw', 722); red('GOQ', 778); red('Mm', 833); red('%', 889); red('W', 944); red('@', 1015);
+  m['đ'] = 556; m['Đ'] = 722; m['Ø'] = 778; m['ø'] = 611; m['°'] = 400; m['±'] = 549;
+  return Object.freeze(m);
+})();
+/** Sirina reda teksta (jedinice crteza) za visinu h: zbir sirina znakova Arial-a. */
+function sirinaTeksta(s, h) {
+  let w = 0;
+  for (const z of String(s || '')) {
+    const osnova = ARIAL_SIRINE[z] != null ? z : z.normalize('NFD').charAt(0);
+    w += ARIAL_SIRINE[osnova] != null ? ARIAL_SIRINE[osnova] : 556;
+  }
+  return (w / 1000) * (h / ARIAL_VELIKO);
+}
+/** Okvir teksta kao 4 temena (dole levo, dole desno, gore desno, gore levo): od osnovne linije do vrha velikog slova, zarotiran. */
+function okvirTeksta(e) {
+  const h = e.height > 0 ? e.height : 2.5, w = Math.max(sirinaTeksta(e.text, h), h * 0.3);
+  const c = Math.cos(e.rotation || 0), s = Math.sin(e.rotation || 0), p = e.p1;
+  const T = (x, y) => ({ x: p.x + x * c - y * s, y: p.y + x * s + y * c });
+  return [T(0, 0), T(w, 0), T(w, h), T(0, h)];
+}
+/** Ivice okvira teksta kao duzi (izbor, isticanje i pregled pomeranja; OSNAP, TRIM i presek ih ne vide). */
+const iviceTeksta = (e) => { const t = okvirTeksta(e); return t.map((q, i) => [q, t[(i + 1) % 4]]); };
+/** Da li je tacka u okviru teksta. */
+function uTekstu(e, p) {
+  const c = Math.cos(-(e.rotation || 0)), s = Math.sin(-(e.rotation || 0)), dx = p.x - e.p1.x, dy = p.y - e.p1.y;
+  const x = dx * c - dy * s, y = dx * s + dy * c, h = e.height > 0 ? e.height : 2.5, w = Math.max(sirinaTeksta(e.text, h), h * 0.3);
+  return x >= 0 && x <= w && y >= 0 && y <= h;
+}
+
 let uid = 0;
 /** Oznaka koja jos ne postoji u crtezu (crtez ucitan iz fajla vec moze imati E1, E2...). */
 function noviId(doc) {
@@ -183,6 +226,15 @@ function closestPointOn(e, p) {
       }
       return best;
     }
+    case 'TEXT': {   // F67: klik u okvir teksta ga pogadja (rastojanje 0), inace najbliza tacka ivice okvira
+      if (uTekstu(e, p)) return { x: p.x, y: p.y };
+      let best = null, bd = Infinity;
+      for (const [a, b] of iviceTeksta(e)) {
+        const q = najblizaNaDuzi(p, a, b), d = V.dist(q, p);
+        if (d < bd) { bd = d; best = q; }
+      }
+      return best;
+    }
     default: return null;
   }
 }
@@ -272,7 +324,13 @@ function preslikaj(e, T) {
       break;
     }
     case 'DIMENSION': return KOTA.preslikajKotu(e, f);
-    default: if (e.p1) k.p1 = f(e.p1);   // TEXT, POINT
+    case 'TEXT': {   // F67: rotacija i niz okrecu tekst; ogledalo pomera pocetak, a tekst ostaje citljiv (MIRRTEXT = 0)
+      k.p1 = f(e.p1);
+      if (det >= 0) { const r = normAngle((e.rotation || 0) + Math.atan2(T[2], T[0])); k.rotation = r < 1e-12 || r > 2 * Math.PI - 1e-12 ? 0 : r; }
+      if (Math.abs(skala - 1) > 1e-9 && e.height > 0) k.height = e.height * skala;
+      break;
+    }
+    default: if (e.p1) k.p1 = f(e.p1);   // POINT
   }
   return k;
 }
@@ -308,6 +366,7 @@ function tetive(e, okvir) {
 function segmentiUOkviru(e, okvir = VELIKI_OKVIR) {
   if (e.type === 'CIRCLE' || e.type === 'ARC') return tetive(e, okvir);
   if (e.type === 'DIMENSION') return duziKote(e);
+  if (e.type === 'TEXT') return iviceTeksta(e);   // okvir teksta: isticanje i pregled pomeranja
   if (!beskonacan(e)) return segmenti(e);
   let [t0, t1] = OPSEG_PRAVE[e.type];
   const d = V.sub(e.p2, e.p1);
@@ -330,9 +389,10 @@ function tackeObuhvata(e) {
       return [...endpoints(e), ...kv.map((a) => arcPoint(e, a))];
     }
     case 'DIMENSION': return duziKote(e).flat();
+    case 'TEXT': return okvirTeksta(e);      // ceo tekst mora biti u prozoru (Window), kao u AutoCAD-u
     case 'RAY':
     case 'XLINE': return null;               // beskonacni: nikad ceo u prozoru
-    default: return e.p1 ? [e.p1] : null;   // TEXT, POINT
+    default: return e.p1 ? [e.p1] : null;   // POINT
   }
 }
 
@@ -348,6 +408,7 @@ function uProzoru(e, a, b, presecanje) {
   if (!presecanje) return false;
   const ivice = { type: 'LWPOLYLINE', closed: true, vertices: [{ x: o.minx, y: o.miny }, { x: o.maxx, y: o.miny }, { x: o.maxx, y: o.maxy }, { x: o.minx, y: o.maxy }] };
   if (e.type === 'DIMENSION') return duziKote(e).some(([p1, p2]) => intersectPair({ type: 'LINE', p1, p2 }, ivice).length > 0);
+  if (e.type === 'TEXT') return iviceTeksta(e).some(([p1, p2]) => intersectPair({ type: 'LINE', p1, p2 }, ivice).length > 0) || uTekstu(e, a);
   return intersectPair(e, ivice).length > 0;
 }
 
@@ -356,4 +417,5 @@ module.exports = {
   segmenti, endpoints, arcPoint, arcMidPoint, closestPointOn, entityLength, arcSweep, angleOnArc,
   intersectPair, preslikaj, lukKrozTriTacke, lukOdCentra,
   OPSEG_PRAVE, jePrava, beskonacan, segmentiUOkviru, tackeObuhvata, uProzoru,
+  ARIAL_VELIKO, sirinaTeksta, okvirTeksta, iviceTeksta, uTekstu,
 };

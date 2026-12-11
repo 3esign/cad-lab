@@ -7,7 +7,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2314181f'/%3E%3Cpath d='M7 25V11h10v6h8v8z' fill='none' stroke='%234fb3ff' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E">
 <meta name="theme-color" content="#14181f">
 <title>Uputstvo · cad-lab studio</title>
-<link rel="stylesheet" href="studio.css?v=310c869adb">
+<link rel="stylesheet" href="studio.css?v=986840a051">
 <style>
   html, body { overflow: auto; height: auto; min-height: 100%; }
   body { display: block; }
@@ -70,6 +70,9 @@
     <a href="#izbor">Izbor objekata</a>
     <a href="#pogledi">Pogledi i slojevi</a>
     <a href="#provera">Proveri</a>
+    <a href="#zaglavlje">Zaglavlje</a>
+    <a href="#tekst">Tekst</a>
+    <a href="#stampa">Štampa A4</a>
     <a href="#predaja">Predaja</a>
     <a href="#pitanja">Kad nešto ne radi</a>
     <a href="#privatnost">Šta se šalje</a>
@@ -182,6 +185,7 @@
     <tr><td><code>MI</code> · <code>AR</code></td><td>Ogledalo · Niz</td><td>Preslikava oko ose ili pravi niz kopija.</td></tr>
     <tr><td><code>CM</code> · <code>CL</code></td><td>Centar · Osa</td><td>Ose kruga i osa između dve paralelne ivice, na sloju Ose.</td></tr>
     <tr><td><code>DLI</code> · <code>DDI</code> · <code>DRA</code></td><td>Kota · Kota Ø · Kota R</td><td>Dužinska kota, kota prečnika i kota poluprečnika.</td></tr>
+    <tr><td><code>DT</code></td><td>Tekst</td><td>Red teksta na crtežu: tačka, visina, ugao, pa kucaš tekst. <a href="#tekst">Kako →</a></td></tr>
     <tr><td><code>U</code></td><td>↶</td><td>Vraća jedan korak unazad.</td></tr>
     <tr><td><code>Z</code></td><td>Zum E</td><td>Ceo crtež na ekran.</td></tr>
   </table>
@@ -229,6 +233,45 @@
     <li>Čim izmeniš crtež, oznake nestaju. Dodirni <b>Proveri</b> ponovo da vidiš novo stanje.</li>
     <li>Proveravati možeš koliko god puta hoćeš. Profesoru ide samo ono što pošalješ.</li>
   </ul>
+
+  <h2 id="zaglavlje">Zaglavlje: ime i indeks</h2>
+  <p>Zaglavlje je tabelica ispod crteža. U njoj piše <b>čiji je crtež</b>: IME I PREZIME, INDEKS i VEŽBA. Na listu za štampu dobija i RAZMERU. Bez imena i indeksa profesor ne zna čiji je list.</p>
+  <ol>
+    <li><b>Dvoklik na zaglavlje</b> otvara prozor <b>Uredi zaglavlje</b>. Isto se otvara i jednim klikom na red INDEKS ili VEŽBA.</li>
+    <li>Upiši <b>ime i prezime</b> i <b>indeks</b> (npr. <code>125/26</code>), pa <b>Sačuvaj</b>.</li>
+    <li>VEŽBA i RAZMERA se upisuju same. VEŽBU daje izabrana vežba, a RAZMERU izbor u Štampi A4.</li>
+  </ol>
+  <ul>
+    <li>Samo ime možeš upisati i <b>jednim klikom na red IME</b>: polje za kucanje se otvori pravo u zaglavlju.</li>
+    <li>Ime i indeks možeš upisati i u <b>Štampi A4</b>, iznad pregleda lista. Tamo odmah vidiš kako izgleda.</li>
+    <li><b>Pazi:</b> od indeksa zavise mere zadatka. Drugi indeks otvara drugi zadatak. Tvoj crtež pod prethodnim indeksom ostaje sačuvan.</li>
+  </ul>
+  <p>U AutoCAD-u je zaglavlje <b>blok sa atributima</b>. Dvoklik na njega otvara prozor za upis (komanda <code>EATTEDIT</code>), isto kao ovde.</p>
+
+  <h2 id="tekst">Tekst na crtežu: komanda TEXT (DT)</h2>
+  <p>Tekstom pišeš natpise na crtežu: naziv pogleda („PREDNJI IZGLED“), napomenu ili naziv prostorije. Radi kao <b>Single Line Text</b> u AutoCAD-u.</p>
+  <ol>
+    <li>Otkucaj <code>DT</code> i Enter, ili dodirni dugme <b>Tekst</b>.</li>
+    <li><b>Početna tačka teksta</b>: klikni gde tekst počinje. Tekst ide desno od te tačke, a tačka je na dnu velikih slova.</li>
+    <li><b>Visina</b>: Enter prihvata ponuđenu (2.5). Možeš otkucati drugu ili dodirnuti dugme 3.5, 5 ili 7.</li>
+    <li><b>Ugao teksta</b>: Enter za 0 (vodoravno), ili <code>90</code> za tekst odozdo nagore.</li>
+    <li><b>Kucaj tekst.</b> Razmak je sada pravi razmak, a ne Enter. Enter završava red i počinje sledeći red ispod.</li>
+    <li><b>Enter u praznom redu</b> završava komandu. Klik na drugo mesto dok kucaš počinje nov tekst tamo.</li>
+  </ol>
+  <ul>
+    <li>Tekst briše <code>E</code>, pomera <code>M</code> i kopira <code>CO</code>, kao i linije. Bira se klikom na slova ili okvirom: Window ga bira samo kad je ceo tekst u okviru.</li>
+    <li>Tekst je na svom sloju TEKST, kao što su kote na sloju KOTE. <b>Ne ocenjuje se</b>, ali ide u DXF i na list za štampu.</li>
+    <li><b>Visina na papiru zavisi od razmere.</b> Tekst je deo crteža, pa se u 1:2 smanji dva puta. Pravilo: <b>visina u crtežu = visina na papiru × razmera</b>. Za 2.5 mm na papiru u razmeri 1:2 otkucaj visinu 5. Kod crteža u cm (vikendica) podeli još sa 10: za 2.5 mm na papiru u 1:50 visina je 2.5 × 50 / 10 = <b>12.5</b>.</li>
+  </ul>
+
+  <h2 id="stampa">Štampa A4 i DXF</h2>
+  <ol>
+    <li>Dodirni <b>Štampa A4</b> u gornjoj traci. Otvara se prozor sa istim poljima kao <b>PLOT</b> u AutoCAD-u.</li>
+    <li>Proveri ime i indeks u poljima iznad pregleda. Razmeru Studio sam predloži; možeš izabrati drugu.</li>
+    <li>Dodirni <b>Štampaj ili sačuvaj PDF</b>. U prozoru za štampu izaberi <b>Scale: 100 %</b>, ne „Fit to page“.</li>
+    <li>Posle štampe izmeri lenjirom kontrolnu duž na dnu lista. Mora imati tačno 50 mm.</li>
+  </ol>
+  <p><b>Preuzmi DXF</b> daje isti crtež kao fajl za AutoCAD, sa zaglavljem i tekstom. Više o razmeri i listu: lekcija <a href="lekcije.html#stampa">Štampa</a>.</p>
 
   <h2 id="predaja">Predaja profesoru</h2>
   <ol>

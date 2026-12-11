@@ -138,6 +138,7 @@ const SLOJEVI = {
   NEVIDLJIVE: { name: 'NEVIDLJIVE', color: 8, linetype: 'CONTINUOUS', lineweight: 25 },
   OSE: { name: 'OSE', color: 1, linetype: 'CENTER', lineweight: 18 },   // crvena, crta-tacka (DXF dobija LTYPE tabelu sa CENTER)
   KOTE: { name: 'KOTE', color: 3, linetype: 'CONTINUOUS', lineweight: 18 },   // zelena, kao u tests/acad2025/kote.scr
+  TEKST: { name: 'TEKST', color: 7, linetype: 'CONTINUOUS', lineweight: 25 },   // F67: TEXT (DT) iz studija
 };
 
 /** Slojevi DXF-a: 0, VIDLJIVE i NEVIDLJIVE uvek; OSE i KOTE samo kad crtez ima nesto na njima
@@ -146,12 +147,15 @@ function slojeviZa(ent) {
   const s = { '0': SLOJEVI['0'], VIDLJIVE: SLOJEVI.VIDLJIVE, NEVIDLJIVE: SLOJEVI.NEVIDLJIVE };
   if (ent.some((e) => e.layer === 'OSE')) s.OSE = SLOJEVI.OSE;
   if (ent.some((e) => e.layer === 'KOTE')) s.KOTE = SLOJEVI.KOTE;
+  if (ent.some((e) => e.layer === 'TEKST')) s.TEKST = SLOJEVI.TEKST;
   return s;
 }
 
 /** Sta ulazi u crtez predaje (crtez.json i DXF). Ocenjuju se LINE, CIRCLE i ARC; pomocne prave (XLINE, RAY) ne ulaze. */
 const CRTEZ = { LINE: 'linija', CIRCLE: 'krugova', ARC: 'lukova' };
 const uCrtezu = (e) => !!(e && CRTEZ[e.type] && (e.type === 'LINE' ? e.p1 && e.p2 : e.center && typeof e.r === 'number'));
+/** F67: tekst (TEXT, DT) ide u DXF i na list za stampu; ne ocenjuje se i ne ulazi u crtez.json. */
+const jeTekst = (e) => !!(e && e.type === 'TEXT' && e.p1 && Number.isFinite(e.p1.x) && Number.isFinite(e.p1.y) && String(e.text || '').trim());
 /** Objekat za DXF: samo geometrija i sloj (kota: tacke definicije, vrsta, ugao i tekst). */
 function uDxf(e) {
   if (e.type === 'DIMENSION') {
@@ -164,6 +168,7 @@ function uDxf(e) {
       kota: { vrsta: k.vrsta, ugao: k.ugao || 0, d13: k.d13, d14: k.d14 } };
   }
   if (e.type === 'LINE') return { type: 'LINE', layer: e.layer, p1: e.p1, p2: e.p2 };
+  if (e.type === 'TEXT') return { type: 'TEXT', layer: e.layer || 'TEKST', p1: e.p1, height: e.height, text: String(e.text), ...(e.rotation ? { rotation: e.rotation } : {}) };
   const k = { type: e.type, layer: e.layer, center: e.center, r: e.r };
   return e.type === 'ARC' ? { ...k, startAngle: e.startAngle, endAngle: e.endAngle } : k;
 }
@@ -191,23 +196,23 @@ function zaglavljePaketa(indeks, vezbaId, ime) {
 /**
  * F65: crtez.dxf iz entiteta studija — isti fajl koji ide u .cadpack i koji student preuzima dugmetom "Preuzmi DXF"
  * (i za slobodan crtez, koji nije vezba: tada se jedinica i uvecanje zaglavlja zadaju izricito).
- * Ulaze LINE, CIRCLE, ARC i kote; pomocne prave (XLINE, RAY) ne ulaze.
+ * Ulaze LINE, CIRCLE, ARC, kote i tekst (F67, sloj TEKST); pomocne prave (XLINE, RAY) ne ulaze.
  * @param {{ent:object[], indeks:string, vezba:string, ime?:string, jedinice?:string, razmeraZaglavlja?:number}} u
  */
 function dxfCrteza(u) {
-  const ent = (u.ent || []).filter(uCrtezu), kote = (u.ent || []).filter(jeKota);
+  const ent = (u.ent || []).filter(uCrtezu), kote = (u.ent || []).filter(jeKota), tekst = (u.ent || []).filter(jeTekst);
   const zaglavlje = zaglavljePaketa(String(u.indeks || '').trim() || 'primer', u.vezba, u.ime);
   if (u.razmeraZaglavlja > 1) zaglavlje.razmera = u.razmeraZaglavlja;
   return DXF.entitiesToDxf({
-    entities: [...ent, ...kote].map(uDxf),
-    layers: slojeviZa([...ent, ...kote]),
+    entities: [...ent, ...kote, ...tekst].map(uDxf),
+    layers: slojeviZa([...ent, ...kote, ...tekst]),
     zaglavlje,
     jedinice: u.jedinice || RV.jedinicaVezbe(u.vezba),
   });
 }
 
 /** F65: objekti koji idu u DXF i na list za stampu (isto pravilo kao crtez predaje). */
-const zaIzlaz = (ent) => (ent || []).filter((e) => uCrtezu(e) || jeKota(e));
+const zaIzlaz = (ent) => (ent || []).filter((e) => uCrtezu(e) || jeKota(e) || jeTekst(e));
 
 // ------------------------------------------------------------ sastavi
 /**
@@ -428,4 +433,4 @@ function proveri(tekst) {
   return izv;
 }
 
-module.exports = { dxfCrteza, zaIzlaz, FORMAT, sha256, kanonski, sastavi, proveri, nedelja0Manifest, predatoIzEntiteta, ocekivanoZa, oceniKoteStudija, jeKota, NEDELJA_KOTA, utf8, zaglavljePaketa };
+module.exports = { dxfCrteza, zaIzlaz, jeTekst, FORMAT, sha256, kanonski, sastavi, proveri, nedelja0Manifest, predatoIzEntiteta, ocekivanoZa, oceniKoteStudija, jeKota, NEDELJA_KOTA, utf8, zaglavljePaketa };

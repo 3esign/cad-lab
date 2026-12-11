@@ -15,9 +15,9 @@ Pravilo za nedelje 1-5: nedelja n dobija vezbe nivoa n; komanda se uvodi najkasn
 | 1 | **Prostor, preciznost i prve izmene**<br>Student crta tacno po merama (koordinate, ORTHO, OSNAP), nevidljivu ivicu stavlja na njen sloj i cita tri pogleda kvadra. | LINE, RECTANG, ORTHO (taster F8 ili dugme ORTHO), OSNAP (taster F3 ili dugme OSNAP), ZOOM, ERASE, UNDO, OFFSET, TRIM, LAYER (dugme sloja: Vidljive, Nevidljive, Ose), LINETYPE (tip linije ide sa slojem: Nevidljive isprekidano, Ose crta-tacka) | UNITS, interfejs i radni prostor, cuvanje .dwg i izvoz .dxf | V01 Kvadar; V02 L-profil; V03 Stepenik pozadi |
 | 2 | **Izmene i ponavljanje**<br>Student gradi simetrican i ponovljen oblik izmenom postojecih linija umesto crtanja iz pocetka. | MOVE, COPY, MIRROR, ARRAY, FILLET, CHAMFER | ROTATE, EXTEND | V04 Obrnuti T-blok; V05 U-kanal; V06 Stepenice (tri gazista) |
 | 3 | **Organizacija i citanje crteza**<br>Student prenosi mere izmedju pogleda konstrukcionim linijama i razlikuje vidljivo od skrivenog u sva tri pogleda. | XLINE | svojstva sloja (boja, debljina), LTSCALE | V07 Ugaoni izrez; V08 Ploca sa prolaznim otvorom; V09 Slepi dzep; V17 Ploca sa zakosenim uglovima |
-| 4 | **Anotacija**<br>Student kotira i oznacava crtez tako da ga drugi moze izraditi bez pitanja. | DIMLINEAR | TEXT, DIMSTYLE, HATCH, BLOCK, INSERT | V10 Krst sa glavom; V11 Viljuska; V12 Postolje sa zidom i rebrom |
+| 4 | **Anotacija**<br>Student kotira i oznacava crtez tako da ga drugi moze izraditi bez pitanja. | DIMLINEAR, TEXT | DIMSTYLE, HATCH, BLOCK, INSERT | V10 Krst sa glavom; V11 Viljuska; V12 Postolje sa zidom i rebrom |
 | 5 | **Kruzni oblici, list i predaja**<br>Student crta krug i luk sa osama, stavlja crtez na list u razmeri i predaje PDF i .dxf. | CIRCLE, ARC, CENTERMARK, CENTERLINE, DIMDIAMETER, DIMRADIUS | LAYOUT, viewport u razmeri, PLOT u PDF | V13 Ploca sa rupom; V14 Postolje sa valjkom; V15 Caura; V16 Ploca sa zaobljenim uglovima i rupama |
 
 Nesklad: nema (svaka vezba trazi samo vec uvedene komande, svaka komanda studija je uvedena).
 
-Uvedeno u studiju, a nijedna ocenjena vezba ga ne trazi: ERASE, MOVE, ARC, DIMLINEAR, DIMDIAMETER, DIMRADIUS, CENTERMARK, CENTERLINE, ZOOM, UNDO.
+Uvedeno u studiju, a nijedna ocenjena vezba ga ne trazi: ERASE, MOVE, ARC, DIMLINEAR, DIMDIAMETER, DIMRADIUS, CENTERMARK, CENTERLINE, TEXT, ZOOM, UNDO.

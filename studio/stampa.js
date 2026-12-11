@@ -6,6 +6,7 @@
  * (kao monochrome.ctb), debljine po sloju i crtice merene na papiru. Pregledac ga stampa ili cuva kao PDF;
  * stranu odredjuje @page (stilStrane). Polja i pojmovi su isti kao u AutoCAD-ovom dijalogu PLOT:
  * Paper size ISO A4, orijentacija, Plot area Extents (samo crtez), Center the plot, Plot scale.
+ * F67: tekst (TEXT/DT) ide na list u razmeri crteza, kao tekst u Model prostoru AutoCAD-a: visina slova na papiru = visina * k.
  *
  * F66: zaglavlje pripada listu, ne crtezu (kao u AutoCAD Layout-u: zaglavlje u paper space, crtez u viewportu).
  * Uvek je iste velicine na papiru (90 mm, redovi 6 mm, tekst 2,5 mm) u donjem desnom uglu okvira, naslonjeno na traku,
@@ -78,7 +79,7 @@ function poljeCrteza(orijentacija, saZaglavljem) { return poljaCrteza(orijentaci
 const staneU = (ob, k, q) => ob.sirina * k <= q.x1 - q.x0 + 1e-9 && ob.visina * k <= q.y1 - q.y0 + 1e-9;
 
 /** Sta se stampa: konacni objekti (pomocne prave XLINE i RAY nemaju kraj i ne stampaju se). */
-const zaStampu = (e) => !!e && !DOC.beskonacan(e) && ['LINE', 'CIRCLE', 'ARC', 'LWPOLYLINE', 'DIMENSION'].includes(e.type);
+const zaStampu = (e) => !!e && !DOC.beskonacan(e) && ['LINE', 'CIRCLE', 'ARC', 'LWPOLYLINE', 'DIMENSION', 'TEXT'].includes(e.type);
 
 /** Plot area Extents: obuhvat crteza u jedinicama crteza. Od F66 studio ne daje zg (zaglavlje je na listu, ne u crtezu);
  *  zg (core/dxf.js zaglavljeGeometrija) dodaje zaglavlje kakvo je na platnu, kad to pozivalac izricito trazi. */
@@ -93,6 +94,7 @@ function obuhvat(ent, zg) {
       if (k.tekst && k.tekst.p) dodaj(k.tekst.p);
       continue;
     }
+    if (e.type === 'TEXT') { if (e.p1 && String(e.text || '').trim()) DOC.okvirTeksta(e).forEach(dodaj); continue; }   // F67: ceo okvir teksta
     (DOC.tackeObuhvata(e) || []).forEach(dodaj);
   }
   if (zg) { dodaj(zg.baza); dodaj({ x: zg.baza.x + zg.sirina, y: zg.baza.y + zg.visina }); }
@@ -165,7 +167,7 @@ function list(o) {
 
   // --- objekti crteza, po slojevima (svaki objekat svoja putanja: crtice pocinju na pocetku objekta, kao u AutoCAD-u)
   for (const s of ['VIDLJIVE', 'NEVIDLJIVE', 'OSE']) {
-    const grupa = ent.filter((e) => e.type !== 'DIMENSION' && sloj(e) === s);
+    const grupa = ent.filter((e) => e.type !== 'DIMENSION' && e.type !== 'TEXT' && sloj(e) === s);   // F67: tekst ide posebno (ne njegov okvir)
     if (!grupa.length) continue;
     out.push(`<g class="sloj-${s.toLowerCase()}" stroke-width="${DEBLJINE[s]}"${crtica(s)}>`);
     for (const e of grupa) {
@@ -191,6 +193,14 @@ function list(o) {
       for (const t of c.strelice) out.push(`<path fill="#000" stroke="none" d="M${t.map(T).join(' L')} Z"/>`);
       if (c.tekst && c.tekst.s) out.push(tekst(X(c.tekst.p.x), Y(c.tekst.p.y), c.tekst.s, c.tekst.visina * k, c.tekst.ugao, 'middle'));
     }
+    out.push('</g>');
+  }
+  // --- tekst (F67, TEXT/DT): visina je visina velikog slova u jedinicama crteza, pa je na papiru height * k mm
+  //     (Arial: font-size = visina / ARIAL_VELIKO); levo poravnanje na osnovnoj liniji, ugao kao u crtezu
+  const tekstovi = ent.filter((e) => e.type === 'TEXT' && e.p1 && String(e.text || '').trim());
+  if (tekstovi.length) {
+    out.push('<g class="sloj-tekst">');
+    for (const e of tekstovi) out.push(tekst(X(e.p1.x), Y(e.p1.y), String(e.text).trim(), ((e.height > 0 ? e.height : 2.5) * k) / DOC.ARIAL_VELIKO, e.rotation || 0, 'start', 'tekst-crteza'));
     out.push('</g>');
   }
   // --- okvir lista i traka sa razmerom i kontrolnom duzi
@@ -236,9 +246,9 @@ function list(o) {
 }
 
 /** Tekst na listu: (x, y) je levi ili srednji kraj osnovne linije u mm papira, visina u mm, ugao u radijanima (svet, nagore). */
-function tekst(x, y, s, visina, ugao, sidro) {
+function tekst(x, y, s, visina, ugao, sidro, klasa) {
   const rot = ugao ? ` transform="rotate(${fmt(-ugao * 180 / Math.PI)} ${fmt(x)} ${fmt(y)})"` : '';
-  return `<text x="${fmt(x)}" y="${fmt(y)}" font-family="${FONT}" font-size="${fmt(visina)}" text-anchor="${sidro}" fill="#000" stroke="none"${rot}>${bezXml(s)}</text>`;
+  return `<text${klasa ? ` class="${klasa}"` : ''} x="${fmt(x)}" y="${fmt(y)}" font-family="${FONT}" font-size="${fmt(visina)}" text-anchor="${sidro}" fill="#000" stroke="none"${rot}>${bezXml(s)}</text>`;
 }
 
 module.exports = { PAPIR, OKVIR, TRAKA, RAZMAK, KONTROLNA, RAZMERE, MM_PO_JEDINICI, DEBLJINE, CRTICE, ZAGLAVLJE, mmNaPapiru, jedinicaPoMm, poljeCrteza, poljaCrteza, mestoZaglavlja, zaStampu, obuhvat, staje, najvecaRazmera, predlog, stilStrane, list };

@@ -56,6 +56,7 @@ function obilazak() {
   radi('DRA', [3010, 0], '3030,-10');
   radi('CM', [3010, 0], '');
   radi('CL', [2050, 0], [2050, 20]);
+  radi('DT', '5000,0', '', '', 'Ana', '', 'TEXT', '5000,50', '5', '90', 'B', '');
   radi('Z', 'E');
   // izbor bez komande: klik u prazno, pa okvir; zatim izabrano i opcije
   M.izborKlik({ x: 2200, y: 40 }); st.upiti.push({ ime: null, t: M.upit()[0], o: M.upit()[1] });
@@ -74,7 +75,7 @@ test('f51: svaki upit do kog komanda Studija dodje ima engleski oblik', () => {
   const bez = upiti.filter((u) => !J.upitEn(u.ime, u.t, u.o));
   assert.deepEqual(bez.map((u) => `${u.ime}: ${u.t}`), []);
   const komande = new Set(upiti.map((u) => u.ime).filter(Boolean));
-  for (const k of ['LINE', 'RECTANG', 'XLINE', 'CIRCLE', 'ARC', 'OFFSET', 'TRIM', 'ERASE', 'MOVE', 'COPY', 'MIRROR', 'ARRAY', 'FILLET', 'CHAMFER', 'DIMLINEAR', 'DIMDIAMETER', 'DIMRADIUS', 'CENTERMARK', 'CENTERLINE', 'ZOOM']) {
+  for (const k of ['LINE', 'RECTANG', 'XLINE', 'CIRCLE', 'ARC', 'OFFSET', 'TRIM', 'ERASE', 'MOVE', 'COPY', 'MIRROR', 'ARRAY', 'FILLET', 'CHAMFER', 'DIMLINEAR', 'DIMDIAMETER', 'DIMRADIUS', 'CENTERMARK', 'CENTERLINE', 'TEXT', 'ZOOM']) {
     assert.ok(komande.has(k), 'obilazak prolazi kroz ' + k);
   }
   assert.ok(upiti.length > 80, 'obidjeno je ' + upiti.length + ' upita');

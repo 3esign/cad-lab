@@ -219,6 +219,15 @@
     const g = uEkran({ x: c.x, y: c.y + c.visina }), d = uEkran({ x: c.x + c.sirina, y: c.y });
     return { oznaka: c.oznaka, x: g.x, y: d.y, sirina: d.x - g.x, visina: g.y - d.y };
   }
+  /** F67: polje zaglavlja (IME, INDEKS, VEZBA) pod ekran tackom (px) ili null. */
+  function zaglavljeNa(q) {
+    const zg = zaglavljeStudija(), p = uSvet(q);
+    for (const f of zg.polja) {
+      const c = DXF.poljeZaglavlja(zg, f.oznaka);
+      if (c && p.x >= c.x && p.x <= c.x + c.sirina && p.y >= c.y && p.y <= c.y + c.visina) return c;
+    }
+    return null;
+  }
   /** F23: da li ekran koordinata (px) pogadja upisivo polje IME zaglavlja (samo IME se upisuje klikom). */
   function poljeZaglavljaNa(q) {
     const c = DXF.poljeZaglavlja(zaglavljeStudija(), 'IME');
@@ -227,7 +236,8 @@
     return p.x >= c.x && p.x <= c.x + c.sirina && p.y >= c.y && p.y <= c.y + c.visina ? c : null;
   }
   let imeUredjivac = null;
-  function zatvoriUredjivac() { if (imeUredjivac) { imeUredjivac.remove(); imeUredjivac = null; } }
+  // F67: oznaka se brise pre uklanjanja: uklanjanje polja okida blur, a blur ne sme da ga ukloni drugi put (izuzetak u Chrome-u/Edge-u)
+  function zatvoriUredjivac() { const el = imeUredjivac; imeUredjivac = null; if (el && el.isConnected) el.remove(); }
   /** F23: klik na polje IME zaglavlja otvara inline upis preko platna (kao EATTEDIT dvoklik u AutoCAD-u). */
   function otvoriUredjivac() {
     if (imeUredjivac) return;
@@ -246,6 +256,7 @@
       ev.stopPropagation();
     });
     inp.addEventListener('blur', () => { if (imeUredjivac === inp) { const v = inp.value; zatvoriUredjivac(); upisiIme(v); } });
+    inp.addEventListener('dblclick', (ev) => { ev.preventDefault(); otvoriZaglavlje('IME'); });   // F67: dvoklik na zaglavlje (drugi klik pada na polje za upis)
     document.querySelector('.platno-okvir').appendChild(inp);
     imeUredjivac = inp;
     inp.focus(); inp.select();
@@ -260,6 +271,36 @@
     zapisi('ime', { ime: t });
     poruka(t ? `Ime upisano u zaglavlje: ${t}.` : 'Ime obrisano iz zaglavlja.');
     crtaj();
+  }
+  /** F67: indeks iz dijaloga (Uredi zaglavlje, Štampa A4), isto kao polje Indeks u gornjoj traci: od indeksa zavise mere
+   *  zadatka, pa se otvara crtez sacuvan pod tim indeksom (crtez pod starim indeksom ostaje sacuvan u pregledacu). */
+  function upisiIndeks(tekst) {
+    const t = String(tekst || '').trim();
+    if (!t || t === S.indeks) return false;
+    S.indeks = t; $('indeks').value = t;
+    ucitajVezbu(); osveziPrijavu();
+    return true;
+  }
+  // ---- F67: Uredi zaglavlje (kao dvoklik na blok sa atributima u AutoCAD-u: EATTEDIT)
+  /** Otvara dijalog sa poljima IME I PREZIME i INDEKS; VEZBA i RAZMERA su samo za citanje. fokus: 'IME' | 'INDEKS'. */
+  function otvoriZaglavlje(fokus) {
+    const dlg = $('zaglavljeDlg');
+    if (imeUredjivac) { const v = imeUredjivac.value; zatvoriUredjivac(); upisiIme(v); }   // otkucano u polju IME se ne gubi
+    if (S.kom) prekiniKom();
+    $('zagIme').value = S.ime || '';
+    $('zagIndeks').value = S.indeks === 'primer' ? '' : S.indeks;
+    $('zagVezba').textContent = S.vezba;
+    $('zagRazmera').textContent = '1:' + ST_IZBOR.n;
+    if (!dlg.open) dlg.showModal();
+    const el = fokus === 'INDEKS' ? $('zagIndeks') : $('zagIme');
+    el.focus(); el.select();
+    zapisi('zaglavlje-dijalog', { fokus: fokus === 'INDEKS' ? 'INDEKS' : 'IME' });
+  }
+  function sacuvajZaglavlje() {
+    const ime = $('zagIme').value, ind = $('zagIndeks').value.trim();
+    $('zaglavljeDlg').close();
+    upisiIme(ime);
+    if (ind && upisiIndeks(ind)) poruka(`Indeks u zaglavlju: ${S.indeks}. Otvoren je zadatak za taj indeks.`);
   }
   function zumSve() {
     const tacke = S.ent.flatMap((e) => DOC.tackeObuhvata(e) || DOC.endpoints(e));   // krug i luk: kvadranti; RAY: pocetak, XLINE: nista
@@ -314,6 +355,18 @@
     ctx.fillText(c.tekst.s, 0, 0);
     ctx.restore();
   }
+  /** F67: tekst (TEXT/DT) kao u AutoCAD-u: Arial, visina = visina velikog slova, levo na osnovnoj liniji, pod uglom;
+   *  kad je presitan za citanje, vidi se samo njegov okvir. */
+  function crtajTekst(e, V, E, duzi) {
+    const em = ((e.height > 0 ? e.height : 2.5) / DOC.ARIAL_VELIKO) * V.s;
+    ctx.setLineDash([]);
+    if (em < 4) { ctx.strokeStyle = '#6f7d94'; ctx.lineWidth = 1; duzi(DOC.iviceTeksta(e)); return; }
+    const q = E(e.p1);
+    ctx.save(); ctx.translate(q.x, q.y); ctx.rotate(-(e.rotation || 0));
+    ctx.font = `${em.toFixed(1)}px Arial, Helvetica, sans-serif`; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = '#e6e9ee'; ctx.fillText(String(e.text || ''), 0, 0);
+    ctx.restore();
+  }
   function scena(V, ox, oy, w, h, debljina) {
     const E = (p) => uEkran(p, V, ox, oy);
     const okv = okvirPogleda(V, ox, oy, w, h);
@@ -330,6 +383,7 @@
     // entiteti; pomocne prave (XLINE, RAY) tanke i prigusene, ne ocenjuju se; kote (DIMENSION) tanke, sa strelicama i tekstom
     for (const e of S.ent) {
       if (e.type === 'DIMENSION') { crtajKotu(e, V, E, debljina); continue; }
+      if (e.type === 'TEXT') { crtajTekst(e, V, E, duzi); continue; }
       const nev = e.layer === 'NEVIDLJIVE', osa = e.layer === 'OSE', pomocna = DOC.beskonacan(e);
       ctx.strokeStyle = pomocna ? '#6f7d94' : osa ? '#ff6b6b' : nev ? '#ffd166' : (e.pogled === 'nacrt' ? '#e6e9ee' : e.pogled === 'tlocrt' ? '#9fe3c4' : '#b9c8ff');
       ctx.lineWidth = (pomocna ? 1 : osa ? 1 : nev ? 1.2 : 1.8) * debljina;
@@ -607,6 +661,9 @@
     $('upit').textContent = u.glavni;
     if (u.sporedni) $('upit').title = u.sporedni; else $('upit').removeAttribute('title');
     const sr = $('upitSr'); sr.textContent = u.sporedni || ''; sr.hidden = !u.sporedni;
+    // F67: dok TEXT ceka red teksta, tastatura telefona ne pise sve velikim slovima (inace: komande velikim)
+    const ap = kucaTekst() ? 'sentences' : 'characters';
+    if ($('unos').getAttribute('autocapitalize') !== ap) $('unos').setAttribute('autocapitalize', ap);
     const box = $('opcije'); box.innerHTML = '';
     for (const [natpis, vr, srNatpis] of u.opcije) {
       const b = document.createElement('button'); b.textContent = natpis; b.onclick = () => predaj(vr);
@@ -705,6 +762,7 @@
       if (ev.type === 'pointerup' && bio) {
         if (S.kom) tacka(tackaKursora(), S.lupa ? 'dodir-lupa' : 'dodir');
         else if (poljeZaglavljaNa(tackaEkrana(ev))) otvoriUredjivac();   // F23: dodir na polje IME zaglavlja
+        else if (!S.prozorIzbora && zaglavljeNa(tackaEkrana(ev))) otvoriZaglavlje(zaglavljeNa(tackaEkrana(ev)).oznaka);   // F67: INDEKS ili VEZBA
         else izborKlik(S.kursor, { prebaci: true });   // F50: dodir bez komande bira objekat ili ugao okvira
       }
       S.lupa = null; crtaj(); return;
@@ -721,6 +779,7 @@
       const okvir = !!(v && v.okvir);
       if (S.kom) tacka(okvir ? uSvet(tackaEkrana(ev)) : tackaKursora(), okvir ? 'mis-okvir' : 'mis');
       else if (!okvir && poljeZaglavljaNa(tackaEkrana(ev))) otvoriUredjivac();   // F23: klik na polje IME zaglavlja
+      else if (!okvir && !S.prozorIzbora && zaglavljeNa(tackaEkrana(ev))) otvoriZaglavlje(zaglavljeNa(tackaEkrana(ev)).oznaka);   // F67: INDEKS ili VEZBA
       else izborKlik(uSvet(tackaEkrana(ev)));   // F50: klik bez komande bira objekat ili ugao okvira
     }
   }
@@ -728,6 +787,12 @@
   platno.addEventListener('pointercancel', kraj);
   platno.addEventListener('pointerleave', (ev) => { if (ev.pointerType === 'mouse') { S.imaKursor = false; osveziDyn(); crtaj(); } });
   platno.addEventListener('contextmenu', (ev) => ev.preventDefault());
+  // F67: dvoklik na zaglavlje otvara Uredi zaglavlje (kao dvoklik na blok sa atributima u AutoCAD-u)
+  platno.addEventListener('dblclick', (ev) => {
+    if (S.kom) return;
+    const c = zaglavljeNa(tackaEkrana(ev));
+    if (c) { ev.preventDefault(); otvoriZaglavlje(c.oznaka); }
+  });
   platno.addEventListener('wheel', (ev) => {
     ev.preventDefault();
     const q = tackaEkrana(ev), w0 = uSvet(q);
@@ -738,20 +803,24 @@
 
   // ------------------------------------------------------------ tastatura i komandna linija
   const unos = $('unos');
+  /** F67: TEXT ceka red teksta: razmak je razmak, ne Enter (isto kao u AutoCAD-u dok se kuca tekst). */
+  function kucaTekst() { return !!(S.kom && S.kom.ime === 'TEXT' && S.kom.p && S.kom.visina != null && S.kom.ugao != null); }
   unos.addEventListener('keydown', (ev) => {
-    if (ev.key === 'Enter' || ev.key === ' ') {   // kao u AutoCAD-u: razmak = Enter
+    if (ev.key === 'Enter' || (ev.key === ' ' && !kucaTekst())) {   // kao u AutoCAD-u: razmak = Enter
       ev.preventDefault(); const t = unos.value; unos.value = ''; predaj(t);
     } else if (ev.key === 'Escape') { unos.value = ''; prekiniKom(); }
   });
   document.addEventListener('keydown', (ev) => {
     if (ev.target === unos || ev.target.tagName === 'INPUT' || ev.target.tagName === 'SELECT' || $('dnevnikDlg').open || $('uvecanjeDlg').open) return;   // F58: Esc u uvecanju zatvara samo uvecanje, komanda ostaje
     if ($('stampaDlg').open) return;   // F65: Esc u dijalogu Štampa A4 zatvara samo dijalog, komanda ostaje
+    if ($('zaglavljeDlg').open) return;   // F67: isto za Uredi zaglavlje (Enter i razmak pripadaju dugmadima dijaloga)
     if (ev.key === 'F8') { ev.preventDefault(); prekidac('ortho'); return; }
     if (ev.key === 'F3') { ev.preventDefault(); prekidac('osnap'); return; }
     if (ev.key === 'F12') { ev.preventDefault(); prekidac('dyn'); return; }
     if (ev.key === 'Escape') { prekiniKom(); return; }
     if (ev.key === 'Delete') { if (!S.kom && S.izbor.length) { ev.preventDefault(); pokreni('ERASE'); } return; }   // F50: izabrano pa Delete
     if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'z') { ev.preventDefault(); ponisti(); return; }
+    if (ev.key === ' ' && kucaTekst()) { unos.focus(); return; }   // F67: razmak ide u red teksta
     if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); predaj(''); return; }
     // broj otkucan dok komanda ceka meru ide u polje na platnu (DYN); sve ostalo pravo u komandnu liniju
     if (/^[0-9.-]$/.test(ev.key) && !ev.ctrlKey && !ev.metaKey && dynOpis()) { dynEl.hidden = false; dA.focus(); return; }
@@ -1441,6 +1510,10 @@
   const broj = (x) => String(+x.toFixed(2)).replace('.', ',');
   function osveziStampu() {
     const l = listStampe(), j = jedinica(), n = ST_IZBOR.n;
+    // F67: polja zaglavlja u dijalogu (ne prepisuju se dok student kuca u njih); bez zaglavlja na listu su skrivena
+    if (document.activeElement !== $('stampaIme')) $('stampaIme').value = S.ime || '';
+    if (document.activeElement !== $('stampaIndeks')) $('stampaIndeks').value = S.indeks === 'primer' ? '' : S.indeks;
+    $('stampaPoljaZag').hidden = !ST_IZBOR.zaglavlje;
     stRazmera.value = String(n);
     stDlg.querySelectorAll('[data-orijentacija]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.orijentacija === ST_IZBOR.orijentacija)));
     stDlg.querySelectorAll('[data-zaglavlje]').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.zaglavlje === 'da') === ST_IZBOR.zaglavlje)));
@@ -1475,6 +1548,19 @@
     return osveziStampu();
   }
   stDlg.querySelectorAll('[data-zaglavlje]').forEach((b) => b.addEventListener('click', () => postaviZaglavljeLista(b.dataset.zaglavlje === 'da')));
+  // F67: IME i INDEKS se upisuju i ovde, gde se zaglavlje vidi; pregled lista se osvezi cim se polje potvrdi (Enter ili izlaz iz polja)
+  $('stampaIme').addEventListener('change', () => { upisiIme($('stampaIme').value); osveziStampu(); });
+  $('stampaIndeks').addEventListener('change', () => {
+    if (upisiIndeks($('stampaIndeks').value)) { ST_IZBOR.predlog = predlogStampe(); poruka(`Indeks u zaglavlju: ${S.indeks}. Otvoren je zadatak za taj indeks.`); }
+    osveziStampu();
+  });
+  stDlg.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && /^stampa(Ime|Indeks)$/.test(ev.target.id)) { ev.preventDefault(); ev.target.blur(); } });
+  // F67: dijalog Uredi zaglavlje
+  $('zagSacuvaj').onclick = sacuvajZaglavlje;
+  $('zagOdustani').onclick = () => $('zaglavljeDlg').close();
+  // drugi klik dvoklika (dijalog se otvorio na prvom) pada u dijalog van polja: fokus ostaje u polju za upis
+  $('zaglavljeDlg').addEventListener('mousedown', (ev) => { if (!ev.target.closest('input, button, a, label')) ev.preventDefault(); });
+  $('zaglavljeDlg').addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && ev.target.tagName === 'INPUT') { ev.preventDefault(); sacuvajZaglavlje(); } });
   /** List u stranu za stampu: SVG u #listZaStampu, @page A4 u orijentaciji, body.stampa sakriva studio. */
   function pripremiStampu() {
     const l = listStampe();
@@ -1555,7 +1641,7 @@
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { pokusajReda = 0; posaljiIzReda(); } });
   window.addEventListener('pageshow', (e) => { if (e.persisted) { osveziPrijavu(); pokusajReda = 0; posaljiIzReda(); } });
   // ulaz za automatske provere (headless): window.cadlabStudio
-  window.cadlabStudio = { S, VERZIJA, stampa: { otvori: otvoriStampu, list: listStampe, pripremi: pripremiStampu, zavrsi: zavrsiStampu, izbor: ST_IZBOR, osvezi: osveziStampu, zaglavlje: postaviZaglavljeLista }, preuzmiDxf, postaviJezik, izborKlik, klikSloja, klikPogleda, osveziKorake, postaviSirinu, primeniZapamcenu, uvecanje: () => ({ otvoren: uvDlg.open, ...uv, okvir: uvO }), biraSada: () => M.biraSada(), uProzoruSada: (p) => M.uProzoruSada(p), pogresanSloj: () => G.pogresanSloj(S.ocekivano, predato()), vidljivo, potpisCrteza, potpisCrtezaStari, uklopiUzKarticu, prikaziPotvrdu, zumOkvir, zumSve, ocistiProveru, crtezIzmenjen, ponisti, razlika: () => S.proveraRazlika, predaj, tacka, pokreni, predato, paket, kljuc, okvirCrtanja, zaglavlje: () => zaglavljeStudija(), pregled: (p) => M.pregled(p, okvirPogleda(S.view, W() / 2, H() / 2, W(), H())), prozor: (p) => M.prozor(p), oceni: () => G.oceni(S.ocekivano, predato()), oceniKote: () => PK.oceniKoteStudija(S.ent, S.vezba, S.indeks), upisiIme, otvoriUredjivac, poljeNaEkranu, poljeZaglavljaNa, psvtKljuc: kljucPsvt, psvtStanje, psvtOceni, nedelja0ZaPaket, posaljiProfesoru, prijavaStudija, posaljiIzReda, osveziRed, stavkeReda };
+  window.cadlabStudio = { S, VERZIJA, otvoriZaglavlje, sacuvajZaglavlje, upisiIndeks, zaglavljeNa, kucaTekst, stampa: { otvori: otvoriStampu, list: listStampe, pripremi: pripremiStampu, zavrsi: zavrsiStampu, izbor: ST_IZBOR, osvezi: osveziStampu, zaglavlje: postaviZaglavljeLista }, preuzmiDxf, postaviJezik, izborKlik, klikSloja, klikPogleda, osveziKorake, postaviSirinu, primeniZapamcenu, uvecanje: () => ({ otvoren: uvDlg.open, ...uv, okvir: uvO }), biraSada: () => M.biraSada(), uProzoruSada: (p) => M.uProzoruSada(p), pogresanSloj: () => G.pogresanSloj(S.ocekivano, predato()), vidljivo, potpisCrteza, potpisCrtezaStari, uklopiUzKarticu, prikaziPotvrdu, zumOkvir, zumSve, ocistiProveru, crtezIzmenjen, ponisti, razlika: () => S.proveraRazlika, predaj, tacka, pokreni, predato, paket, kljuc, okvirCrtanja, zaglavlje: () => zaglavljeStudija(), pregled: (p) => M.pregled(p, okvirPogleda(S.view, W() / 2, H() / 2, W(), H())), prozor: (p) => M.prozor(p), oceni: () => G.oceni(S.ocekivano, predato()), oceniKote: () => PK.oceniKoteStudija(S.ent, S.vezba, S.indeks), upisiIme, otvoriUredjivac, poljeNaEkranu, poljeZaglavljaNa, psvtKljuc: kljucPsvt, psvtStanje, psvtOceni, nedelja0ZaPaket, posaljiProfesoru, prijavaStudija, posaljiIzReda, osveziRed, stavkeReda };
   // samoproba sama otkuca resenje vezbe: ucitava se samo lokalno (fajl ili localhost), nikad sa javne adrese
   if (LOKALNO && /[?&]proba=1/.test(location.search)) { const sc = document.createElement('script'); sc.src = 'proba.js'; document.body.appendChild(sc); }
 })();
