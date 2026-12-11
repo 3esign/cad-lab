@@ -157,14 +157,15 @@ body.vuce-panel, body.vuce-panel * { cursor: col-resize !important; user-select:
 .alati { flex-direction: column; align-items: stretch; gap: 0; }
 .jezicci { display: none; }
 .paneli { display: flex; flex-wrap: wrap; align-items: stretch; row-gap: 4px; }
-.panel-alata { display: flex; flex-direction: column; padding: 0 6px; border-right: 1px solid var(--ivica); }
+/* F71: panel 4 px sa strane i dugme najmanje 38 px: na laptopu 1280 svih pet panela staje u jedan red i sa dugmetom Sraf. (24 dugmeta) */
+.panel-alata { display: flex; flex-direction: column; padding: 0 4px; border-right: 1px solid var(--ivica); }
 .panel-alata:first-child { padding-left: 0; }
 .panel-alata:last-child { border-right: 0; padding-right: 0; }
 .panel-dugmad { display: flex; gap: 2px; flex: 1; align-items: stretch; }
 .panel-ime { font-size: 10.5px; line-height: 13px; color: var(--tiho); text-align: center; margin-top: 2px; white-space: nowrap; letter-spacing: .02em; }
 .panel-ime[data-en]::after { content: ' · ' attr(data-en); }
 .panel-alata .alat, .panel-alata .izbor { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 1px;
-  padding: 3px 5px 2px; min-width: 42px; font-size: 12px; line-height: 1.12; white-space: nowrap; }
+  padding: 3px 5px 2px; min-width: 38px; font-size: 12px; line-height: 1.12; white-space: nowrap; }
 .panel-alata .alat.uzi, .panel-alata .izbor.uzi { padding-left: 4px; padding-right: 4px; }
 /* dug engleski naziv ide u dva reda, kao veliko dugme u AutoCAD-u (acad.cuix: „Center Mark", „Multiline Text") */
 .panel-alata .natpis { white-space: normal; max-width: 64px; text-align: center; }
@@ -278,10 +279,11 @@ body.vuce-panel, body.vuce-panel * { cursor: col-resize !important; user-select:
   .alati[data-izabran="napomene"] [data-panel="napomene"], .alati[data-izabran="ose"] [data-panel="ose"],
   .alati[data-izabran="slojevi"] [data-panel="slojevi"] { display: flex; flex: 1 1 auto; min-width: 0; }
   .panel-ime { display: none; }
-  .panel-dugmad { overflow-x: auto; scrollbar-width: none; }
+  .panel-dugmad { overflow-x: auto; scrollbar-width: none; gap: 1px; }
   .panel-dugmad::-webkit-scrollbar { display: none; }
-  .panel-alata .alat, .panel-alata .izbor { flex: 1 0 auto; min-height: 44px; min-width: 48px; padding: 3px 4px 2px; }
-  .panel-alata .alat.uzi, .panel-alata .izbor.uzi { padding-left: 4px; padding-right: 4px; }
+  /* F71: dugme najmanje 44 × 44 px (preporuka za dodir), da panel Crtanje sa 6 dugmadi stane u 360 px i na engleskom */
+  .panel-alata .alat, .panel-alata .izbor { flex: 1 0 auto; min-height: 44px; min-width: 44px; padding: 3px 3px 2px; }
+  .panel-alata .alat.uzi, .panel-alata .izbor.uzi { padding-left: 3px; padding-right: 3px; }
   .panel-alata .natpis { white-space: nowrap; max-width: none; }
   /* Izmena ima devet alata i ne staje u jedan red telefona: dva reda (5 + 4), da nijedan ne ode van ekrana */
   .alati[data-izabran="izmena"] [data-panel="izmena"] .panel-dugmad { display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px; overflow: visible; }
