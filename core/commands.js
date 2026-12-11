@@ -77,7 +77,7 @@ function offsetEntity(e, dist) {
 function trimAt(entities, pick) {
   let target = null, bestD = Infinity;
   for (const e of entities) {
-    if (e.type === 'TEXT') continue;   // F67: tekst se ne odseca (kao u AutoCAD-u), pa ga TRIM ne bira
+    if (e.type === 'TEXT' || e.type === 'HATCH') continue;   // F67 / HATCH: tekst se ne odseca (kao u AutoCAD-u), pa ga TRIM ne bira
     const cp = closestPointOn(e, pick);
     if (!cp) continue;
     const d = V.dist(cp, pick);

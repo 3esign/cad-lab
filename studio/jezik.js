@@ -46,6 +46,7 @@ const ALATI = Object.freeze({
   DIMDIAMETER: ['Diameter', 'DIMDIAMETER'],
   DIMRADIUS: ['Radius', 'DIMRADIUS'],
   TEXT: ['Single Line Text', 'TEXT'],
+  HATCH: ['Hatch', 'HATCH'],
   ERASE: ['Erase', 'ERASE'],
   MOVE: ['Move', 'MOVE'],
   COPY: ['Copy', 'COPY'],
@@ -65,7 +66,7 @@ const POGLEDI = Object.freeze({ nacrt: 'Front', tlocrt: 'Top', bokocrt: 'Left' }
  * redosled iz acad.cuix (bez alata koje Studio nema). Dokaz: tests/acad2025/traka_2025.json.
  */
 const PANELI = Object.freeze({
-  crtanje: Object.freeze({ en: 'Draw', kartica: 'Home', alati: ['LINE', 'CIRCLE', 'ARC', 'RECTANG', 'XLINE'] }),
+  crtanje: Object.freeze({ en: 'Draw', kartica: 'Home', alati: ['LINE', 'CIRCLE', 'ARC', 'RECTANG', 'HATCH', 'XLINE'] }),
   izmena: Object.freeze({ en: 'Modify', kartica: 'Home', alati: ['MOVE', 'COPY', 'MIRROR', 'TRIM', 'FILLET', 'CHAMFER', 'ARRAY', 'ERASE', 'OFFSET'] }),
   napomene: Object.freeze({ en: 'Annotation', kartica: 'Home', alati: ['TEXT', 'DIMLINEAR', 'DIMRADIUS', 'DIMDIAMETER'] }),
   ose: Object.freeze({ en: 'Centerlines', kartica: 'Annotate', alati: ['CENTERMARK', 'CENTERLINE'] }),
@@ -93,6 +94,7 @@ const OPCIJE = Object.freeze({
   DIMDIAMETER: { T: ['Text', 'T'] },
   DIMRADIUS: { T: ['Text', 'T'] },
   ZOOM: { E: ['Extents', 'E'], V: ['Exercise', 'V'] },
+  HATCH: { SOLID: ['Solid', 'SOLID'], ANSI31: ['ANSI31', 'ANSI31'], ANSI37: ['ANSI37', 'ANSI37'], S: ['Scale', 'S'], A: ['Angle', 'A'], O: ['Select objects', 'O'], P: ['Pick internal point', 'P'] },
   '': { E: ['Erase', 'E'], M: ['Move', 'M'], CO: ['Copy', 'CO'], MI: ['Mirror', 'MI'] },
 });
 
@@ -179,6 +181,11 @@ const UPITI = [
   [/^Visina <(.+)>$/, (m) => `Specify height <${m[1]}>`],
   [/^Ugao teksta <(.+)>$/, (m) => `Specify rotation angle of text <${m[1]}>`],
   [/^Upiši tekst\b/, () => 'Enter text'],
+  // HATCH (prema -HATCH u AutoCAD-u; nije izmereno u AutoCAD-u 2025)
+  [/^Klikni unutar zatvorene oblasti /, (m, z) => 'Pick internal point' + z('')],
+  [/^Izaberi zatvorenu poliliniju ili krug /, (m, z) => 'Select objects' + z('')],
+  [/^Skala uzorka <(.+)>$/, (m) => `Specify a scale for the pattern <${m[1]}>`],
+  [/^Ugao uzorka <(.+)>$/, (m) => `Specify an angle for the pattern <${m[1]}>`],
   // ZOOM
   [/^Zum$/, (m, z) => `Enter an option ${z.zag}`],
 ];

@@ -433,3 +433,8 @@ a.dugme { text-decoration: none; display: inline-flex; align-items: center; colo
 /* F65: dugme Štampa A4 u traci; izbor vezbe uzi da traka na 1280-1366 px ostane u jednom redu (pun naziv je u opisu i u listi) */
 @media (min-width: 761px) { #vezba { max-width: 200px; text-overflow: ellipsis; } }
 #stampaDlg .dlg-dugmad { position: sticky; bottom: 0; background: var(--panel); padding: 8px 0 12px; }
+
+/* F70: fajl iz svog CAD-a (zadatak bez ocene, V21) */
+.prilog-blok { border-top: 1px solid #3b4658; margin-top: 0.4rem; padding-top: 0.4rem; }
+.prilog-red { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+.prilog-red input[type="file"] { max-width: 100%; font-size: 0.85rem; }

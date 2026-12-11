@@ -7,7 +7,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2314181f'/%3E%3Cpath d='M7 25V11h10v6h8v8z' fill='none' stroke='%234fb3ff' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E">
 <meta name="theme-color" content="#14181f">
 <title>cad-lab studio · tri projekcije</title>
-<link rel="stylesheet" href="studio.css?v=4dd746a320">
+<link rel="stylesheet" href="studio.css?v=ab7b1b9982">
 </head>
 <body class="studio">
 <noscript><p style="padding:16px">cad-lab studio radi samo sa uključenim JavaScript-om. Uključi ga u podešavanjima pregledača, pa osveži stranicu.</p></noscript>
@@ -25,7 +25,7 @@
   </span>
   <button id="btnKako" class="dugme" title="Kako se radi u Studiju i kako se upisuje indeks; unutra je i link na celo uputstvo">Uputstvo</button>
   <button id="btnUputstva" class="dugme" title="Besplatna studentska licenca za AutoCAD 2025 i Revit 2025 (FGM Beograd)">Autodesk 2025</button>
-  <button id="btnStampa" class="dugme" title="PLOT: list A4 u razmeri (1:1 do 1:100), crno, debljine linija po sloju. Ide na štampač ili u PDF.">Štampa A4</button>
+  <button id="btnStampa" class="dugme" title="PLOT: list A4 ili A3 u razmeri (1:1 do 1:100), crno, debljine linija po sloju. Ide na štampač ili u PDF.">Štampa</button>
   <button id="btnDnevnik" class="dugme">Predaja</button>
   <a id="btnPrijava" class="dugme" href="ulaz.html" title="Prijava QR kodom tima: predaja stiže profesoru">Prijava</a>
 </header>
@@ -155,6 +155,7 @@
           <button class="alat" data-k="CIRCLE" title="CIRCLE (C): centar i poluprečnik; opcije Prečnik, 3T, 2T"><svg class="ik" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.5"/><path d="M10 10 15.3 4.7"/><circle class="p" cx="10" cy="10" r="1.3"/></svg><span class="natpis">Krug</span></button>
           <button class="alat" data-k="ARC" title="ARC (A): tri tačke ili Centar, početak, kraj"><svg class="ik" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 15A7 7 0 0 1 17 15"/><circle class="p" cx="3" cy="15" r="1.5"/><circle class="p" cx="10" cy="8" r="1.5"/><circle class="p" cx="17" cy="15" r="1.5"/></svg><span class="natpis">Luk</span></button>
           <button class="alat" data-k="RECTANG"><svg class="ik" viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="5" width="14" height="10"/><circle class="p" cx="3" cy="15" r="1.5"/><circle class="p" cx="17" cy="5" r="1.5"/></svg><span class="natpis">Pravoug.</span></button>
+          <button class="alat" data-k="HATCH" title="HATCH (H): klikni unutar zatvorene oblasti; Puna, ANSI31 ili ANSI37, skala i ugao; ispisuje površinu u m²"><svg class="ik" viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4" width="14" height="12"/><path d="M3 10 9 4M3 16 15 4M9 16 17 8M15 16 17 14"/></svg><span class="natpis">Šrafura</span></button>
           <button class="alat" data-k="XLINE" title="XLINE: pomoćna prava bez kraja (ne ocenjuje se; TRIM je pretvara u ivicu)"><svg class="ik" viewBox="0 0 20 20" aria-hidden="true"><path d="M1 17 19 3"/><circle cx="10" cy="10" r="2"/></svg><span class="natpis">Pomoćna</span></button>
         </div>
         <div class="panel-ime" id="panelCrtanje" data-panel-ime="crtanje">Crtanje</div>
@@ -222,6 +223,10 @@
   <p class="sitno"><b>Pošalji profesoru</b> šalje crtež (i u DXF-u za AutoCAD) sa dnevnikom poteza direktno profesoru; za to se jednom prijaviš QR kodom tima. <b>Preuzmi .cadpack</b> čuva isti paket kao fajl, kao rezerva za mejl.</p>
   <p id="slanjeInfo" class="sitno" aria-live="polite"></p>
   <p id="predajaInfo" class="sitno" aria-live="polite"></p>
+  <div id="prilogBlok" class="prilog-blok" hidden>
+    <p class="sitno"><b>Fajl iz svog CAD-a</b> (AutoCAD ili drugi program): PDF, DWG ili DXF, <span id="prilogGranica">do 2,8 MB</span>. Ide profesoru istim putem kao crtež iz Studija, uz potvrdu prijema.</p>
+    <div class="prilog-red"><input type="file" id="prilogFajl" accept=".pdf,.dwg,.dxf"><button id="posaljiPrilog" class="dugme">Pošalji fajl profesoru</button></div>
+  </div>
   <div id="telefonPolje" class="telefon" hidden><div id="telefonQr"></div><p id="telefonTekst" class="sitno"></p></div>
   <div class="dlg-dugmad">
     <button id="posaljiProfesoru" class="dugme naglasak">Pošalji profesoru</button>
@@ -240,12 +245,16 @@
 </dialog>
 
 <dialog id="stampaDlg" class="dlg stampa-dlg" aria-labelledby="stampaNaslov">
-  <h2 id="stampaNaslov">Štampa A4 <span class="en-oznaka">PLOT</span></h2>
-  <p class="sitno">Isti postupak kao <b>PLOT</b> u AutoCAD-u: list A4, razmera, debljine linija. List ide na štampač ili u PDF („Sačuvaj kao PDF“ u prozoru za štampu).</p>
+  <h2 id="stampaNaslov">Štampa <span id="stampaNaslovFormat">A4</span> <span class="en-oznaka">PLOT</span></h2>
+  <p class="sitno">Isti postupak kao <b>PLOT</b> u AutoCAD-u: list A4 ili A3, razmera, debljine linija. List ide na štampač ili u PDF („Sačuvaj kao PDF“ u prozoru za štampu).</p>
   <div class="stampa-raspored">
     <div class="stampa-polja">
       <div class="stampa-red"><span class="stampa-naziv">Printer/plotter</span><span>Štampač ili „Sačuvaj kao PDF“ (prozor za štampu pregledača)</span></div>
-      <div class="stampa-red"><span class="stampa-naziv">Paper size</span><span id="stampaPapir">ISO A4 (210.00 × 297.00 MM)</span></div>
+      <div class="stampa-red"><span class="stampa-naziv">Paper size</span>
+        <span><span class="grupa" role="radiogroup" aria-label="Format lista">
+          <button type="button" class="izbor" data-format="A4" aria-pressed="true" title="210 × 297 mm">A4</button>
+          <button type="button" class="izbor" data-format="A3" aria-pressed="false" title="297 × 420 mm: dvostruki A4; štampa se na štampaču koji ima A3 papir ili kao PDF">A3</button>
+        </span> <span id="stampaPapir" class="sitno">ISO A4 (210.00 × 297.00 MM)</span></span></div>
       <div class="stampa-red"><span class="stampa-naziv">Drawing orientation</span>
         <span class="grupa" role="radiogroup" aria-label="Orijentacija lista">
           <button type="button" class="izbor" data-orijentacija="uspravno" aria-pressed="true">Portrait · uspravno</button>
@@ -266,12 +275,12 @@
       <div class="stampa-red"><span class="stampa-naziv"></span><span id="stampaJedinica" class="sitno"></span></div>
       <div class="stampa-red"><span class="stampa-naziv">Plot offset</span><span>Center the plot ✓ (crtež u sredini dela lista koji zaglavlje ne zauzima)</span></div>
       <div class="stampa-red"><span class="stampa-naziv">Plot style table</span><span>monochrome.ctb: sve linije crne</span></div>
-      <div class="stampa-red"><span class="stampa-naziv">Lineweights</span><span>Vidljive 0,50 mm · Nevidljive i Ose 0,25 mm · Kote 0,18 mm</span></div>
+      <div class="stampa-red"><span class="stampa-naziv">Lineweights</span><span>Vidljive 0,50 mm · Nevidljive i Ose 0,25 mm · Kote i šrafura 0,18 mm</span></div>
       <p id="stampaStaje" class="stampa-staje" role="status" aria-live="polite"></p>
     </div>
-    <div class="stampa-pregled-okvir"><div id="stampaPregled" class="stampa-pregled" aria-label="Pregled lista A4"></div></div>
+    <div class="stampa-pregled-okvir"><div id="stampaPregled" class="stampa-pregled" aria-label="Pregled lista"></div></div>
   </div>
-  <p class="stampa-upozorenje">U prozoru za štampu izaberi <b>Scale: 100 %</b> (Actual size / Stvarna veličina), <b>ne „Fit to page“</b>, jer se razmera tada pokvari. Posle štampe izmeri lenjirom kontrolnu duž na dnu lista: mora imati tačno 50 mm.</p>
+  <p class="stampa-upozorenje">U prozoru za štampu izaberi isti papir (A4 ili A3) i <b>Scale: 100 %</b> (Actual size / Stvarna veličina), <b>ne „Fit to page“</b>, jer se razmera tada pokvari. List A3 na A4 štampaču nije u razmeri: sačuvaj PDF i odštampaj ga u kopirnici na A3. Posle štampe izmeri lenjirom kontrolnu duž na dnu lista: mora imati tačno 50 mm.</p>
   <div class="dlg-dugmad">
     <button id="stampaj" class="dugme naglasak">Štampaj ili sačuvaj PDF</button>
     <button id="stampaDxf" class="dugme" title="Isti crtež kao DXF, za AutoCAD">Preuzmi DXF</button>
@@ -360,7 +369,7 @@
 </dialog>
 
 <div id="listZaStampu" class="list-za-stampu" aria-hidden="true"></div>
-<script src="cadlab.bundle.js?v=4dd746a320"></script>
-<script src="app.js?v=4dd746a320"></script>
+<script src="cadlab.bundle.js?v=ab7b1b9982"></script>
+<script src="app.js?v=ab7b1b9982"></script>
 </body>
 </html>

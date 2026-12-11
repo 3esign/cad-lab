@@ -168,6 +168,9 @@ function entityToDxf(e) {
     case 'POINT':
       o.push(P(10, fmt(e.p1.x)), P(20, fmt(e.p1.y)), P(30, 0.0));
       break;
+    case 'SOLID':   // razlozena puna srafura (R12 nema HATCH): cetvorougao 1-2-4-3, kao SOLID u AutoCAD-u
+      e.tacke.forEach((t, i) => o.push(P(10 + i, fmt(t.x)), P(20 + i, fmt(t.y)), P(30 + i, 0.0)));
+      break;
     default:
       break;
   }

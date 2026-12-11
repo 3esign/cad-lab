@@ -4,6 +4,7 @@
 //   node tools/cadpack-proveri.js <fajl.cadpack | fajl.dxf | fajl.dwg | folder> [--html pregled.html] [--csv ocene.csv] [--json]
 //                                 [--indeks 2024/0123] [--vezba V01]   (za .dxf/.dwg bez teksta "INDEKS ..." i "V01" u crtezu)
 //                                 [--dwg-radni folder]              (gde .dwg->DXF konverzija pise privremeno; podrazumevano artifacts/dwg)
+//                                 [--prilozi folder]                (F70: PDF/DWG/DXF iz predaja bez ocene (V21) se izvlace u folder)
 // .dxf iz pravog AutoCAD-a (predaja/acad.js): polilinije se razlazu, pogledi se nalaze po rasporedu metode E,
 // ocenjivac je isti; DXF nema dnevnik ni otisak, pa se proverava samo crtez.
 // .dwg (F24, predaja/dwg.js): konvertuje se u DXF preko AutoCAD accoreconsole (_.OPEN + _.DXFOUT 2018), pa isti
@@ -42,6 +43,7 @@ const saNazivima = (poruka) => String(poruka)
 
 const arg = process.argv.slice(2);
 const opt = (ime) => { const i = arg.indexOf(ime); return i >= 0 ? arg.splice(i, 2)[1] : null; };
+const priloziIzlaz = opt('--prilozi');
 const htmlIzlaz = opt('--html'), csvIzlaz = opt('--csv'), dxfIndeks = opt('--indeks'), dxfVezba = opt('--vezba'), dwgRadni = opt('--dwg-radni');
 const pragSlicnosti = (() => { const v = parseFloat(opt('--prag-slicnosti')); return Number.isFinite(v) ? v : 0.95; })();
 const kaoJson = arg.includes('--json'); if (kaoJson) arg.splice(arg.indexOf('--json'), 1);
@@ -77,6 +79,16 @@ const rezultati = fajlovi.map((f) => {
   const tekst = fs.readFileSync(f, 'utf8');
   if (/\.dxf$/i.test(f)) return { fajl: path.basename(f), ...A.proveriDxf(tekst, { ime: path.basename(f), indeks: dxfIndeks, vezba: dxfVezba }) };
   const r = C.proveri(tekst);
+  // F70: prilog iz sopstvenog CAD-a (V21) se izvlaci samo na zahtev (--prilozi), van foldera predaja na serveru
+  if (r.prilog) {
+    const b = r.bajtoviPriloga; delete r.bajtoviPriloga;
+    if (priloziIzlaz && b && r.ispravan) {
+      fs.mkdirSync(priloziIzlaz, { recursive: true });
+      const ime = `${String(r.indeks || 'bez-indeksa').replace(/[^\w-]+/g, '_')}-${r.vezba}-${path.basename(f, '.cadpack')}-${String(r.prilog.ime).replace(/[^\w.-]+/g, '_')}`;
+      r.prilogIzvucen = path.join(priloziIzlaz, ime);
+      fs.writeFileSync(r.prilogIzvucen, b);
+    }
+  }
   let ent = [];
   try { ent = JSON.parse(JSON.parse(tekst).delovi['crtez.json']).entiteti || []; } catch (_) { /* vec prijavljeno u r.greske */ }
   return { fajl: path.basename(f), ...r, ent };
@@ -94,7 +106,7 @@ for (const r of rezultati) {
 if (kaoJson) { console.log(JSON.stringify(rezultati.map(({ ent, ...r }) => r), null, 1)); }
 else {
   console.table(rezultati.map((r) => ({
-    fajl: r.fajl, indeks: r.indeks, vezba: r.vezba, poeni: r.ocena ? r.ocena.poeni : '-',
+    fajl: r.fajl, indeks: r.indeks, vezba: r.vezba, poeni: r.ocena ? r.ocena.poeni : r.bez_ocene ? 'bez ocene' : '-',
     // poeni = pokrivenost - kazna za visak: 0 poena uz pokrivenost 23 % i 900 mm viska nije isto sto i prazan crtez
     'pokr %': r.ocena && r.ocena.pokrivenost != null ? Math.round(r.ocena.pokrivenost * 100) : '-',
     'visak mm': r.ocena && r.ocena.visak != null ? Math.round(r.ocena.visak) : '-',
@@ -109,6 +121,10 @@ else {
   })));
   console.log('pogledi P·O·B = ' + POGLEDI.map(nazivPogleda).join(' · '));
   for (const r of rezultati) for (const g of [...r.greske.map((x) => 'GRESKA ' + saNazivima(x)), ...r.upozorenja.map((x) => 'upozorenje ' + saNazivima(x))]) console.log(`${r.fajl}: ${g}`);
+  for (const r of rezultati.filter((x) => x.bez_ocene)) {
+    if (r.prilog) console.log(`${r.fajl}: prilog ${r.prilog.ime} (${r.prilog.bajtova} B, SHA-256 ${r.prilog.sha256.slice(0, 12)}…)` + (r.prilogIzvucen ? ` → ${r.prilogIzvucen}` : ' — izvuci ga sa --prilozi <folder>'));
+    else if (r.sadrzaj) console.log(`${r.fajl}: crtež iz Studija, ${r.sadrzaj.linija} linija, šrafura ${r.sadrzaj.srafura}` + (r.sadrzaj.srafura ? ` (površine m²: ${r.sadrzaj.srafure_m2.join(', ')}; spoljne konture m²: ${r.sadrzaj.spoljne_konture_m2.join(', ')})` : ''));
+  }
   if (bezSlicnosti) console.log('Sumnjivi parovi: preskoceno (--bez-slicnosti)');
   else if (parovi.length) {
     console.log(`Sumnjivi parovi (sličnost ≥ ${pragSlicnosti}) — na pregledu profesora, ocena ostaje ista:`);

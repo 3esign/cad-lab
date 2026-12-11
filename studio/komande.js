@@ -27,6 +27,7 @@ const GEOM = require('../core/geom');
 const U = require('./unos');
 const KOTA = require('../core/kota');
 const OSE = require('../core/ose');
+const SR = require('../core/srafura');
 
 /** Kote idu na svoj sloj, kao DIMLAYER u AutoCAD-u: ne mesaju se sa konturom i ne ocenjuju se kao crtez. */
 const SLOJ_KOTA = 'KOTE';
@@ -95,6 +96,10 @@ const SLOJ_TEKSTA = 'TEKST';
 const VISINA_TEKSTA = 2.5;
 const VISINE_TEKSTA = Object.freeze([2.5, 3.5, 5, 7]);
 const RAZMAK_REDOVA = 1.60642;
+/** HATCH: srafura ide na svoj sloj (kao HPLAYER), ne mesa se sa konturom i ne ocenjuje se. */
+const SLOJ_SRAFURE = 'SRAFURA';
+/** Povrsina za ispis: dve decimale, decimalni zarez. */
+const povrsinaTekst = (m2) => m2.toFixed(2).replace('.', ',');
 const MAX_TEKST = 200;
 const fmtBroj = (v) => String(+(+v).toFixed(4));
 
@@ -177,7 +182,7 @@ const KOMANDE = {
       if (!k.cilj) {
         const e = c.najblizi(p);
         if (!e) return c.poruka('Nema objekta ispod kursora.');
-        if (!DOC.jePrava(e) && !(e.center && e.r > 0)) return c.poruka('OFFSET radi sa linijama, krugovima i lukovima.');   // F67: tekst i kote nemaju offset
+        if (e.type === 'HATCH' || (!DOC.jePrava(e) && !(e.center && e.r > 0))) return c.poruka('OFFSET radi sa linijama, krugovima i lukovima.');   // F67: tekst i kote nemaju offset
         k.cilj = e.id; k.izbor = [e.id];
         return undefined;
       }
@@ -674,6 +679,77 @@ const KOMANDE = {
     pregled: (k, kur) => (k.p && (k.visina == null || k.ugao == null) ? [[k.p, kur]] : []),
   },
 
+  /**
+   * HATCH (H, BH): srafura kao u AutoCAD-u. Klik unutar zatvorene oblasti (Pick internal point) ili izbor zatvorenog
+   * objekta (Objekat). Uzorak SOLID, ANSI31 ili ANSI37, skala (HPSCALE) i ugao (HPANG) se pamte. Srafura ide na sloj
+   * SRAFURA, ne ocenjuje se; posle svake srafure komandna linija ispisuje povrsinu (kao Area u Properties srafure).
+   */
+  HATCH: {
+    alijasi: ['H', 'BH', 'BHATCH'],
+    pocetak: (k, S) => {
+      const z = S.poslednjaSrafura || {};
+      k.obrazac = SR.UZORCI[z.obrazac] ? z.obrazac : 'ANSI31';
+      k.skala = z.skala > 0 ? z.skala : SR.podrazumevanaSkala(S.v && S.v.jedinica);
+      k.ugao = Number.isFinite(z.ugao) ? z.ugao : 0;
+    },
+    upit(k) {
+      if (k.trazi === 'S') return [`Skala uzorka <${fmtBroj(k.skala)}>`, [['↵ ' + fmtBroj(k.skala), ''], ...[1, 5, 10, 20, 50].filter((v) => v !== k.skala).map((v) => [String(v), String(v)])]];
+      if (k.trazi === 'A') return [`Ugao uzorka <${fmtBroj(k.ugao)}>`, [['↵ ' + fmtBroj(k.ugao), ''], ...[0, 45, 90].filter((v) => v !== k.ugao).map((v) => [String(v), String(v)])]];
+      const opis = `${k.obrazac}${k.obrazac === 'SOLID' ? '' : `, skala ${fmtBroj(k.skala)}, ugao ${fmtBroj(k.ugao)}°`}`;
+      return [k.objekat ? `Izaberi zatvorenu poliliniju ili krug (${opis}) ↵ kraj` : `Klikni unutar zatvorene oblasti (${opis}) ↵ kraj`,
+        [['Puna', 'SOLID'], ['ANSI31', 'ANSI31'], ['ANSI37', 'ANSI37'], ['Skala', 'S'], ['Ugao', 'A'], k.objekat ? ['Unutrašnja tačka', 'P'] : ['Objekat', 'O']]];
+    },
+    tacka(k, p, c, izvor) {
+      if (k.trazi) return c.poruka(k.trazi === 'S' ? 'Upiši skalu uzorka (npr. 10).' : 'Upiši ugao u stepenima (npr. 0).');
+      let g;
+      if (k.objekat) {
+        const e = c.najblizi(p);
+        g = SR.granicaOdObjekta(e && e.type !== 'HATCH' ? e : null);
+      } else {
+        g = SR.granicaOdTacke(c.S.ent.filter((e) => e.type !== 'HATCH' && !DOC.beskonacan(e)), p);
+      }
+      if (g.greska) return c.poruka(g.greska);
+      const h = { id: c.novId(), type: 'HATCH', obrazac: k.obrazac, skala: k.skala, ugao: +((k.ugao * Math.PI) / 180).toFixed(12),
+        petlje: g.petlje.map((pe) => pe.map((z) => ({ x: +z.x.toFixed(6), y: +z.y.toFixed(6) }))), layer: SLOJ_SRAFURE, pogled: c.S.pogled };
+      h.povrsina = +SR.povrsina(h.petlje).toFixed(6);
+      if (h.obrazac !== 'SOLID') {
+        const lu = SR.linijeUzorka(h);
+        if (lu.greska) return c.poruka(lu.greska);
+      }
+      c.snimak();
+      c.S.ent.push(h);
+      c.S.poslednjaSrafura = { obrazac: k.obrazac, skala: k.skala, ugao: k.ugao };
+      const jed = (c.S.v && c.S.v.jedinica) || 'mm';
+      const m2 = SR.uKvadratneMetre(h.povrsina, jed);
+      // spoljna kontura (bez oduzimanja ostrva): srafura zida daje i bruto povrsinu osnove
+      const spolja = SR.uKvadratneMetre(Math.abs(SR.povrsinaSa(h.petlje[0])), jed);
+      c.posle('srafura', { id: h.id, p, izvor, obrazac: h.obrazac, skala: h.skala, ugao: k.ugao, petlje: h.petlje.length, povrsina: h.povrsina, m2: +m2.toFixed(4), spoljna_m2: +spolja.toFixed(4) });
+      c.poruka(`Šrafura ${h.obrazac}: površina ${povrsinaTekst(m2)} m²${h.petlje.length > 1 ? `; spoljna kontura ${povrsinaTekst(spolja)} m² (bez ${h.petlje.length - 1} ostrva)` : ''}. Klikni sledeću oblast ili ↵.`);
+      return undefined;
+    },
+    tekst(k, T, c) {
+      if (k.trazi) {
+        const v = U.broj(T);
+        if (k.trazi === 'S') { if (v == null || v <= 0) { c.poruka('Skala mora biti pozitivan broj.'); return true; } k.skala = v; }
+        else { if (v == null) { c.poruka('Ugao je broj u stepenima.'); return true; } k.ugao = ((v % 360) + 360) % 360; }
+        k.trazi = null;
+        return true;
+      }
+      const ime = T === 'PUNA' || T === 'SOLID' || T === 'SO' ? 'SOLID' : T;
+      if (SR.UZORCI[ime]) { k.obrazac = ime; return true; }
+      if (T === 'S' || T === 'SKALA') { k.trazi = 'S'; return true; }
+      if (T === 'A' || T === 'U' || T === 'UGAO') { k.trazi = 'A'; return true; }
+      if (T === 'O' || T === 'OBJEKAT') { k.objekat = true; return true; }
+      if (T === 'P' || T === 'K') { k.objekat = false; return true; }
+      return undefined;
+    },
+    enter(k) {
+      if (k.trazi) { k.trazi = null; return true; }
+      return false;
+    },
+    ortho: false,
+  },
+
   ZOOM: {
     alijasi: ['Z'],
     upit: () => ['Zum', [['Sve', 'E'], ['Vežba', 'V']]],
@@ -913,11 +989,13 @@ function motor(S, spolja) {
       return e;
     },
     najblizi(p) {
-      let best = null, bd = spolja.tolerancija();
+      const tol = spolja.tolerancija();
+      let best = null, bd = tol;
       for (const e of S.ent) {
         const q = DOC.closestPointOn(e, p);
         if (!q) continue;
-        const d = Math.hypot(q.x - p.x, q.y - p.y);
+        let d = Math.hypot(q.x - p.x, q.y - p.y);
+        if (e.type === 'HATCH' && d < 1e-12) d = tol * 0.99;   // klik unutar srafure: linija u toleranciji ima prednost
         if (d < bd) { bd = d; best = e; }
       }
       return best;
@@ -964,7 +1042,7 @@ function motor(S, spolja) {
   /** Izabrani objekti prelaze na sloj ili u pogled (kao izbor sloja u listi dok su objekti izabrani). Kote i tekst ostaju na svom sloju. */
   function dodeli(sta) {
     const ids = new Set(zivIzbor());
-    const meta = S.ent.filter((e) => ids.has(e.id) && (sta.pogled || (e.type !== 'DIMENSION' && e.type !== 'TEXT')));
+    const meta = S.ent.filter((e) => ids.has(e.id) && (sta.pogled || (e.type !== 'DIMENSION' && e.type !== 'TEXT' && e.type !== 'HATCH')));
     if (!meta.length) return 0;
     const skup = new Set(meta.map((e) => e.id));
     c.snimak();
@@ -1074,4 +1152,4 @@ function motor(S, spolja) {
   };
 }
 
-module.exports = { KOMANDE, ALIJASI, KRAJ, TIHO, SLOJ_KOTA, SLOJ_OSA, SLOJ_TEKSTA, VISINA_TEKSTA, VISINE_TEKSTA, RAZMAK_REDOVA, OFFSET_RASTOJANJA, komanda, motor };
+module.exports = { KOMANDE, ALIJASI, KRAJ, TIHO, SLOJ_KOTA, SLOJ_OSA, SLOJ_TEKSTA, SLOJ_SRAFURE, VISINA_TEKSTA, VISINE_TEKSTA, RAZMAK_REDOVA, OFFSET_RASTOJANJA, komanda, motor };

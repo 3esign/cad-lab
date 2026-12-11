@@ -3,7 +3,7 @@
 // Jedan izvor istine: isti CommonJS moduli koje testira Node, umotani u mini-require za pregledac.
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
 const root = path.join(__dirname, '..');
-const MODULI = ['core/geom.js', 'core/doc.js', 'core/snaps.js', 'core/commands.js', 'core/dxf.js',
+const MODULI = ['core/geom.js', 'core/srafura.js', 'core/doc.js', 'core/snaps.js', 'core/commands.js', 'core/dxf.js',
   'katalog/vezbe.js', 'katalog/vezbe-ravne.js', 'katalog/projekcije.js', 'katalog/grader.js', 'katalog/koraci.js', 'katalog/objasnjenja.js', 'katalog/svg.js', 'studio/unos.js', 'studio/mere.js', 'studio/komande.js', 'studio/jezik.js', 'studio/panel.js', 'studio/mobi-jezgro.js', 'katalog/slobodno.js', 'studio/stampa.js', 'core/kota.js', 'core/ose.js', 'katalog/kurikulum.js', 'katalog/psvt.js', 'katalog/upitnik.js', 'predaja/kote.js', 'predaja/cadpack.js', 'predaja/rasturene.js', 'predaja/acad.js', 'predaja/qr.js', 'predaja/slanje.js'];
 /** Fajlovi koje stranice ucitavaju i strane koje nose njihovu oznaku verzije. */
 const OZNACENI = ['studio/studio.css', 'studio/cadlab.bundle.js', 'studio/app.js', 'studio/ulaz.js', 'studio/razmera.js', 'studio/lekcije.js', 'studio/recnik.js', 'studio/mobi.css', 'studio/mobi.js'];

@@ -20,6 +20,8 @@ const KT = require('./kote');
 const KOTA = require('../core/kota');
 const KUR = require('../katalog/kurikulum');
 const PSVT = require('../katalog/psvt.js');
+const SR = require('../core/srafura');
+const SLB = require('../katalog/slobodno');
 
 const FORMAT = 'cadpack/1';
 
@@ -139,6 +141,7 @@ const SLOJEVI = {
   OSE: { name: 'OSE', color: 1, linetype: 'CENTER', lineweight: 18 },   // crvena, crta-tacka (DXF dobija LTYPE tabelu sa CENTER)
   KOTE: { name: 'KOTE', color: 3, linetype: 'CONTINUOUS', lineweight: 18 },   // zelena, kao u tests/acad2025/kote.scr
   TEKST: { name: 'TEKST', color: 7, linetype: 'CONTINUOUS', lineweight: 25 },   // F67: TEXT (DT) iz studija
+  SRAFURA: { name: 'SRAFURA', color: 8, linetype: 'CONTINUOUS', lineweight: 18 },   // HATCH iz studija, razlozen (R12)
 };
 
 /** Slojevi DXF-a: 0, VIDLJIVE i NEVIDLJIVE uvek; OSE i KOTE samo kad crtez ima nesto na njima
@@ -148,6 +151,7 @@ function slojeviZa(ent) {
   if (ent.some((e) => e.layer === 'OSE')) s.OSE = SLOJEVI.OSE;
   if (ent.some((e) => e.layer === 'KOTE')) s.KOTE = SLOJEVI.KOTE;
   if (ent.some((e) => e.layer === 'TEKST')) s.TEKST = SLOJEVI.TEKST;
+  if (ent.some((e) => e.layer === 'SRAFURA')) s.SRAFURA = SLOJEVI.SRAFURA;
   return s;
 }
 
@@ -156,6 +160,16 @@ const CRTEZ = { LINE: 'linija', CIRCLE: 'krugova', ARC: 'lukova' };
 const uCrtezu = (e) => !!(e && CRTEZ[e.type] && (e.type === 'LINE' ? e.p1 && e.p2 : e.center && typeof e.r === 'number'));
 /** F67: tekst (TEXT, DT) ide u DXF i na list za stampu; ne ocenjuje se i ne ulazi u crtez.json. */
 const jeTekst = (e) => !!(e && e.type === 'TEXT' && e.p1 && Number.isFinite(e.p1.x) && Number.isFinite(e.p1.y) && String(e.text || '').trim());
+/** HATCH: ide u DXF (razlozen) i na list za stampu; ne ocenjuje se i ne ulazi u crtez.json. */
+const jeSrafura = (e) => !!(e && e.type === 'HATCH' && Array.isArray(e.petlje) && e.petlje.length && e.petlje.every((pe) => Array.isArray(pe) && pe.length > 2));
+/**
+ * Srafura za DXF R12 (nema objekta HATCH): kao posle EXPLODE u AutoCAD-u. Puna popuna su SOLID cetvorouglovi
+ * (trapezi), uzorak su LINE duzi; sve na sloju SRAFURA. Granica: u AutoCAD-u to nije jedan objekat srafure.
+ */
+function razlozenaSrafura(h) {
+  if (h.obrazac === 'SOLID') return SR.trapezi(h.petlje).map((q) => ({ type: 'SOLID', layer: 'SRAFURA', tacke: [q[0], q[1], q[3], q[2]] }));
+  return SR.linijeUzorka(h).duzi.map(([p1, p2]) => ({ type: 'LINE', layer: 'SRAFURA', p1, p2 }));
+}
 /** Objekat za DXF: samo geometrija i sloj (kota: tacke definicije, vrsta, ugao i tekst). */
 function uDxf(e) {
   if (e.type === 'DIMENSION') {
@@ -201,18 +215,19 @@ function zaglavljePaketa(indeks, vezbaId, ime) {
  */
 function dxfCrteza(u) {
   const ent = (u.ent || []).filter(uCrtezu), kote = (u.ent || []).filter(jeKota), tekst = (u.ent || []).filter(jeTekst);
+  const srafure = (u.ent || []).filter(jeSrafura).flatMap(razlozenaSrafura);
   const zaglavlje = zaglavljePaketa(String(u.indeks || '').trim() || 'primer', u.vezba, u.ime);
   if (u.razmeraZaglavlja > 1) zaglavlje.razmera = u.razmeraZaglavlja;
   return DXF.entitiesToDxf({
-    entities: [...ent, ...kote, ...tekst].map(uDxf),
-    layers: slojeviZa([...ent, ...kote, ...tekst]),
+    entities: [...srafure, ...[...ent, ...kote, ...tekst].map(uDxf)],
+    layers: slojeviZa([...ent, ...kote, ...tekst, ...srafure]),
     zaglavlje,
     jedinice: u.jedinice || RV.jedinicaVezbe(u.vezba),
   });
 }
 
 /** F65: objekti koji idu u DXF i na list za stampu (isto pravilo kao crtez predaje). */
-const zaIzlaz = (ent) => (ent || []).filter((e) => uCrtezu(e) || jeKota(e) || jeTekst(e));
+const zaIzlaz = (ent) => (ent || []).filter((e) => uCrtezu(e) || jeKota(e) || jeTekst(e) || jeSrafura(e));
 
 // ------------------------------------------------------------ sastavi
 /**
@@ -239,6 +254,7 @@ function nedelja0Manifest(n0) {
  * @returns {{ime:string, tekst:string, paket:object}}
  */
 function sastavi(ulaz) {
+  if (SLB.jeZadatakBezOcene(ulaz.vezba)) return sastaviBezOcene(ulaz);
   const indeks = String(ulaz.indeks || '').trim();
   const oc = ocekivanoZa(ulaz.vezba, indeks);
   if (!indeks) throw new Error('cadpack: nema indeksa');
@@ -273,6 +289,96 @@ function sastavi(ulaz) {
   };
   const paket = { format: FORMAT, manifest, manifest_sha256: sha256(kanonski(manifest)), delovi };
   return { ime: `cadlab-${bezbednoIme(indeks)}-${oc.v.id}.cadpack`, tekst: JSON.stringify(paket, null, 1), paket };
+}
+
+
+// ------------------------------------------------------------ F70: zadatak bez automatske ocene (V21) i prilog iz svog CAD-a
+/** Najveci prilog (bajtova): server prima .cadpack do 4 MB, a base64 uvecava fajl za trecinu. */
+const MAKS_PRILOG = 2900000;
+/** Fajlovi iz sopstvenog CAD-a: nastavak, MIME i prepoznavanje po prvim bajtovima (ne veruje se samo nastavku). */
+const PRILOZI = Object.freeze({
+  pdf: { mime: 'application/pdf', opis: 'PDF', prepoznaj: (b) => b.length > 4 && String.fromCharCode(b[0], b[1], b[2], b[3], b[4]) === '%PDF-' },
+  dwg: { mime: 'image/vnd.dwg', opis: 'DWG (AutoCAD)', prepoznaj: (b) => b.length > 6 && String.fromCharCode(b[0], b[1], b[2], b[3]) === 'AC10' },
+  dxf: { mime: 'image/vnd.dxf', opis: 'DXF', prepoznaj: (b) => /\bSECTION\b/.test(String.fromCharCode.apply(null, Array.from(b.subarray(0, Math.min(b.length, 4096))))) },
+});
+function uBase64(b) {
+  if (typeof Buffer !== 'undefined') return Buffer.from(b.buffer, b.byteOffset, b.byteLength).toString('base64');
+  let s = '';
+  for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+function izBase64(t) {
+  if (typeof Buffer !== 'undefined') return Uint8Array.from(Buffer.from(String(t), 'base64'));
+  const s = atob(String(t)), b = new Uint8Array(s.length);
+  for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i);
+  return b;
+}
+/**
+ * Provera fajla pre pakovanja: nastavak .pdf/.dwg/.dxf, sadrzaj odgovara nastavku, velicina do MAKS_PRILOG.
+ * @returns {{ok:true, vrsta:string, mime:string} | {ok:false, poruka:string}}
+ */
+function proveriPrilog(ime, bajtovi) {
+  const m = /\.([a-z0-9]+)$/i.exec(String(ime || '')), vrsta = m ? m[1].toLowerCase() : '';
+  const d = PRILOZI[vrsta];
+  if (!d) return { ok: false, poruka: 'Predaje se PDF, DWG ili DXF fajl (nastavak .pdf, .dwg ili .dxf).' };
+  if (!bajtovi || !bajtovi.length) return { ok: false, poruka: 'Fajl je prazan.' };
+  if (bajtovi.length > MAKS_PRILOG) return { ok: false, poruka: `Fajl ima ${(bajtovi.length / 1048576).toFixed(1)} MB, a prima se do ${(MAKS_PRILOG / 1048576).toFixed(1)} MB. Sačuvaj PDF bez slika ili pošalji DWG; ako ne ide, pošalji fajl mejlom.` };
+  if (!d.prepoznaj(bajtovi)) return { ok: false, poruka: `Fajl nema sadržaj ${d.opis} fajla, iako se tako zove. Sačuvaj ga ponovo iz svog programa.` };
+  return { ok: true, vrsta, mime: d.mime };
+}
+
+/**
+ * .cadpack zadatka bez automatske ocene (V21). Dva oblika:
+ *  - crtez iz Studija: crtez.json (linije, krugovi, lukovi, kote), crtez.dxf (i srafura i tekst), dnevnik.jsonl;
+ *    manifest.sadrzaj nosi broj linija i povrsine srafura u m² (pomoc profesoru, ne ocena);
+ *  - prilog iz svog CAD-a (ulaz.prilog = {ime, bajtovi}): prilog.b64 + manifest.prilog {ime, vrsta, mime, bajtova, sha256}
+ *    gde je sha256 otisak samog fajla (proveri() ga dekodira i ponovo racuna).
+ * Server Urbanog zurnala prima ga kao svaki .cadpack (vezba V + dve cifre, indeks, delovi, manifest_sha256).
+ */
+function sastaviBezOcene(ulaz) {
+  const indeks = String(ulaz.indeks || '').trim();
+  const v = SLB.nadjiSlobodan(ulaz.vezba);
+  if (!indeks) throw new Error('cadpack: nema indeksa');
+  if (!v || !v.predaja) throw new Error('cadpack: nije zadatak za predaju ' + ulaz.vezba);
+  let delovi, MIME, dodatak;
+  if (ulaz.prilog) {
+    const b = ulaz.prilog.bajtovi instanceof Uint8Array ? ulaz.prilog.bajtovi : Uint8Array.from(ulaz.prilog.bajtovi || []);
+    const pr = proveriPrilog(ulaz.prilog.ime, b);
+    if (!pr.ok) throw new Error(pr.poruka);
+    const ime = String(ulaz.prilog.ime).split(/[\\/]/).pop().slice(-120);
+    delovi = { 'prilog.b64': uBase64(b) };
+    MIME = { 'prilog.b64': 'text/plain' };
+    dodatak = { prilog: { ime, vrsta: pr.vrsta, mime: pr.mime, bajtova: b.length, sha256: sha256(b) } };
+  } else {
+    const ent = (ulaz.ent || []).filter(uCrtezu), kote = (ulaz.ent || []).filter(jeKota), srafure = (ulaz.ent || []).filter(jeSrafura);
+    const zaglavlje = zaglavljePaketa(indeks, v.id, ulaz.ime);
+    if (v.razmeraZaglavlja > 1) zaglavlje.razmera = v.razmeraZaglavlja;
+    delovi = {
+      'crtez.json': JSON.stringify({ format: 'cadlab-crtez/1', jedinice: v.jedinica, zaglavlje, entiteti: kote.length ? [...ent, ...kote] : ent }),
+      'crtez.dxf': dxfCrteza({ ent: ulaz.ent, indeks, vezba: v.id, ime: ulaz.ime, jedinice: v.jedinica, razmeraZaglavlja: v.razmeraZaglavlja }),
+      'dnevnik.jsonl': String(ulaz.dnevnik || ''),
+    };
+    MIME = { 'crtez.json': 'application/json', 'crtez.dxf': 'image/vnd.dxf', 'dnevnik.jsonl': 'application/x-ndjson' };
+    const n = poTipu(ent);
+    dodatak = { sadrzaj: { linija: n.LINE || 0, ...(n.CIRCLE ? { krugova: n.CIRCLE } : {}), ...(n.ARC ? { lukova: n.ARC } : {}), ...(kote.length ? { kota: kote.length } : {}),
+      srafura: srafure.length, srafure_m2: srafure.map((h) => +SR.uKvadratneMetre(SR.povrsina(h.petlje), v.jedinica).toFixed(2)),
+      spoljne_konture_m2: srafure.map((h) => +SR.uKvadratneMetre(Math.abs(SR.povrsinaSa(h.petlje[0])), v.jedinica).toFixed(2)) } };
+  }
+  const manifest = {
+    format: FORMAT,
+    alat: ulaz.alat || 'cad-lab studio 0.1',
+    indeks, kljuc_indeksa: P.kljucIndeksa(indeks),
+    vezba: v.id, nivo: v.nivo, parametri: {},
+    kreirano: ulaz.kreirano || new Date().toISOString(),
+    sesija: ulaz.sesija || null,
+    ocena_studija: null,
+    bez_ocene: true,
+    ...dodatak,
+    delovi: Object.keys(delovi).map((ime) => ({ ime, mime: MIME[ime], bajtova: utf8(delovi[ime]).length, sha256: sha256(delovi[ime]) })),
+  };
+  const paket = { format: FORMAT, manifest, manifest_sha256: sha256(kanonski(manifest)), delovi };
+  const sufiks = dodatak.prilog ? '-' + dodatak.prilog.vrsta : '';
+  return { ime: `cadlab-${bezbednoIme(indeks)}-${v.id}${sufiks}.cadpack`, tekst: JSON.stringify(paket, null, 1), paket };
 }
 
 // ------------------------------------------------------------ proveri
@@ -352,6 +458,30 @@ function proveri(tekst) {
     if (sha256(s) !== d.sha256) greske.push(`SHA-256 se ne slaze: ${d.ime}`);
     if (utf8(s).length !== d.bajtova) greske.push(`broj bajtova se ne slaze: ${d.ime}`);
   }
+  // F70: zadatak bez automatske ocene (V21): prilog iz svog CAD-a se dekodira i proverava otiskom; crtez iz Studija
+  // prolazi iste provere celovitosti kao vezbe, ali se ne ocenjuje
+  if (m.bez_ocene || SLB.jeZadatakBezOcene(m.vezba)) {
+    izv.bez_ocene = true;
+    if (!SLB.jeZadatakBezOcene(m.vezba)) greske.push(`vezba ${m.vezba} nije zadatak bez ocene`);
+    if (m.prilog) {
+      const p = m.prilog;
+      let b = null;
+      try { b = izBase64(pk.delovi['prilog.b64'] || ''); } catch (_) { greske.push('prilog.b64 nije citljiv'); }
+      if (b) {
+        if (b.length !== p.bajtova) greske.push(`prilog: ${b.length} bajtova, manifest kaze ${p.bajtova}`);
+        if (sha256(b) !== p.sha256) greske.push('prilog: SHA-256 fajla se ne slaze sa manifestom');
+        const pr = proveriPrilog(p.ime, b);
+        if (!pr.ok) greske.push('prilog: ' + pr.poruka);
+      }
+      izv.prilog = { ime: p.ime, vrsta: p.vrsta, bajtova: p.bajtova, sha256: p.sha256 };
+      izv.bajtoviPriloga = b;
+      upozorenja.push(`zadatak bez automatske ocene: prilog ${p.vrsta ? p.vrsta.toUpperCase() : ''} iz sopstvenog CAD-a (${p.ime}), pregleda profesor`);
+      izv.ispravan = greske.length === 0;
+      return izv;
+    }
+    upozorenja.push('zadatak bez automatske ocene: crtez iz Studija, pregleda profesor');
+    izv.sadrzaj = m.sadrzaj || null;
+  }
   // crtez
   let sve = [], kote = [], zagJson = null;
   try {
@@ -366,7 +496,7 @@ function proveri(tekst) {
     const doc = DXF.parseDxfDoc(pk.delovi['crtez.dxf'] || '');
     const dx = doc.entities;
     koteDxf = dx.filter(jeKota);
-    const nDxf = poTipu(dx), nJson = poTipu(sve);
+    const nDxf = poTipu(dx.filter((e) => e.layer !== 'SRAFURA')), nJson = poTipu(sve);   // F70: razlozena srafura nije crtez
     for (const [tip, ime] of Object.entries(CRTEZ)) {
       if ((nDxf[tip] || 0) !== (nJson[tip] || 0)) greske.push(`DXF ima ${nDxf[tip] || 0} ${ime}, crtez.json ${nJson[tip] || 0}`);
     }
@@ -401,7 +531,8 @@ function proveri(tekst) {
     const st = ocekivanoZa(m.vezba, m.indeks || '', { doslovno: true });
     if (st && kanonski(st.parametri) === kanonski(m.parametri)) { oc = st; staroSeme = { doslovno: true }; upozorenja.push('zadatak po zapisu indeksa (predaja pre 07.12.2026): mere su one koje je student tada dobio'); }
   }
-  if (!oc) greske.push('nepoznata vezba ' + m.vezba);
+  if (izv.bez_ocene) { /* F70: nema automatske ocene */ }
+  else if (!oc) greske.push('nepoznata vezba ' + m.vezba);
   else {
     if (kanonski(oc.parametri) !== kanonski(m.parametri)) greske.push('parametri ne odgovaraju indeksu (crtano za drugi indeks?)');
     const r = G.oceni(oc.pogledi, predatoIzEntiteta(sve));   // linije, krugovi i lukovi, kao u studiju
@@ -433,4 +564,4 @@ function proveri(tekst) {
   return izv;
 }
 
-module.exports = { dxfCrteza, zaIzlaz, jeTekst, FORMAT, sha256, kanonski, sastavi, proveri, nedelja0Manifest, predatoIzEntiteta, ocekivanoZa, oceniKoteStudija, jeKota, NEDELJA_KOTA, utf8, zaglavljePaketa };
+module.exports = { dxfCrteza, zaIzlaz, jeTekst, jeSrafura, razlozenaSrafura, MAKS_PRILOG, PRILOZI, proveriPrilog, sastaviBezOcene, uBase64, izBase64, FORMAT, sha256, kanonski, sastavi, proveri, nedelja0Manifest, predatoIzEntiteta, ocekivanoZa, oceniKoteStudija, jeKota, NEDELJA_KOTA, utf8, zaglavljePaketa };

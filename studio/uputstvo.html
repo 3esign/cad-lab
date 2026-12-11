@@ -7,7 +7,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2314181f'/%3E%3Cpath d='M7 25V11h10v6h8v8z' fill='none' stroke='%234fb3ff' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E">
 <meta name="theme-color" content="#14181f">
 <title>Uputstvo · cad-lab studio</title>
-<link rel="stylesheet" href="studio.css?v=4dd746a320">
+<link rel="stylesheet" href="studio.css?v=ab7b1b9982">
 <style>
   html, body { overflow: auto; height: auto; min-height: 100%; }
   body { display: block; }
@@ -72,7 +72,8 @@
     <a href="#provera">Proveri</a>
     <a href="#zaglavlje">Zaglavlje</a>
     <a href="#tekst">Tekst</a>
-    <a href="#stampa">Štampa A4</a>
+    <a href="#srafura">Šrafura</a>
+    <a href="#stampa">Štampa A4 i A3</a>
     <a href="#predaja">Predaja</a>
     <a href="#pitanja">Kad nešto ne radi</a>
     <a href="#privatnost">Šta se šalje</a>
@@ -133,7 +134,7 @@
   <div class="tabela-okvir">
   <table>
     <tr><th>Panel u Studiju</th><th>U AutoCAD-u</th><th>Alati</th></tr>
-    <tr><td><b>Crtanje</b></td><td>Home → <b>Draw</b></td><td>Linija (Line), Krug (Circle), Luk (Arc), Pravougaonik (Rectangle), Pomoćna (Construction Line)</td></tr>
+    <tr><td><b>Crtanje</b></td><td>Home → <b>Draw</b></td><td>Linija (Line), Krug (Circle), Luk (Arc), Pravougaonik (Rectangle), Šrafura (Hatch), Pomoćna (Construction Line)</td></tr>
     <tr><td><b>Izmena</b></td><td>Home → <b>Modify</b></td><td>Pomeri (Move), Kopiraj (Copy), Ogledalo (Mirror), Trim, Zaobli (Fillet), Zakosi (Chamfer), Niz (Array), Briši (Erase), Offset</td></tr>
     <tr><td><b>Napomene</b></td><td>Home → <b>Annotation</b></td><td>Tekst (Single Line Text), Kota (Linear), Kota R (Radius), Kota Ø (Diameter)</td></tr>
     <tr><td><b>Osne linije</b></td><td>Annotate → <b>Centerlines</b></td><td>Centar (Center Mark), Osa (Centerline)</td></tr>
@@ -205,6 +206,7 @@
     <tr><td><code>CM</code> · <code>CL</code></td><td>Centar · Osa</td><td>Ose kruga i osa između dve paralelne ivice, na sloju Ose.</td></tr>
     <tr><td><code>DLI</code> · <code>DDI</code> · <code>DRA</code></td><td>Kota · Kota Ø · Kota R</td><td>Dužinska kota, kota prečnika i kota poluprečnika.</td></tr>
     <tr><td><code>DT</code></td><td>Tekst</td><td>Red teksta na crtežu: tačka, visina, ugao, pa kucaš tekst. <a href="#tekst">Kako →</a></td></tr>
+    <tr><td><code>H</code></td><td>Šrafura</td><td>Popuna zatvorene oblasti (Puna, ANSI31, ANSI37); klik unutra, ispisuje površinu u m². <a href="#srafura">Kako →</a></td></tr>
     <tr><td><code>U</code></td><td>↶</td><td>Vraća jedan korak unazad.</td></tr>
     <tr><td><code>Z</code></td><td>Zum E</td><td>Ceo crtež na ekran.</td></tr>
   </table>
@@ -283,11 +285,29 @@
     <li><b>Visina na papiru zavisi od razmere.</b> Tekst je deo crteža, pa se u 1:2 smanji dva puta. Pravilo: <b>visina u crtežu = visina na papiru × razmera</b>. Za 2.5 mm na papiru u razmeri 1:2 otkucaj visinu 5. Kod crteža u cm (vikendica) podeli još sa 10: za 2.5 mm na papiru u 1:50 visina je 2.5 × 50 / 10 = <b>12.5</b>.</li>
   </ul>
 
-  <h2 id="stampa">Štampa A4 i DXF</h2>
+  <h2 id="srafura">Šrafura: komanda HATCH (H)</h2>
+  <p>Šrafurom popunjavaš zatvorenu oblast: presečen zid u osnovi, deo u preseku ili površinu koju hoćeš da istakneš. Radi kao <b>Hatch</b> u AutoCAD-u (Home → Draw).</p>
   <ol>
-    <li>Dodirni <b>Štampa A4</b> u gornjoj traci. Otvara se prozor sa istim poljima kao <b>PLOT</b> u AutoCAD-u.</li>
+    <li>Otkucaj <code>H</code> i Enter, ili dodirni dugme <b>Šrafura</b> u panelu Crtanje.</li>
+    <li>Izaberi uzorak: <b>Puna</b> (SOLID, crna popuna), <b>ANSI31</b> (kose linije pod 45°) ili <b>ANSI37</b> (mreža). <b>Skala</b> menja razmak linija, <b>Ugao</b> njihov nagib.</li>
+    <li><b>Klikni unutar zatvorene oblasti</b> (u AutoCAD-u: Pick internal point). Studio sam nađe granicu od linija, krugova i lukova oko tačke.</li>
+    <li>Možeš da klikneš sledeću oblast. Enter završava komandu.</li>
+  </ol>
+  <ul>
+    <li><b>Oblast mora biti zatvorena.</b> Ako se dve linije ne sastaju, Studio javi „Oblast oko tačke nije zatvorena“. Spoj ih komandom <code>F</code> (Fillet) sa poluprečnikom 0, pa probaj ponovo. Linije koje se seku ili prelaze preko ugla su u redu.</li>
+    <li><b>Ostrva</b> (stub, otvor, prostorija unutar zida) ostaju nešrafirana, kao u AutoCAD-u.</li>
+    <li><b>Površina:</b> posle svake šrafure komandna linija ispiše njenu površinu u m². Kad šrafiraš zid (klik između spoljne i unutrašnje linije), ispiše i <b>spoljnu konturu</b>, to jest površinu osnove do spoljne ivice zida. U AutoCAD-u istu površinu vidiš u Properties šrafure (Area).</li>
+    <li><b>Skala:</b> u crtežu u cm Studio predlaže skalu 10, pa su kose linije u 1:100 oko 3 mm jedna od druge. U crtežu u mm predlaže 1. Opcija <b>Objekat</b> šrafira krug ili zatvorenu poliliniju bez klika unutra.</li>
+    <li>Šrafura je na sloju SRAFURA i <b>ne ocenjuje se</b>. Bira se klikom unutra, briše <code>E</code>, pomera <code>M</code>. Na listu za štampu je crna (Puna) ili tankim linijama od 0,18 mm.</li>
+    <li><b>U DXF-u</b> je šrafura razložena, kao posle EXPLODE u AutoCAD-u: linije i popune na sloju SRAFURA. Izgleda isto, ali u AutoCAD-u nije jedan objekat šrafure.</li>
+  </ul>
+
+  <h2 id="stampa">Štampa A4 i A3, i DXF</h2>
+  <ol>
+    <li>Dodirni <b>Štampa</b> u gornjoj traci. Otvara se prozor sa istim poljima kao <b>PLOT</b> u AutoCAD-u.</li>
+    <li>Izaberi papir: <b>A4</b> (210 × 297 mm) ili <b>A3</b> (297 × 420 mm). Okvir, zaglavlje i kontrolna duž su isti na oba lista. Izbor se pamti.</li>
     <li>Proveri ime i indeks u poljima iznad pregleda. Razmeru Studio sam predloži; možeš izabrati drugu.</li>
-    <li>Dodirni <b>Štampaj ili sačuvaj PDF</b>. U prozoru za štampu izaberi <b>Scale: 100 %</b>, ne „Fit to page“.</li>
+    <li>Dodirni <b>Štampaj ili sačuvaj PDF</b>. U prozoru za štampu izaberi isti papir (A4 ili A3) i <b>Scale: 100 %</b>, ne „Fit to page“. Ako tvoj štampač nema A3, sačuvaj PDF i odštampaj ga u kopirnici na A3.</li>
     <li>Posle štampe izmeri lenjirom kontrolnu duž na dnu lista. Mora imati tačno 50 mm.</li>
   </ol>
   <p><b>Preuzmi DXF</b> daje isti crtež kao fajl za AutoCAD, sa zaglavljem i tekstom. Više o razmeri i listu: lekcija <a href="lekcije.html#stampa">Štampa</a>.</p>
@@ -307,6 +327,14 @@
     <tr><td>„Crtež je menjan posle poslednje predaje“</td><td>Kod profesora je starija verzija.</td><td>Pošalji ponovo ako hoćeš da dobije novu.</td></tr>
   </table>
   </div>
+  <h3 id="v21">Zadatak vikendica (V21): crtež iz Studija ili fajl iz svog CAD-a</h3>
+  <p>Zadatak za ponedeljak 14.12: na listu A4 tri varijante osnove vikendice, tri idejna rešenja pre razrade, u razmeri 1:100. Osnova je 40 m², bez terasa, tremova i drugih spoljnih površina; vikendica može biti višespratna. U Studiju izaberi vežbu <b>V21 · Vikendica: tri varijante osnove</b>. Crta se u cm, kao V20.</p>
+  <ul>
+    <li><b>Crtaš u Studiju:</b> kad završiš, <b>Predaja → Pošalji profesoru</b>. Šalje se crtež sa šrafurama i tekstom.</li>
+    <li><b>Crtaš u AutoCAD-u ili drugom programu:</b> sačuvaj rad kao PDF, DWG ili DXF. U Studiju izaberi V21, dodirni <b>Predaja</b>, pa u delu <b>Fajl iz svog CAD-a</b> izaberi fajl i dodirni <b>Pošalji fajl profesoru</b>. Fajl ide istim putem i dobija istu potvrdu prijema. Prima se fajl do 2,8 MB.</li>
+    <li>V21 nema automatsku ocenu i dugme <b>Proveri</b> ga ne ocenjuje. Rad pregleda profesor.</li>
+    <li>Za oba načina treba prijava QR kodom tima. Ako slanje ne prolazi, Studio ponudi paket za preuzimanje; pošalji ga mejlom.</li>
+  </ul>
   <p><b>Rezerva:</b> <b>Preuzmi .cadpack</b> čuva isti paket kao fajl. Ako slanje nikako ne prolazi, pošalji taj fajl profesoru mejlom.</p>
   <div class="vazno">Crtež se čuva <b>u pregledaču na uređaju na kome crtaš</b>. Na drugom telefonu ili računaru ga nema. Privatni (inkognito) prozor i brisanje podataka sajta brišu i crtež i predaju koja čeka slanje. Zato pošalji rad pre nego što zatvoriš privatni prozor.</div>
 

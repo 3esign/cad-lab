@@ -43,8 +43,8 @@ const NEDELJE = Object.freeze([
   {
     n: 4, tema: 'Anotacija',
     ishod: 'Student kotira i oznacava crtez tako da ga drugi moze izraditi bez pitanja.',
-    uvodi: ['DIMLINEAR', 'TEXT'],
-    samoAutocad: ['DIMSTYLE', 'HATCH', 'BLOCK', 'INSERT'],
+    uvodi: ['DIMLINEAR', 'TEXT', 'HATCH'],
+    samoAutocad: ['DIMSTYLE', 'BLOCK', 'INSERT'],
   },
   {
     n: 5, tema: 'Kruzni oblici, list i predaja',

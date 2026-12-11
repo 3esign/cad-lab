@@ -1,5 +1,5 @@
 {
- "izvor": "C:/Program Files/Autodesk/AutoCAD 2025/UserDataCache/en-US/Support/acad.cuix; MenuGroup.cui (ime makroa po komandi) i RibbonRoot.cui (natpis na traci); procitano 2026-12-08, sesija c1796496986655rajw/f51/acad/cuix-imena.cjs; F67 (2026-12-11): TEXT dopunjen istim citanjem istog acad.cuix (MenuGroup.cui makro ID_Text ^C^C_text = Single Line Text; RibbonRoot.cui dugme Single Line), sesija c1796496986655rajw/f67",
+ "izvor": "C:/Program Files/Autodesk/AutoCAD 2025/UserDataCache/en-US/Support/acad.cuix; MenuGroup.cui (ime makroa po komandi) i RibbonRoot.cui (natpis na traci); procitano 2026-12-08, sesija c1796496986655rajw/f51/acad/cuix-imena.cjs; F67 (2026-12-11): TEXT dopunjen istim citanjem istog acad.cuix (MenuGroup.cui makro ID_Text ^C^C_text = Single Line Text; RibbonRoot.cui dugme Single Line), sesija c1796496986655rajw/f67; F70 (2026-12-11): HATCH istim citanjem istog acad.cuix (MenuGroup.cui ID_Bhatch \"Hatch...\" i MM_0627 \"Hatch\", ^C^C_hatch; RibbonRoot.cui dugme Hatch -> ID_Bhatch), sesija c17969528738399tgi",
  "makro": {
   "U": [
    " UCS",
@@ -77,6 +77,10 @@
   ],
   "TEXT": [
    "Single Line Text"
+  ],
+  "HATCH": [
+   "Hatch",
+   "Hatch..."
   ]
  },
  "traka": {
@@ -97,6 +101,9 @@
   ],
   "TEXT": [
    "Single Line"
+  ],
+  "HATCH": [
+   "Hatch"
   ]
  }
 }

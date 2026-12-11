@@ -228,6 +228,337 @@ module.exports = {
 };
 
 };
+  defs["core/srafura.js"] = function (module, exports, require) {
+'use strict';
+/**
+ * cadlab / core / srafura.js — šrafura (HATCH) kao u AutoCAD-u, bez zavisnosti.
+ *
+ * Granica se nalazi kao „Pick internal point“: od kliknute tačke se traži najmanja zatvorena oblast koju čine linije,
+ * polilinije, krugovi i lukovi crteža (presecanja se seku, viseći krajevi se ne računaju). Zatvorene oblasti unutar nje
+ * koje je ne dodiruju (ostrva: stub, otvor) ostaju nešrafirane, kao „Normal island detection“ u AutoCAD-u.
+ *
+ * Objekat: { type:'HATCH', obrazac:'SOLID'|'ANSI31'|'ANSI37', skala, ugao (radijani), petlje:[[{x,y}...]...], povrsina }
+ * Petlje su mnogouglovi (lukovi su razloženi na tetive); prva je spoljna, ostale su ostrva. Popuna je even-odd.
+ *
+ * Uzorci su kao u acadiso.pat: ANSI31 = linije pod 45° na 3,175 jedinica, ANSI37 = ANSI31 + linije pod 135°.
+ * Razmak je 3,175 × skala jedinica crteža, kao HPSCALE u AutoCAD-u. Ishodište uzorka je 0,0 (HPORIGIN).
+ *
+ * DXF Studija je R12, a R12 nema objekat HATCH: šrafura ide razložena (EXPLODE), linije uzorka kao LINE,
+ * a puna popuna kao SOLID trapezi. Granica: u AutoCAD-u to nije jedan objekat šrafure i ne menja se sa granicom.
+ */
+
+const UZORCI = Object.freeze({
+  SOLID: Object.freeze({ naziv: 'SOLID', opis: 'puna popuna', linije: [] }),
+  ANSI31: Object.freeze({ naziv: 'ANSI31', opis: 'kose linije 45° (presek, zid)', linije: [{ ugao: 45, razmak: 3.175 }] }),
+  ANSI37: Object.freeze({ naziv: 'ANSI37', opis: 'mreža 45° i 135°', linije: [{ ugao: 45, razmak: 3.175 }, { ugao: 135, razmak: 3.175 }] }),
+});
+/** Najviše linija uzorka po jednoj šrafuri (AutoCAD: „Hatch spacing too dense“). */
+const MAX_LINIJA = 20000;
+/** Tetive kruga pri traženju granice (pun krug). */
+const TETIVA_KRUGA = 96;
+
+const povrsinaSa = (pts) => { let s = 0; for (let i = 0, n = pts.length; i < n; i++) { const a = pts[i], b = pts[(i + 1) % n]; s += a.x * b.y - b.x * a.y; } return s / 2; };
+
+/** Tačka u mnogouglu (zrak, pravilo parnosti). */
+function uMnogouglu(p, pts) {
+  let u = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const a = pts[i], b = pts[j];
+    if ((a.y > p.y) !== (b.y > p.y) && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) u = !u;
+  }
+  return u;
+}
+/** Tačka u šrafuri: even-odd po svim petljama. */
+function uSrafuri(h, p) { let u = false; for (const pe of h.petlje || []) if (uMnogouglu(p, pe)) u = !u; return u; }
+
+/** Površina šrafure: spoljna petlja minus ostrva (jedinice crteža na kvadrat). */
+function povrsina(petlje) {
+  if (!petlje || !petlje.length) return 0;
+  const [sp, ...ostrva] = petlje;
+  return Math.max(0, Math.abs(povrsinaSa(sp)) - ostrva.reduce((s, o) => s + Math.abs(povrsinaSa(o)), 0));
+}
+
+/* ------------------------------------------------------------------ duži crteža */
+
+function lukTacke(c, r, a0, sweep) {
+  const n = Math.max(8, Math.ceil((TETIVA_KRUGA * sweep) / (2 * Math.PI)));
+  const t = [];
+  for (let i = 0; i <= n; i++) { const a = a0 + (sweep * i) / n; t.push({ x: c.x + r * Math.cos(a), y: c.y + r * Math.sin(a) }); }
+  return t;
+}
+/** Duži objekata koji mogu biti granica: LINE, LWPOLYLINE, CIRCLE, ARC (bez pomoćnih pravih, kota, teksta i šrafura). */
+function duziGranice(ent) {
+  const out = [];
+  const lanac = (t) => { for (let i = 0; i + 1 < t.length; i++) out.push([t[i], t[i + 1]]); };
+  for (const e of ent || []) {
+    if (!e) continue;
+    if (e.type === 'LINE' && e.p1 && e.p2) out.push([e.p1, e.p2]);
+    else if (e.type === 'LWPOLYLINE' && e.vertices && e.vertices.length > 1) {
+      lanac(e.vertices);
+      if (e.closed && e.vertices.length > 2) out.push([e.vertices[e.vertices.length - 1], e.vertices[0]]);
+    } else if (e.type === 'CIRCLE' && e.r > 0) lanac(lukTacke(e.center, e.r, 0, 2 * Math.PI));
+    else if (e.type === 'ARC' && e.r > 0) {
+      let sw = e.endAngle - e.startAngle; while (sw <= 0) sw += 2 * Math.PI;
+      lanac(lukTacke(e.center, e.r, e.startAngle, sw));
+    }
+  }
+  return out.filter(([a, b]) => Math.hypot(b.x - a.x, b.y - a.y) > 1e-9);
+}
+
+/* ------------------------------------------------------------------ graf ravni */
+
+/**
+ * Planarni graf od duži: preseci i dodiri seku duži, bliska temena se spajaju (tol), viseći krajevi se uklanjaju.
+ * @returns {{V:{x,y}[], susedi:number[][]}}
+ */
+function graf(duzi, tol) {
+  const V = [], mreza = new Map(), cel = tol * 4;
+  const kljuc = (i, j) => i + ',' + j;
+  function teme(p) {
+    const ci = Math.floor(p.x / cel), cj = Math.floor(p.y / cel);
+    for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) {
+      for (const k of mreza.get(kljuc(ci + di, cj + dj)) || []) if (Math.hypot(V[k].x - p.x, V[k].y - p.y) <= tol) return k;
+    }
+    V.push({ x: p.x, y: p.y });
+    const kk = kljuc(ci, cj); if (!mreza.has(kk)) mreza.set(kk, []); mreza.get(kk).push(V.length - 1);
+    return V.length - 1;
+  }
+  // parametri preseka po duži
+  const n = duzi.length, par = duzi.map(() => [0, 1]);
+  const ok = duzi.map(([a, b]) => ({ minx: Math.min(a.x, b.x) - tol, maxx: Math.max(a.x, b.x) + tol, miny: Math.min(a.y, b.y) - tol, maxy: Math.max(a.y, b.y) + tol }));
+  const red = [...Array(n).keys()].sort((i, j) => ok[i].minx - ok[j].minx);
+  for (let ii = 0; ii < n; ii++) {
+    const i = red[ii], A = ok[i];
+    for (let jj = ii + 1; jj < n; jj++) {
+      const j = red[jj], B = ok[j];
+      if (B.minx > A.maxx) break;
+      if (B.miny > A.maxy || B.maxy < A.miny) continue;
+      const [p, q] = duzi[i], [r, s] = duzi[j];
+      const d1 = { x: q.x - p.x, y: q.y - p.y }, d2 = { x: s.x - r.x, y: s.y - r.y };
+      const l1 = Math.hypot(d1.x, d1.y), l2 = Math.hypot(d2.x, d2.y);
+      const kr = d1.x * d2.y - d1.y * d2.x;
+      const na = (t, l) => t >= -tol / l && t <= 1 + tol / l;
+      if (Math.abs(kr) > 1e-12 * l1 * l2) {
+        const w = { x: r.x - p.x, y: r.y - p.y };
+        const t = (w.x * d2.y - w.y * d2.x) / kr, u = (w.x * d1.y - w.y * d1.x) / kr;
+        if (na(t, l1) && na(u, l2)) { par[i].push(Math.min(1, Math.max(0, t))); par[j].push(Math.min(1, Math.max(0, u))); }
+      } else {
+        // paralelne: ako su na istoj pravoj, krajevi jedne seku drugu (preklapanje)
+        const w = { x: r.x - p.x, y: r.y - p.y };
+        if (Math.abs(w.x * d1.y - w.y * d1.x) / l1 > tol) continue;
+        const proj = (z, o, d, l) => ((z.x - o.x) * d.x + (z.y - o.y) * d.y) / (l * l);
+        for (const z of [r, s]) { const t = proj(z, p, d1, l1); if (na(t, l1)) par[i].push(Math.min(1, Math.max(0, t))); }
+        for (const z of [p, q]) { const u = proj(z, r, d2, l2); if (na(u, l2)) par[j].push(Math.min(1, Math.max(0, u))); }
+      }
+    }
+  }
+  const ivice = new Set(), susedi = [];
+  const dodajIvicu = (a, b) => {
+    if (a === b) return;
+    const k = a < b ? a + '-' + b : b + '-' + a;
+    if (ivice.has(k)) return;
+    ivice.add(k);
+    (susedi[a] = susedi[a] || []).push(b); (susedi[b] = susedi[b] || []).push(a);
+  };
+  duzi.forEach(([p, q], i) => {
+    const ts = [...new Set(par[i])].sort((x, y) => x - y);
+    let pre = teme(p);
+    for (let k = 1; k < ts.length; k++) {
+      const t = ts[k], z = teme({ x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t });
+      dodajIvicu(pre, z); pre = z;
+    }
+  });
+  for (let k = 0; k < V.length; k++) susedi[k] = susedi[k] || [];
+  // viseći krajevi (stepen 1) ne zatvaraju nista: uklanjaju se dok ih ima
+  const stek = []; for (let k = 0; k < V.length; k++) if (susedi[k].length === 1) stek.push(k);
+  while (stek.length) {
+    const k = stek.pop();
+    if (susedi[k].length !== 1) continue;
+    const m = susedi[k][0];
+    susedi[k] = []; susedi[m] = susedi[m].filter((x) => x !== k);
+    if (susedi[m].length === 1) stek.push(m);
+  }
+  return { V, susedi };
+}
+
+/** Obilazak lica levo od polu-ivice a->b: u svakom temenu prva ivica u smeru kazaljke od povratne. */
+function lice(G, a, b) {
+  const { V, susedi } = G, put = [a];
+  let u = a, v = b;
+  for (let korak = 0; korak < 200000; korak++) {
+    const nazad = Math.atan2(V[u].y - V[v].y, V[u].x - V[v].x);
+    let najbolji = -1, najmanji = Infinity;
+    for (const w of susedi[v]) {
+      if (w === u && susedi[v].length > 1) continue;
+      let d = nazad - Math.atan2(V[w].y - V[v].y, V[w].x - V[v].x);
+      while (d <= 1e-12) d += 2 * Math.PI;
+      if (d < najmanji) { najmanji = d; najbolji = w; }
+    }
+    if (najbolji < 0) return null;
+    u = v; v = najbolji;
+    if (u === a && v === b) return put.map((k) => V[k]);
+    put.push(u);
+  }
+  return null;
+}
+
+/** Komponente grafa (oznaka po temenu). */
+function komponente(G) {
+  const oz = new Array(G.V.length).fill(-1); let br = 0;
+  for (let s = 0; s < G.V.length; s++) {
+    if (oz[s] >= 0 || !G.susedi[s].length) continue;
+    const st = [s]; oz[s] = br;
+    while (st.length) { const k = st.pop(); for (const m of G.susedi[k]) if (oz[m] < 0) { oz[m] = br; st.push(m); } }
+    br++;
+  }
+  return oz;
+}
+
+/** Spoljna kontura komponente: od krajnje levog temena, lice sa zapadne strane (smer kazaljke). */
+function spoljnaKontura(G, oz, komp) {
+  let v = -1;
+  for (let k = 0; k < G.V.length; k++) if (oz[k] === komp && (v < 0 || G.V[k].x < G.V[v].x || (G.V[k].x === G.V[v].x && G.V[k].y < G.V[v].y))) v = k;
+  if (v < 0) return null;
+  let w = -1, max = -Infinity;
+  for (const m of G.susedi[v]) { const a = Math.atan2(G.V[m].y - G.V[v].y, G.V[m].x - G.V[v].x); if (a > max) { max = a; w = m; } }
+  return w < 0 ? null : lice(G, v, w);
+}
+
+/**
+ * Granica šrafure od unutrašnje tačke (AutoCAD: Pick internal point).
+ * @returns {{petlje:{x,y}[][], povrsina:number} | {greska:string}}
+ */
+function granicaOdTacke(ent, p, opcije) {
+  const duzi = duziGranice(ent);
+  if (!duzi.length) return { greska: 'Nema linija koje bi zatvorile oblast.' };
+  let minx = Infinity, miny = Infinity, maxx = -Infinity, maxy = -Infinity;
+  for (const [a, b] of duzi) for (const z of [a, b]) { minx = Math.min(minx, z.x); maxx = Math.max(maxx, z.x); miny = Math.min(miny, z.y); maxy = Math.max(maxy, z.y); }
+  const tol = (opcije && opcije.tol) || Math.max(1e-6, Math.hypot(maxx - minx, maxy - miny) * 1e-7);
+  const G = graf(duzi, tol);
+  // zrak od tačke (malo nagnut, da ne pogađa temena tačno); preseci sa ivicama po rastojanju
+  const dir = { x: Math.cos(0.01234567), y: Math.sin(0.01234567) };
+  const pogoci = [];
+  for (let a = 0; a < G.V.length; a++) for (const b of G.susedi[a]) {
+    if (b < a) continue;
+    const A = G.V[a], B = G.V[b], d = { x: B.x - A.x, y: B.y - A.y };
+    const kr = dir.x * d.y - dir.y * d.x;
+    if (Math.abs(kr) < 1e-15) continue;
+    const w = { x: A.x - p.x, y: A.y - p.y };
+    const t = (w.x * d.y - w.y * d.x) / kr, u = (w.x * dir.y - w.y * dir.x) / kr;
+    if (t > 0 && u >= 0 && u <= 1) pogoci.push({ t, a, b });
+  }
+  pogoci.sort((x, y) => x.t - y.t);
+  let spolja = null;
+  for (const h of pogoci) {
+    const A = G.V[h.a], B = G.V[h.b];
+    const levo = (B.x - A.x) * (p.y - A.y) - (B.y - A.y) * (p.x - A.x) > 0;
+    const pe = levo ? lice(G, h.a, h.b) : lice(G, h.b, h.a);
+    if (pe && pe.length > 2 && povrsinaSa(pe) > 0 && uMnogouglu(p, pe)) { spolja = { pe, teme: h.a }; break; }
+  }
+  if (!spolja) return { greska: 'Oblast oko tačke nije zatvorena. Proveri da se linije sastaju (FILLET 0 spaja uglove), pa klikni unutar zatvorene oblasti.' };
+  // ostrva: druge komponente čija je kontura u granici, a tačka nije u njima
+  const oz = komponente(G), mojaK = oz[spolja.teme], ostrva = [];
+  const kompSet = new Set(oz.filter((x) => x >= 0 && x !== mojaK));
+  for (const k of kompSet) {
+    const ko = spoljnaKontura(G, oz, k);
+    if (!ko || ko.length < 3 || uMnogouglu(p, ko)) continue;
+    if (!ko.every((z) => uMnogouglu(z, spolja.pe))) continue;
+    ostrva.push(ko);
+  }
+  // ostrvo u ostrvu se ne računa (stil Outer za dublje nivoe)
+  const prava = ostrva.filter((o, i) => !ostrva.some((d, j) => j !== i && uMnogouglu(o[0], d)));
+  const petlje = [spolja.pe, ...prava];
+  return { petlje, povrsina: povrsina(petlje) };
+}
+
+/** Granica od zatvorenog objekta (AutoCAD: Select objects): zatvorena polilinija ili krug. */
+function granicaOdObjekta(e) {
+  if (!e) return { greska: 'Izaberi zatvorenu poliliniju ili krug.' };
+  if (e.type === 'CIRCLE' && e.r > 0) { const pe = lukTacke(e.center, e.r, 0, 2 * Math.PI).slice(0, -1); return { petlje: [pe], povrsina: Math.PI * e.r * e.r }; }
+  if (e.type === 'LWPOLYLINE' && e.closed && e.vertices.length > 2) { const pe = e.vertices.map((v) => ({ x: v.x, y: v.y })); return { petlje: [pe], povrsina: Math.abs(povrsinaSa(pe)) }; }
+  return { greska: 'Objekat nije zatvoren. Klikni unutar oblasti (unutrašnja tačka).' };
+}
+
+/* ------------------------------------------------------------------ uzorak i popuna */
+
+/** Preseci vodoravne prave y = yc sa petljama (polu-otvoreno pravilo, bez dvostrukog temena), sortirano. */
+function preseciReda(ivice, yc) {
+  const xs = [];
+  for (const [a, b] of ivice) if ((a.y <= yc && b.y > yc) || (b.y <= yc && a.y > yc)) xs.push(a.x + ((yc - a.y) * (b.x - a.x)) / (b.y - a.y));
+  return xs.sort((x, y) => x - y);
+}
+const iviceOd = (petlje) => petlje.flatMap((pe) => pe.map((a, i) => [a, pe[(i + 1) % pe.length]]));
+
+/**
+ * Linije uzorka u jedinicama crteža: [[a, b], ...]. SOLID nema linije (popunjava se).
+ * @returns {{duzi:[{x,y},{x,y}][], greska?:string}}
+ */
+function linijeUzorka(h) {
+  const u = UZORCI[h.obrazac] || UZORCI.ANSI31, skala = h.skala > 0 ? h.skala : 1, out = [];
+  for (const fam of u.linije) {
+    const th = (fam.ugao * Math.PI) / 180 + (h.ugao || 0), c = Math.cos(th), s = Math.sin(th);
+    // u sistemu uzorka linije su vodoravne: x' = x c + y s, y' = -x s + y c
+    const rot = (z) => ({ x: z.x * c + z.y * s, y: -z.x * s + z.y * c });
+    const nazad = (z) => ({ x: z.x * c - z.y * s, y: z.x * s + z.y * c });
+    const ivice = iviceOd((h.petlje || []).map((pe) => pe.map(rot)));
+    if (!ivice.length) continue;
+    const ys = ivice.flat().map((z) => z.y), y0 = Math.min(...ys), y1 = Math.max(...ys), d = fam.razmak * skala;
+    const k0 = Math.ceil(y0 / d), k1 = Math.floor(y1 / d);
+    if (k1 - k0 > MAX_LINIJA) return { duzi: [], greska: `Uzorak je pregust (${k1 - k0} linija): povećaj skalu.` };
+    for (let k = k0; k <= k1; k++) {
+      const y = k * d, xs = preseciReda(ivice, y);
+      for (let i = 0; i + 1 < xs.length; i += 2) if (xs[i + 1] - xs[i] > 1e-9) out.push([nazad({ x: xs[i], y }), nazad({ x: xs[i + 1], y })]);
+    }
+  }
+  return { duzi: out };
+}
+
+/**
+ * Puna popuna kao trapezi (za DXF SOLID): pojasevi između susednih y temena, u svakom parovi preseka.
+ * @returns {{x,y}[][]} četvorouglovi [donji levi, donji desni, gornji desni, gornji levi]
+ */
+function trapezi(petlje) {
+  const ivice = iviceOd(petlje || []);
+  const ys = [...new Set(ivice.flat().map((z) => z.y))].sort((a, b) => a - b), out = [];
+  const xNa = (a, b, y) => a.x + ((y - a.y) * (b.x - a.x)) / (b.y - a.y);
+  for (let i = 0; i + 1 < ys.length; i++) {
+    const ya = ys[i], yb = ys[i + 1];
+    if (yb - ya < 1e-12) continue;
+    const ym = (ya + yb) / 2;
+    const seku = ivice.filter(([a, b]) => (a.y <= ym && b.y > ym) || (b.y <= ym && a.y > ym))
+      .map(([a, b]) => ({ xm: xNa(a, b, ym), xa: xNa(a, b, ya), xb: xNa(a, b, yb) })).sort((p, q) => p.xm - q.xm);
+    for (let k = 0; k + 1 < seku.length; k += 2) {
+      const L = seku[k], D = seku[k + 1];
+      out.push([{ x: L.xa, y: ya }, { x: D.xa, y: ya }, { x: D.xb, y: yb }, { x: L.xb, y: yb }]);
+    }
+  }
+  return out;
+}
+
+/** Šrafura posle pomeranja, rotacije ili ogledala (T: geom.Afino). Skala uzorka prati skalu, ugao prati rotaciju. */
+function preslikajSrafuru(h, f, det, ugaoRot, skala) {
+  const k = JSON.parse(JSON.stringify(h));
+  k.petlje = h.petlje.map((pe) => pe.map(f));
+  if (det >= 0) k.ugao = +(((h.ugao || 0) + ugaoRot) % (2 * Math.PI)).toFixed(12);
+  if (Math.abs(skala - 1) > 1e-9) { k.skala = (h.skala || 1) * skala; k.povrsina = povrsina(k.petlje); }
+  return k;
+}
+
+/** Podrazumevana skala uzorka po jedinici crteža: razmak oko 3 mm na papiru u uobičajenoj razmeri (mm 1:1, cm 1:100). */
+const podrazumevanaSkala = (jedinica) => (jedinica === 'cm' ? 10 : jedinica === 'm' ? 0.1 : 1);
+
+/** Površina u m² za ispis, po jedinici crteža. */
+function uKvadratneMetre(povrsinaJedinica, jedinica) {
+  const m = jedinica === 'cm' ? 0.01 : jedinica === 'm' ? 1 : 0.001;
+  return povrsinaJedinica * m * m;
+}
+
+module.exports = {
+  UZORCI, MAX_LINIJA, uMnogouglu, uSrafuri, povrsina, povrsinaSa, duziGranice, graf, granicaOdTacke, granicaOdObjekta,
+  linijeUzorka, trapezi, iviceOd, preslikajSrafuru, podrazumevanaSkala, uKvadratneMetre,
+};
+
+};
   defs["core/doc.js"] = function (module, exports, require) {
 'use strict';
 /**
@@ -240,6 +571,7 @@ const {
   lineLineIntersect, lineCircleIntersect, circleCircleIntersect, krugKrozTriTacke,
 } = require('./geom');
 const KOTA = require('./kota');
+const SR = require('./srafura');
 
 /** Kota (DIMENSION) kao duzi: pomocne i kotna linija i ivice strelica (izbor i crtanje; OSNAP i presek je ne vide). */
 function duziKote(e) {
@@ -457,6 +789,15 @@ function closestPointOn(e, p) {
       }
       return best;
     }
+    case 'HATCH': {   // klik unutar srafure je pogadja (rastojanje 0), inace najbliza tacka granice
+      if (SR.uSrafuri(e, p)) return { x: p.x, y: p.y };
+      let best = null, bd = Infinity;
+      for (const [a, b] of SR.iviceOd(e.petlje || [])) {
+        const q = najblizaNaDuzi(p, a, b), d = V.dist(q, p);
+        if (d < bd) { bd = d; best = q; }
+      }
+      return best;
+    }
     case 'TEXT': {   // F67: klik u okvir teksta ga pogadja (rastojanje 0), inace najbliza tacka ivice okvira
       if (uTekstu(e, p)) return { x: p.x, y: p.y };
       let best = null, bd = Infinity;
@@ -555,6 +896,7 @@ function preslikaj(e, T) {
       break;
     }
     case 'DIMENSION': return KOTA.preslikajKotu(e, f);
+    case 'HATCH': return SR.preslikajSrafuru(e, f, det, Math.atan2(T[2], T[0]), skala);
     case 'TEXT': {   // F67: rotacija i niz okrecu tekst; ogledalo pomera pocetak, a tekst ostaje citljiv (MIRRTEXT = 0)
       k.p1 = f(e.p1);
       if (det >= 0) { const r = normAngle((e.rotation || 0) + Math.atan2(T[2], T[0])); k.rotation = r < 1e-12 || r > 2 * Math.PI - 1e-12 ? 0 : r; }
@@ -598,6 +940,7 @@ function segmentiUOkviru(e, okvir = VELIKI_OKVIR) {
   if (e.type === 'CIRCLE' || e.type === 'ARC') return tetive(e, okvir);
   if (e.type === 'DIMENSION') return duziKote(e);
   if (e.type === 'TEXT') return iviceTeksta(e);   // okvir teksta: isticanje i pregled pomeranja
+  if (e.type === 'HATCH') return SR.iviceOd(e.petlje || []);   // granica srafure: isticanje i pregled pomeranja
   if (!beskonacan(e)) return segmenti(e);
   let [t0, t1] = OPSEG_PRAVE[e.type];
   const d = V.sub(e.p2, e.p1);
@@ -621,6 +964,7 @@ function tackeObuhvata(e) {
     }
     case 'DIMENSION': return duziKote(e).flat();
     case 'TEXT': return okvirTeksta(e);      // ceo tekst mora biti u prozoru (Window), kao u AutoCAD-u
+    case 'HATCH': return (e.petlje && e.petlje[0]) || null;   // spoljna granica srafure
     case 'RAY':
     case 'XLINE': return null;               // beskonacni: nikad ceo u prozoru
     default: return e.p1 ? [e.p1] : null;   // POINT
@@ -640,6 +984,7 @@ function uProzoru(e, a, b, presecanje) {
   const ivice = { type: 'LWPOLYLINE', closed: true, vertices: [{ x: o.minx, y: o.miny }, { x: o.maxx, y: o.miny }, { x: o.maxx, y: o.maxy }, { x: o.minx, y: o.maxy }] };
   if (e.type === 'DIMENSION') return duziKote(e).some(([p1, p2]) => intersectPair({ type: 'LINE', p1, p2 }, ivice).length > 0);
   if (e.type === 'TEXT') return iviceTeksta(e).some(([p1, p2]) => intersectPair({ type: 'LINE', p1, p2 }, ivice).length > 0) || uTekstu(e, a);
+  if (e.type === 'HATCH') return SR.iviceOd(e.petlje || []).some(([p1, p2]) => intersectPair({ type: 'LINE', p1, p2 }, ivice).length > 0) || SR.uSrafuri(e, a);
   return intersectPair(e, ivice).length > 0;
 }
 
@@ -891,7 +1236,7 @@ function offsetEntity(e, dist) {
 function trimAt(entities, pick) {
   let target = null, bestD = Infinity;
   for (const e of entities) {
-    if (e.type === 'TEXT') continue;   // F67: tekst se ne odseca (kao u AutoCAD-u), pa ga TRIM ne bira
+    if (e.type === 'TEXT' || e.type === 'HATCH') continue;   // F67 / HATCH: tekst se ne odseca (kao u AutoCAD-u), pa ga TRIM ne bira
     const cp = closestPointOn(e, pick);
     if (!cp) continue;
     const d = V.dist(cp, pick);
@@ -1314,6 +1659,9 @@ function entityToDxf(e) {
       break;
     case 'POINT':
       o.push(P(10, fmt(e.p1.x)), P(20, fmt(e.p1.y)), P(30, 0.0));
+      break;
+    case 'SOLID':   // razlozena puna srafura (R12 nema HATCH): cetvorougao 1-2-4-3, kao SOLID u AutoCAD-u
+      e.tacke.forEach((t, i) => o.push(P(10 + i, fmt(t.x)), P(20 + i, fmt(t.y)), P(30 + i, 0.0)));
       break;
     default:
       break;
@@ -3740,6 +4088,7 @@ const GEOM = require('../core/geom');
 const U = require('./unos');
 const KOTA = require('../core/kota');
 const OSE = require('../core/ose');
+const SR = require('../core/srafura');
 
 /** Kote idu na svoj sloj, kao DIMLAYER u AutoCAD-u: ne mesaju se sa konturom i ne ocenjuju se kao crtez. */
 const SLOJ_KOTA = 'KOTE';
@@ -3808,6 +4157,10 @@ const SLOJ_TEKSTA = 'TEKST';
 const VISINA_TEKSTA = 2.5;
 const VISINE_TEKSTA = Object.freeze([2.5, 3.5, 5, 7]);
 const RAZMAK_REDOVA = 1.60642;
+/** HATCH: srafura ide na svoj sloj (kao HPLAYER), ne mesa se sa konturom i ne ocenjuje se. */
+const SLOJ_SRAFURE = 'SRAFURA';
+/** Povrsina za ispis: dve decimale, decimalni zarez. */
+const povrsinaTekst = (m2) => m2.toFixed(2).replace('.', ',');
 const MAX_TEKST = 200;
 const fmtBroj = (v) => String(+(+v).toFixed(4));
 
@@ -3890,7 +4243,7 @@ const KOMANDE = {
       if (!k.cilj) {
         const e = c.najblizi(p);
         if (!e) return c.poruka('Nema objekta ispod kursora.');
-        if (!DOC.jePrava(e) && !(e.center && e.r > 0)) return c.poruka('OFFSET radi sa linijama, krugovima i lukovima.');   // F67: tekst i kote nemaju offset
+        if (e.type === 'HATCH' || (!DOC.jePrava(e) && !(e.center && e.r > 0))) return c.poruka('OFFSET radi sa linijama, krugovima i lukovima.');   // F67: tekst i kote nemaju offset
         k.cilj = e.id; k.izbor = [e.id];
         return undefined;
       }
@@ -4387,6 +4740,77 @@ const KOMANDE = {
     pregled: (k, kur) => (k.p && (k.visina == null || k.ugao == null) ? [[k.p, kur]] : []),
   },
 
+  /**
+   * HATCH (H, BH): srafura kao u AutoCAD-u. Klik unutar zatvorene oblasti (Pick internal point) ili izbor zatvorenog
+   * objekta (Objekat). Uzorak SOLID, ANSI31 ili ANSI37, skala (HPSCALE) i ugao (HPANG) se pamte. Srafura ide na sloj
+   * SRAFURA, ne ocenjuje se; posle svake srafure komandna linija ispisuje povrsinu (kao Area u Properties srafure).
+   */
+  HATCH: {
+    alijasi: ['H', 'BH', 'BHATCH'],
+    pocetak: (k, S) => {
+      const z = S.poslednjaSrafura || {};
+      k.obrazac = SR.UZORCI[z.obrazac] ? z.obrazac : 'ANSI31';
+      k.skala = z.skala > 0 ? z.skala : SR.podrazumevanaSkala(S.v && S.v.jedinica);
+      k.ugao = Number.isFinite(z.ugao) ? z.ugao : 0;
+    },
+    upit(k) {
+      if (k.trazi === 'S') return [`Skala uzorka <${fmtBroj(k.skala)}>`, [['↵ ' + fmtBroj(k.skala), ''], ...[1, 5, 10, 20, 50].filter((v) => v !== k.skala).map((v) => [String(v), String(v)])]];
+      if (k.trazi === 'A') return [`Ugao uzorka <${fmtBroj(k.ugao)}>`, [['↵ ' + fmtBroj(k.ugao), ''], ...[0, 45, 90].filter((v) => v !== k.ugao).map((v) => [String(v), String(v)])]];
+      const opis = `${k.obrazac}${k.obrazac === 'SOLID' ? '' : `, skala ${fmtBroj(k.skala)}, ugao ${fmtBroj(k.ugao)}°`}`;
+      return [k.objekat ? `Izaberi zatvorenu poliliniju ili krug (${opis}) ↵ kraj` : `Klikni unutar zatvorene oblasti (${opis}) ↵ kraj`,
+        [['Puna', 'SOLID'], ['ANSI31', 'ANSI31'], ['ANSI37', 'ANSI37'], ['Skala', 'S'], ['Ugao', 'A'], k.objekat ? ['Unutrašnja tačka', 'P'] : ['Objekat', 'O']]];
+    },
+    tacka(k, p, c, izvor) {
+      if (k.trazi) return c.poruka(k.trazi === 'S' ? 'Upiši skalu uzorka (npr. 10).' : 'Upiši ugao u stepenima (npr. 0).');
+      let g;
+      if (k.objekat) {
+        const e = c.najblizi(p);
+        g = SR.granicaOdObjekta(e && e.type !== 'HATCH' ? e : null);
+      } else {
+        g = SR.granicaOdTacke(c.S.ent.filter((e) => e.type !== 'HATCH' && !DOC.beskonacan(e)), p);
+      }
+      if (g.greska) return c.poruka(g.greska);
+      const h = { id: c.novId(), type: 'HATCH', obrazac: k.obrazac, skala: k.skala, ugao: +((k.ugao * Math.PI) / 180).toFixed(12),
+        petlje: g.petlje.map((pe) => pe.map((z) => ({ x: +z.x.toFixed(6), y: +z.y.toFixed(6) }))), layer: SLOJ_SRAFURE, pogled: c.S.pogled };
+      h.povrsina = +SR.povrsina(h.petlje).toFixed(6);
+      if (h.obrazac !== 'SOLID') {
+        const lu = SR.linijeUzorka(h);
+        if (lu.greska) return c.poruka(lu.greska);
+      }
+      c.snimak();
+      c.S.ent.push(h);
+      c.S.poslednjaSrafura = { obrazac: k.obrazac, skala: k.skala, ugao: k.ugao };
+      const jed = (c.S.v && c.S.v.jedinica) || 'mm';
+      const m2 = SR.uKvadratneMetre(h.povrsina, jed);
+      // spoljna kontura (bez oduzimanja ostrva): srafura zida daje i bruto povrsinu osnove
+      const spolja = SR.uKvadratneMetre(Math.abs(SR.povrsinaSa(h.petlje[0])), jed);
+      c.posle('srafura', { id: h.id, p, izvor, obrazac: h.obrazac, skala: h.skala, ugao: k.ugao, petlje: h.petlje.length, povrsina: h.povrsina, m2: +m2.toFixed(4), spoljna_m2: +spolja.toFixed(4) });
+      c.poruka(`Šrafura ${h.obrazac}: površina ${povrsinaTekst(m2)} m²${h.petlje.length > 1 ? `; spoljna kontura ${povrsinaTekst(spolja)} m² (bez ${h.petlje.length - 1} ostrva)` : ''}. Klikni sledeću oblast ili ↵.`);
+      return undefined;
+    },
+    tekst(k, T, c) {
+      if (k.trazi) {
+        const v = U.broj(T);
+        if (k.trazi === 'S') { if (v == null || v <= 0) { c.poruka('Skala mora biti pozitivan broj.'); return true; } k.skala = v; }
+        else { if (v == null) { c.poruka('Ugao je broj u stepenima.'); return true; } k.ugao = ((v % 360) + 360) % 360; }
+        k.trazi = null;
+        return true;
+      }
+      const ime = T === 'PUNA' || T === 'SOLID' || T === 'SO' ? 'SOLID' : T;
+      if (SR.UZORCI[ime]) { k.obrazac = ime; return true; }
+      if (T === 'S' || T === 'SKALA') { k.trazi = 'S'; return true; }
+      if (T === 'A' || T === 'U' || T === 'UGAO') { k.trazi = 'A'; return true; }
+      if (T === 'O' || T === 'OBJEKAT') { k.objekat = true; return true; }
+      if (T === 'P' || T === 'K') { k.objekat = false; return true; }
+      return undefined;
+    },
+    enter(k) {
+      if (k.trazi) { k.trazi = null; return true; }
+      return false;
+    },
+    ortho: false,
+  },
+
   ZOOM: {
     alijasi: ['Z'],
     upit: () => ['Zum', [['Sve', 'E'], ['Vežba', 'V']]],
@@ -4626,11 +5050,13 @@ function motor(S, spolja) {
       return e;
     },
     najblizi(p) {
-      let best = null, bd = spolja.tolerancija();
+      const tol = spolja.tolerancija();
+      let best = null, bd = tol;
       for (const e of S.ent) {
         const q = DOC.closestPointOn(e, p);
         if (!q) continue;
-        const d = Math.hypot(q.x - p.x, q.y - p.y);
+        let d = Math.hypot(q.x - p.x, q.y - p.y);
+        if (e.type === 'HATCH' && d < 1e-12) d = tol * 0.99;   // klik unutar srafure: linija u toleranciji ima prednost
         if (d < bd) { bd = d; best = e; }
       }
       return best;
@@ -4677,7 +5103,7 @@ function motor(S, spolja) {
   /** Izabrani objekti prelaze na sloj ili u pogled (kao izbor sloja u listi dok su objekti izabrani). Kote i tekst ostaju na svom sloju. */
   function dodeli(sta) {
     const ids = new Set(zivIzbor());
-    const meta = S.ent.filter((e) => ids.has(e.id) && (sta.pogled || (e.type !== 'DIMENSION' && e.type !== 'TEXT')));
+    const meta = S.ent.filter((e) => ids.has(e.id) && (sta.pogled || (e.type !== 'DIMENSION' && e.type !== 'TEXT' && e.type !== 'HATCH')));
     if (!meta.length) return 0;
     const skup = new Set(meta.map((e) => e.id));
     c.snimak();
@@ -4787,7 +5213,7 @@ function motor(S, spolja) {
   };
 }
 
-module.exports = { KOMANDE, ALIJASI, KRAJ, TIHO, SLOJ_KOTA, SLOJ_OSA, SLOJ_TEKSTA, VISINA_TEKSTA, VISINE_TEKSTA, RAZMAK_REDOVA, OFFSET_RASTOJANJA, komanda, motor };
+module.exports = { KOMANDE, ALIJASI, KRAJ, TIHO, SLOJ_KOTA, SLOJ_OSA, SLOJ_TEKSTA, SLOJ_SRAFURE, VISINA_TEKSTA, VISINE_TEKSTA, RAZMAK_REDOVA, OFFSET_RASTOJANJA, komanda, motor };
 
 };
   defs["studio/jezik.js"] = function (module, exports, require) {
@@ -4839,6 +5265,7 @@ const ALATI = Object.freeze({
   DIMDIAMETER: ['Diameter', 'DIMDIAMETER'],
   DIMRADIUS: ['Radius', 'DIMRADIUS'],
   TEXT: ['Single Line Text', 'TEXT'],
+  HATCH: ['Hatch', 'HATCH'],
   ERASE: ['Erase', 'ERASE'],
   MOVE: ['Move', 'MOVE'],
   COPY: ['Copy', 'COPY'],
@@ -4858,7 +5285,7 @@ const POGLEDI = Object.freeze({ nacrt: 'Front', tlocrt: 'Top', bokocrt: 'Left' }
  * redosled iz acad.cuix (bez alata koje Studio nema). Dokaz: tests/acad2025/traka_2025.json.
  */
 const PANELI = Object.freeze({
-  crtanje: Object.freeze({ en: 'Draw', kartica: 'Home', alati: ['LINE', 'CIRCLE', 'ARC', 'RECTANG', 'XLINE'] }),
+  crtanje: Object.freeze({ en: 'Draw', kartica: 'Home', alati: ['LINE', 'CIRCLE', 'ARC', 'RECTANG', 'HATCH', 'XLINE'] }),
   izmena: Object.freeze({ en: 'Modify', kartica: 'Home', alati: ['MOVE', 'COPY', 'MIRROR', 'TRIM', 'FILLET', 'CHAMFER', 'ARRAY', 'ERASE', 'OFFSET'] }),
   napomene: Object.freeze({ en: 'Annotation', kartica: 'Home', alati: ['TEXT', 'DIMLINEAR', 'DIMRADIUS', 'DIMDIAMETER'] }),
   ose: Object.freeze({ en: 'Centerlines', kartica: 'Annotate', alati: ['CENTERMARK', 'CENTERLINE'] }),
@@ -4886,6 +5313,7 @@ const OPCIJE = Object.freeze({
   DIMDIAMETER: { T: ['Text', 'T'] },
   DIMRADIUS: { T: ['Text', 'T'] },
   ZOOM: { E: ['Extents', 'E'], V: ['Exercise', 'V'] },
+  HATCH: { SOLID: ['Solid', 'SOLID'], ANSI31: ['ANSI31', 'ANSI31'], ANSI37: ['ANSI37', 'ANSI37'], S: ['Scale', 'S'], A: ['Angle', 'A'], O: ['Select objects', 'O'], P: ['Pick internal point', 'P'] },
   '': { E: ['Erase', 'E'], M: ['Move', 'M'], CO: ['Copy', 'CO'], MI: ['Mirror', 'MI'] },
 });
 
@@ -4972,6 +5400,11 @@ const UPITI = [
   [/^Visina <(.+)>$/, (m) => `Specify height <${m[1]}>`],
   [/^Ugao teksta <(.+)>$/, (m) => `Specify rotation angle of text <${m[1]}>`],
   [/^Upiši tekst\b/, () => 'Enter text'],
+  // HATCH (prema -HATCH u AutoCAD-u; nije izmereno u AutoCAD-u 2025)
+  [/^Klikni unutar zatvorene oblasti /, (m, z) => 'Pick internal point' + z('')],
+  [/^Izaberi zatvorenu poliliniju ili krug /, (m, z) => 'Select objects' + z('')],
+  [/^Skala uzorka <(.+)>$/, (m) => `Specify a scale for the pattern <${m[1]}>`],
+  [/^Ugao uzorka <(.+)>$/, (m) => `Specify an angle for the pattern <${m[1]}>`],
   // ZOOM
   [/^Zum$/, (m, z) => `Enter an option ${z.zag}`],
 ];
@@ -5513,26 +5946,46 @@ module.exports = { KLJUC, DNEVNIK_MAX, ISTORIJA_MAX, procitajUnos, uSmeru, orto,
  * Dva crteza, po jedinici: u mm (masinski delovi) i u cm (zgrade, kao V20); svaki ima svoj sacuvan crtez.
  */
 
-const KOMANDE = ['LINE', 'RECTANG', 'CIRCLE', 'ARC', 'OFFSET', 'TRIM', 'FILLET', 'CHAMFER', 'MIRROR', 'ARRAY', 'COPY', 'MOVE', 'ERASE', 'DIMLINEAR', 'UNDO', 'ZOOM'];
+const KOMANDE = ['LINE', 'RECTANG', 'CIRCLE', 'ARC', 'OFFSET', 'TRIM', 'FILLET', 'CHAMFER', 'MIRROR', 'ARRAY', 'COPY', 'MOVE', 'ERASE', 'DIMLINEAR', 'TEXT', 'HATCH', 'UNDO', 'ZOOM'];
 
 const SLOBODNI = Object.freeze([
   Object.freeze({
     id: 'SLOBODNO', naziv: 'Slobodan crtež u mm (bez ocene)', slobodan: true, ravna: true, jedinica: 'mm', razmeraZaglavlja: 1, nivo: 0,
-    cilj: 'Crtaš šta hoćeš, bez zadatka i bez ocene. 1 jedinica = 1 mm: deo od 100 mm kucaš kao 100. Kad završiš: Štampa A4 (list u razmeri, za štampač ili PDF) ili Predaja → Preuzmi DXF (za AutoCAD).',
+    cilj: 'Crtaš šta hoćeš, bez zadatka i bez ocene. 1 jedinica = 1 mm: deo od 100 mm kucaš kao 100. Kad završiš: Štampa (list A4 ili A3 u razmeri, za štampač ili PDF) ili Predaja → Preuzmi DXF (za AutoCAD).',
     komande: KOMANDE, prikaz: [-20, -60, 230, 170],
-    poruka: 'Slobodan crtež u mm: bez zadatka i bez ocene. Gotov list: dugme Štampa A4.',
+    poruka: 'Slobodan crtež u mm: bez zadatka i bez ocene. Gotov list: dugme Štampa (A4 ili A3).',
   }),
   Object.freeze({
     id: 'SLOBODNO-CM', naziv: 'Slobodan crtež u cm (bez ocene)', slobodan: true, ravna: true, jedinica: 'cm', razmeraZaglavlja: 10, nivo: 0,
-    cilj: 'Crtaš šta hoćeš, bez zadatka i bez ocene. 1 jedinica = 1 cm: zid od 8 m kucaš kao 800. Kad završiš: Štampa A4 (najčešće 1:50 ili 1:100) ili Predaja → Preuzmi DXF (za AutoCAD).',
+    cilj: 'Crtaš šta hoćeš, bez zadatka i bez ocene. 1 jedinica = 1 cm: zid od 8 m kucaš kao 800. Kad završiš: Štampa, list A4 ili A3 (najčešće 1:50 ili 1:100) ili Predaja → Preuzmi DXF (za AutoCAD).',
     komande: KOMANDE, prikaz: [-100, -400, 1100, 800],
-    poruka: 'Slobodan crtež u cm: bez zadatka i bez ocene. Gotov list: dugme Štampa A4.',
+    poruka: 'Slobodan crtež u cm: bez zadatka i bez ocene. Gotov list: dugme Štampa (A4 ili A3).',
   }),
 ]);
 
-const nadjiSlobodan = (id) => SLOBODNI.find((v) => v.id === String(id || '').toUpperCase()) || null;
+/**
+ * F70: zadaci koji se predaju profesoru, a ne ocenjuju se automatski (idejno resenje nema jedno tacno resenje).
+ * Predaja ide istim putem kao vezbe (.cadpack, server Urbanog zurnala): crtez iz Studija ili fajl iz svog CAD-a
+ * (PDF, DWG, DXF) kao prilog. Tekst zadatka je Semirov (mejl studentima i nalog 11.12.2026), bez dodatih pravila.
+ */
+const ZADACI = Object.freeze([
+  Object.freeze({
+    id: 'V21', naziv: 'Vikendica: tri varijante osnove (predaja, bez automatske ocene)', slobodan: true, predaja: true, ravna: true,
+    jedinica: 'cm', razmeraZaglavlja: 10, nivo: 1, rok: '2026-12-14',
+    cilj: 'Zadatak za ponedeljak 14.12: na listu A4 tri varijante osnove vikendice, tri idejna rešenja pre razrade, u razmeri 1:100. '
+      + 'Osnova je 40 m², bez terasa, tremova i drugih spoljnih površina; vikendica može biti višespratna. '
+      + 'Crtaš u cm (zid od 8 m kucaš kao 800). Površinu možeš da proveriš šrafurom (HATCH): klik u zid ispiše i površinu spoljne konture. '
+      + 'Predaja: Pošalji profesoru (crtež iz Studija) ili Predaj fajl iz svog CAD-a (PDF, DWG ili DXF). Konačna verzija ide na A3.',
+    komande: KOMANDE, prikaz: [-100, -700, 2800, 1300],
+    poruka: 'V21 · Vikendica, tri varijante: crtaš u cm, list A4 u 1:100. Predaja ide profesoru; automatske ocene nema.',
+  }),
+]);
 
-module.exports = { SLOBODNI, nadjiSlobodan };
+const nadjiSlobodan = (id) => [...SLOBODNI, ...ZADACI].find((v) => v.id === String(id || '').toUpperCase()) || null;
+/** Zadatak koji se predaje bez automatske ocene (V21). */
+const jeZadatakBezOcene = (id) => { const v = nadjiSlobodan(id); return !!(v && v.predaja); };
+
+module.exports = { SLOBODNI, ZADACI, nadjiSlobodan, jeZadatakBezOcene };
 
 };
   defs["studio/stampa.js"] = function (module, exports, require) {
@@ -5561,8 +6014,16 @@ module.exports = { SLOBODNI, nadjiSlobodan };
 
 const DOC = require('../core/doc.js');
 const KOTA = require('../core/kota.js');
+const SR = require('../core/srafura.js');
 
 const PAPIR = Object.freeze({ uspravno: { sirina: 210, visina: 297 }, polozeno: { sirina: 297, visina: 210 } });
+/** Formati lista (ISO 216): A4 i A3, oba sa istim okvirom (ISO 5457), zaglavljem i trakom; A3 je dvostruki A4. */
+const FORMATI = Object.freeze({
+  A4: PAPIR,
+  A3: Object.freeze({ uspravno: { sirina: 297, visina: 420 }, polozeno: { sirina: 420, visina: 297 } }),
+});
+const formatLista = (f) => (FORMATI[f] ? f : 'A4');
+const papirZa = (orijentacija, format) => FORMATI[formatLista(format)][orijentacija] || FORMATI[formatLista(format)].uspravno;
 /** Okvir lista (ISO 5457): rastojanje od ivice papira u mm. */
 const OKVIR = Object.freeze({ levo: 20, desno: 10, gore: 10, dole: 10 });
 /** Traka na dnu okvira (razmera, kontrolna duz) i razmak crteza od okvira, mm. */
@@ -5573,7 +6034,7 @@ const KONTROLNA = 50;
 const RAZMERE = Object.freeze([1, 2, 5, 10, 20, 50, 100]);
 const MM_PO_JEDINICI = Object.freeze({ mm: 1, cm: 10, m: 1000 });
 /** Debljine linija na papiru (mm), ISO 128 grupa 0,5: debela 0,50 (vidljive ivice), tanka 0,25 (nevidljive, ose, zaglavlje), kote 0,18. */
-const DEBLJINE = Object.freeze({ VIDLJIVE: 0.5, NEVIDLJIVE: 0.25, OSE: 0.25, KOTE: 0.18, ZAGLAVLJE: 0.25, OKVIR: 0.5, TRAKA: 0.35 });
+const DEBLJINE = Object.freeze({ VIDLJIVE: 0.5, NEVIDLJIVE: 0.25, OSE: 0.25, KOTE: 0.18, SRAFURA: 0.18, ZAGLAVLJE: 0.25, OKVIR: 0.5, TRAKA: 0.35 });
 /** Crtice na papiru (mm): nevidljive crtkano, ose crta-tacka. Iste su u svakoj razmeri (kao LTSCALE = N u AutoCAD-u). */
 const CRTICE = Object.freeze({ NEVIDLJIVE: [3, 1.5], OSE: [8, 1.5, 0.5, 1.5] });
 const FONT = 'Arial, Helvetica, sans-serif';
@@ -5594,8 +6055,8 @@ function jedinicaPoMm(jedinica, n) { return n / (MM_PO_JEDINICI[jedinica] || 1);
 const visinaZaglavlja = (brojPolja = POLJA_LISTA.length + 1) => brojPolja * ZAGLAVLJE.red;
 
 /** Pravougaonik zaglavlja na listu (mm papira, y nadole): donji desni ugao okvira, na traci. */
-function mestoZaglavlja(orijentacija, brojPolja) {
-  const p = PAPIR[orijentacija] || PAPIR.uspravno, h = visinaZaglavlja(brojPolja);
+function mestoZaglavlja(orijentacija, brojPolja, format) {
+  const p = papirZa(orijentacija, format), h = visinaZaglavlja(brojPolja);
   const x1 = p.sirina - OKVIR.desno, y1 = p.visina - OKVIR.dole - TRAKA;
   return { x0: x1 - ZAGLAVLJE.sirina, y0: y1 - h, x1, y1, sirina: ZAGLAVLJE.sirina, visina: h };
 }
@@ -5605,19 +6066,19 @@ function mestoZaglavlja(orijentacija, brojPolja) {
  * Bez zaglavlja to je jedan pravougaonik. Sa zaglavljem dva: pun sirine iznad zaglavlja i pun visine levo od njega;
  * crtez staje ako staje u bar jedan.
  */
-function poljaCrteza(orijentacija, saZaglavljem) {
-  const p = PAPIR[orijentacija] || PAPIR.uspravno;
+function poljaCrteza(orijentacija, saZaglavljem, format) {
+  const p = papirZa(orijentacija, format);
   const ceo = { x0: OKVIR.levo + RAZMAK, y0: OKVIR.gore + RAZMAK, x1: p.sirina - OKVIR.desno - RAZMAK, y1: p.visina - OKVIR.dole - TRAKA - RAZMAK };
   if (!saZaglavljem) return [ceo];
-  const z = mestoZaglavlja(orijentacija);
+  const z = mestoZaglavlja(orijentacija, undefined, format);
   return [{ ...ceo, y1: z.y0 - RAZMAK }, { ...ceo, x1: z.x0 - RAZMAK }];
 }
 /** Glavni deo lista za crtez (prvi iz poljaCrteza). */
-function poljeCrteza(orijentacija, saZaglavljem) { return poljaCrteza(orijentacija, saZaglavljem)[0]; }
+function poljeCrteza(orijentacija, saZaglavljem, format) { return poljaCrteza(orijentacija, saZaglavljem, format)[0]; }
 const staneU = (ob, k, q) => ob.sirina * k <= q.x1 - q.x0 + 1e-9 && ob.visina * k <= q.y1 - q.y0 + 1e-9;
 
 /** Sta se stampa: konacni objekti (pomocne prave XLINE i RAY nemaju kraj i ne stampaju se). */
-const zaStampu = (e) => !!e && !DOC.beskonacan(e) && ['LINE', 'CIRCLE', 'ARC', 'LWPOLYLINE', 'DIMENSION', 'TEXT'].includes(e.type);
+const zaStampu = (e) => !!e && !DOC.beskonacan(e) && ['LINE', 'CIRCLE', 'ARC', 'LWPOLYLINE', 'DIMENSION', 'TEXT', 'HATCH'].includes(e.type);
 
 /** Plot area Extents: obuhvat crteza u jedinicama crteza. Od F66 studio ne daje zg (zaglavlje je na listu, ne u crtezu);
  *  zg (core/dxf.js zaglavljeGeometrija) dodaje zaglavlje kakvo je na platnu, kad to pozivalac izricito trazi. */
@@ -5633,6 +6094,7 @@ function obuhvat(ent, zg) {
       continue;
     }
     if (e.type === 'TEXT') { if (e.p1 && String(e.text || '').trim()) DOC.okvirTeksta(e).forEach(dodaj); continue; }   // F67: ceo okvir teksta
+    if (e.type === 'HATCH') { (e.petlje || []).forEach((pe) => pe.forEach(dodaj)); continue; }
     (DOC.tackeObuhvata(e) || []).forEach(dodaj);
   }
   if (zg) { dodaj(zg.baza); dodaj({ x: zg.baza.x + zg.sirina, y: zg.baza.y + zg.visina }); }
@@ -5640,15 +6102,15 @@ function obuhvat(ent, zg) {
 }
 
 /** Da li obuhvat staje na list u razmeri 1:n (sa zaglavljem: u deo iznad ili levo od zaglavlja). */
-function staje(ob, jedinica, n, orijentacija, saZaglavljem) {
+function staje(ob, jedinica, n, orijentacija, saZaglavljem, format) {
   if (!ob) return true;
   const k = mmNaPapiru(jedinica, n);
-  return poljaCrteza(orijentacija, saZaglavljem).some((q) => staneU(ob, k, q));
+  return poljaCrteza(orijentacija, saZaglavljem, format).some((q) => staneU(ob, k, q));
 }
 
 /** Najkrupnija razmera iz liste koja staje na list date orijentacije (null: ne staje ni u 1:100). */
-function najvecaRazmera(ob, jedinica, orijentacija, saZaglavljem) {
-  return RAZMERE.find((n) => staje(ob, jedinica, n, orijentacija, saZaglavljem)) || null;
+function najvecaRazmera(ob, jedinica, orijentacija, saZaglavljem, format) {
+  return RAZMERE.find((n) => staje(ob, jedinica, n, orijentacija, saZaglavljem, format)) || null;
 }
 
 /**
@@ -5656,8 +6118,8 @@ function najvecaRazmera(ob, jedinica, orijentacija, saZaglavljem) {
  * sirok crtez ide na polozen list, visok na uspravan.
  * @returns {{orijentacija:'uspravno'|'polozeno', n:number|null}}
  */
-function predlog(ob, jedinica, saZaglavljem) {
-  const u = najvecaRazmera(ob, jedinica, 'uspravno', saZaglavljem), p = najvecaRazmera(ob, jedinica, 'polozeno', saZaglavljem);
+function predlog(ob, jedinica, saZaglavljem, format) {
+  const u = najvecaRazmera(ob, jedinica, 'uspravno', saZaglavljem, format), p = najvecaRazmera(ob, jedinica, 'polozeno', saZaglavljem, format);
   if (u == null && p == null) return { orijentacija: 'polozeno', n: null };
   if (u == null) return { orijentacija: 'polozeno', n: p };
   if (p == null) return { orijentacija: 'uspravno', n: u };
@@ -5665,9 +6127,9 @@ function predlog(ob, jedinica, saZaglavljem) {
   return { orijentacija: ob && ob.sirina > ob.visina ? 'polozeno' : 'uspravno', n: u };
 }
 
-/** @page za list: velicina A4 u orijentaciji, bez margina pregledaca (okvir je na samom listu). */
-function stilStrane(orijentacija) {
-  return `@page { size: A4 ${orijentacija === 'polozeno' ? 'landscape' : 'portrait'}; margin: 0; }`;
+/** @page za list: velicina A4 ili A3 u orijentaciji, bez margina pregledaca (okvir je na samom listu). */
+function stilStrane(orijentacija, format) {
+  return `@page { size: ${formatLista(format)} ${orijentacija === 'polozeno' ? 'landscape' : 'portrait'}; margin: 0; }`;
 }
 
 /**
@@ -5681,9 +6143,10 @@ function stilStrane(orijentacija) {
  */
 function list(o) {
   const orijentacija = o.orijentacija === 'polozeno' ? 'polozeno' : 'uspravno';
+  const format = formatLista(o.format);
   const jedinica = MM_PO_JEDINICI[o.jedinica] ? o.jedinica : 'mm';
   const n = Number(o.n) > 0 ? Number(o.n) : 1;
-  const papir = PAPIR[orijentacija];
+  const papir = papirZa(orijentacija, format);
   const ent = (o.ent || []).filter(zaStampu);
   const polja = !o.zaglavlje ? null : [
     ...((o.zaglavlje.polja && o.zaglavlje.polja.length) ? o.zaglavlje.polja.map((p) => ({ natpis: p.natpis || p.oznaka || '', vrednost: p.vrednost || '' }))
@@ -5692,7 +6155,7 @@ function list(o) {
   ];
   const saZaglavljem = !!polja, ob = obuhvat(ent), k = mmNaPapiru(jedinica, n);
   // deo lista za crtez: prvi u koji crtez staje (iznad zaglavlja, pa levo od njega); ako ne staje nigde, prvi
-  const kandidati = poljaCrteza(orijentacija, saZaglavljem);
+  const kandidati = poljaCrteza(orijentacija, saZaglavljem, format);
   const polje = (ob && kandidati.find((q) => staneU(ob, k, q))) || kandidati[0];
   // Center the plot: sredina obuhvata pada u sredinu polja crteza
   const cx = ob ? (ob.minx + ob.maxx) / 2 : 0, cy = ob ? (ob.miny + ob.maxy) / 2 : 0;
@@ -5703,6 +6166,20 @@ function list(o) {
   const sloj = (e) => (e.type === 'DIMENSION' ? 'KOTE' : DEBLJINE[e.layer] ? e.layer : 'VIDLJIVE');
   const crtica = (s) => (CRTICE[s] ? ` stroke-dasharray="${CRTICE[s].join(' ')}"` : '');
 
+  // --- srafure (HATCH) ispod linija: puna popuna crna (even-odd, ostrva ostaju bela), uzorak tankim linijama
+  const srafure = ent.filter((e) => e.type === 'HATCH' && e.petlje && e.petlje.length);
+  if (srafure.length) {
+    out.push(`<g class="sloj-srafura" stroke-width="${DEBLJINE.SRAFURA}">`);
+    for (const h of srafure) {
+      if (h.obrazac === 'SOLID') {
+        out.push(`<path fill="#000" fill-rule="evenodd" stroke="none" d="${h.petlje.map((pe) => 'M' + pe.map(T).join(' L') + ' Z').join(' ')}"/>`);
+        continue;
+      }
+      const lu = SR.linijeUzorka(h).duzi;
+      if (lu.length) out.push(`<path d="${lu.map(([a, b]) => `M${T(a)} L${T(b)}`).join(' ')}"/>`);
+    }
+    out.push('</g>');
+  }
   // --- objekti crteza, po slojevima (svaki objekat svoja putanja: crtice pocinju na pocetku objekta, kao u AutoCAD-u)
   for (const s of ['VIDLJIVE', 'NEVIDLJIVE', 'OSE']) {
     const grupa = ent.filter((e) => e.type !== 'DIMENSION' && e.type !== 'TEXT' && sloj(e) === s);   // F67: tekst ide posebno (ne njegov okvir)
@@ -5745,7 +6222,7 @@ function list(o) {
   const fx0 = OKVIR.levo, fy0 = OKVIR.gore, fx1 = papir.sirina - OKVIR.desno, fy1 = papir.visina - OKVIR.dole, ty = fy1 - TRAKA;
   const okvir = [`<rect class="okvir-lista" x="${fx0}" y="${fy0}" width="${fx1 - fx0}" height="${fy1 - fy0}" stroke-width="${DEBLJINE.OKVIR}"/>`,
     `<path d="M${fx0} ${ty} H${fx1}" stroke-width="${DEBLJINE.TRAKA}"/>`];
-  const opis = `A4 · Razmera 1:${n} · crtež u ${jedinica}${o.oznaka ? ' · ' + o.oznaka : ''}`;
+  const opis = `${format} · Razmera 1:${n} · crtež u ${jedinica}${o.oznaka ? ' · ' + o.oznaka : ''}`;
   okvir.push(tekst(fx0 + 3, fy1 - 3.8, opis, 2.5, 0, 'start'));
   const kx1 = fx1 - 5, kx0 = kx1 - KONTROLNA, ky = fy1 - 4;
   const kockice = [];
@@ -5757,7 +6234,7 @@ function list(o) {
   //     belo polje ga cuva od crteza koji ne staje (tada je poruka u dijalogu crvena)
   let zaglavlje = null;
   if (polja) {
-    const z = mestoZaglavlja(orijentacija, polja.length), d = [];
+    const z = mestoZaglavlja(orijentacija, polja.length, format), d = [];
     for (let i = 1; i < polja.length; i++) d.push(`M${fmt(z.x0)} ${fmt(z.y0 + i * ZAGLAVLJE.red)} H${fmt(z.x1)}`);
     d.push(`M${fmt(z.x0 + ZAGLAVLJE.kolona - ZAGLAVLJE.uvlaka)} ${fmt(z.y0)} V${fmt(z.y1)}`);
     const g = [`<g class="zaglavlje-lista" data-sirina="${fmt(z.sirina)}" data-visina="${fmt(z.visina)}">`,
@@ -5773,13 +6250,13 @@ function list(o) {
     zaglavlje = { x: z.x0, y: z.y0, sirina: z.sirina, visina: z.visina, polja };
   }
 
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" class="list-a4" width="${papir.sirina}mm" height="${papir.visina}mm" viewBox="0 0 ${papir.sirina} ${papir.visina}"`
-    + ` data-razmera="${n}" data-orijentacija="${orijentacija}" data-jedinica="${jedinica}">`
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" class="list-a4 list-${format.toLowerCase()}" width="${papir.sirina}mm" height="${papir.visina}mm" viewBox="0 0 ${papir.sirina} ${papir.visina}"`
+    + ` data-razmera="${n}" data-orijentacija="${orijentacija}" data-jedinica="${jedinica}" data-format="${format}">`
     + `<rect width="${papir.sirina}" height="${papir.visina}" fill="#fff"/>`
     + `<defs><clipPath id="poljeLista"><rect x="${fx0}" y="${fy0}" width="${fx1 - fx0}" height="${ty - fy0}"/></clipPath></defs>`
     + `<g fill="none" stroke="#000" stroke-linecap="butt" stroke-linejoin="miter">`
     + `<g clip-path="url(#poljeLista)">${out.join('')}</g>${okvir.join('')}</g></svg>`;
-  return { svg, sirina: papir.sirina, visina: papir.visina, staje: staje(ob, jedinica, n, orijentacija, saZaglavljem), k, prazan: !ob, zaglavlje,
+  return { svg, format, sirina: papir.sirina, visina: papir.visina, staje: staje(ob, jedinica, n, orijentacija, saZaglavljem, format), k, prazan: !ob, zaglavlje,
     mera: ob ? { sirina: ob.sirina * k, visina: ob.visina * k } : null };
 }
 
@@ -5789,7 +6266,7 @@ function tekst(x, y, s, visina, ugao, sidro, klasa) {
   return `<text${klasa ? ` class="${klasa}"` : ''} x="${fmt(x)}" y="${fmt(y)}" font-family="${FONT}" font-size="${fmt(visina)}" text-anchor="${sidro}" fill="#000" stroke="none"${rot}>${bezXml(s)}</text>`;
 }
 
-module.exports = { PAPIR, OKVIR, TRAKA, RAZMAK, KONTROLNA, RAZMERE, MM_PO_JEDINICI, DEBLJINE, CRTICE, ZAGLAVLJE, mmNaPapiru, jedinicaPoMm, poljeCrteza, poljaCrteza, mestoZaglavlja, zaStampu, obuhvat, staje, najvecaRazmera, predlog, stilStrane, list };
+module.exports = { PAPIR, FORMATI, formatLista, papirZa, OKVIR, TRAKA, RAZMAK, KONTROLNA, RAZMERE, MM_PO_JEDINICI, DEBLJINE, CRTICE, ZAGLAVLJE, mmNaPapiru, jedinicaPoMm, poljeCrteza, poljaCrteza, mestoZaglavlja, zaStampu, obuhvat, staje, najvecaRazmera, predlog, stilStrane, list };
 
 };
   defs["core/kota.js"] = function (module, exports, require) {
@@ -6072,8 +6549,8 @@ const NEDELJE = Object.freeze([
   {
     n: 4, tema: 'Anotacija',
     ishod: 'Student kotira i oznacava crtez tako da ga drugi moze izraditi bez pitanja.',
-    uvodi: ['DIMLINEAR', 'TEXT'],
-    samoAutocad: ['DIMSTYLE', 'HATCH', 'BLOCK', 'INSERT'],
+    uvodi: ['DIMLINEAR', 'TEXT', 'HATCH'],
+    samoAutocad: ['DIMSTYLE', 'BLOCK', 'INSERT'],
   },
   {
     n: 5, tema: 'Kruzni oblici, list i predaja',
@@ -6665,6 +7142,8 @@ const KT = require('./kote');
 const KOTA = require('../core/kota');
 const KUR = require('../katalog/kurikulum');
 const PSVT = require('../katalog/psvt.js');
+const SR = require('../core/srafura');
+const SLB = require('../katalog/slobodno');
 
 const FORMAT = 'cadpack/1';
 
@@ -6784,6 +7263,7 @@ const SLOJEVI = {
   OSE: { name: 'OSE', color: 1, linetype: 'CENTER', lineweight: 18 },   // crvena, crta-tacka (DXF dobija LTYPE tabelu sa CENTER)
   KOTE: { name: 'KOTE', color: 3, linetype: 'CONTINUOUS', lineweight: 18 },   // zelena, kao u tests/acad2025/kote.scr
   TEKST: { name: 'TEKST', color: 7, linetype: 'CONTINUOUS', lineweight: 25 },   // F67: TEXT (DT) iz studija
+  SRAFURA: { name: 'SRAFURA', color: 8, linetype: 'CONTINUOUS', lineweight: 18 },   // HATCH iz studija, razlozen (R12)
 };
 
 /** Slojevi DXF-a: 0, VIDLJIVE i NEVIDLJIVE uvek; OSE i KOTE samo kad crtez ima nesto na njima
@@ -6793,6 +7273,7 @@ function slojeviZa(ent) {
   if (ent.some((e) => e.layer === 'OSE')) s.OSE = SLOJEVI.OSE;
   if (ent.some((e) => e.layer === 'KOTE')) s.KOTE = SLOJEVI.KOTE;
   if (ent.some((e) => e.layer === 'TEKST')) s.TEKST = SLOJEVI.TEKST;
+  if (ent.some((e) => e.layer === 'SRAFURA')) s.SRAFURA = SLOJEVI.SRAFURA;
   return s;
 }
 
@@ -6801,6 +7282,16 @@ const CRTEZ = { LINE: 'linija', CIRCLE: 'krugova', ARC: 'lukova' };
 const uCrtezu = (e) => !!(e && CRTEZ[e.type] && (e.type === 'LINE' ? e.p1 && e.p2 : e.center && typeof e.r === 'number'));
 /** F67: tekst (TEXT, DT) ide u DXF i na list za stampu; ne ocenjuje se i ne ulazi u crtez.json. */
 const jeTekst = (e) => !!(e && e.type === 'TEXT' && e.p1 && Number.isFinite(e.p1.x) && Number.isFinite(e.p1.y) && String(e.text || '').trim());
+/** HATCH: ide u DXF (razlozen) i na list za stampu; ne ocenjuje se i ne ulazi u crtez.json. */
+const jeSrafura = (e) => !!(e && e.type === 'HATCH' && Array.isArray(e.petlje) && e.petlje.length && e.petlje.every((pe) => Array.isArray(pe) && pe.length > 2));
+/**
+ * Srafura za DXF R12 (nema objekta HATCH): kao posle EXPLODE u AutoCAD-u. Puna popuna su SOLID cetvorouglovi
+ * (trapezi), uzorak su LINE duzi; sve na sloju SRAFURA. Granica: u AutoCAD-u to nije jedan objekat srafure.
+ */
+function razlozenaSrafura(h) {
+  if (h.obrazac === 'SOLID') return SR.trapezi(h.petlje).map((q) => ({ type: 'SOLID', layer: 'SRAFURA', tacke: [q[0], q[1], q[3], q[2]] }));
+  return SR.linijeUzorka(h).duzi.map(([p1, p2]) => ({ type: 'LINE', layer: 'SRAFURA', p1, p2 }));
+}
 /** Objekat za DXF: samo geometrija i sloj (kota: tacke definicije, vrsta, ugao i tekst). */
 function uDxf(e) {
   if (e.type === 'DIMENSION') {
@@ -6846,18 +7337,19 @@ function zaglavljePaketa(indeks, vezbaId, ime) {
  */
 function dxfCrteza(u) {
   const ent = (u.ent || []).filter(uCrtezu), kote = (u.ent || []).filter(jeKota), tekst = (u.ent || []).filter(jeTekst);
+  const srafure = (u.ent || []).filter(jeSrafura).flatMap(razlozenaSrafura);
   const zaglavlje = zaglavljePaketa(String(u.indeks || '').trim() || 'primer', u.vezba, u.ime);
   if (u.razmeraZaglavlja > 1) zaglavlje.razmera = u.razmeraZaglavlja;
   return DXF.entitiesToDxf({
-    entities: [...ent, ...kote, ...tekst].map(uDxf),
-    layers: slojeviZa([...ent, ...kote, ...tekst]),
+    entities: [...srafure, ...[...ent, ...kote, ...tekst].map(uDxf)],
+    layers: slojeviZa([...ent, ...kote, ...tekst, ...srafure]),
     zaglavlje,
     jedinice: u.jedinice || RV.jedinicaVezbe(u.vezba),
   });
 }
 
 /** F65: objekti koji idu u DXF i na list za stampu (isto pravilo kao crtez predaje). */
-const zaIzlaz = (ent) => (ent || []).filter((e) => uCrtezu(e) || jeKota(e) || jeTekst(e));
+const zaIzlaz = (ent) => (ent || []).filter((e) => uCrtezu(e) || jeKota(e) || jeTekst(e) || jeSrafura(e));
 
 // ------------------------------------------------------------ sastavi
 /**
@@ -6884,6 +7376,7 @@ function nedelja0Manifest(n0) {
  * @returns {{ime:string, tekst:string, paket:object}}
  */
 function sastavi(ulaz) {
+  if (SLB.jeZadatakBezOcene(ulaz.vezba)) return sastaviBezOcene(ulaz);
   const indeks = String(ulaz.indeks || '').trim();
   const oc = ocekivanoZa(ulaz.vezba, indeks);
   if (!indeks) throw new Error('cadpack: nema indeksa');
@@ -6918,6 +7411,96 @@ function sastavi(ulaz) {
   };
   const paket = { format: FORMAT, manifest, manifest_sha256: sha256(kanonski(manifest)), delovi };
   return { ime: `cadlab-${bezbednoIme(indeks)}-${oc.v.id}.cadpack`, tekst: JSON.stringify(paket, null, 1), paket };
+}
+
+
+// ------------------------------------------------------------ F70: zadatak bez automatske ocene (V21) i prilog iz svog CAD-a
+/** Najveci prilog (bajtova): server prima .cadpack do 4 MB, a base64 uvecava fajl za trecinu. */
+const MAKS_PRILOG = 2900000;
+/** Fajlovi iz sopstvenog CAD-a: nastavak, MIME i prepoznavanje po prvim bajtovima (ne veruje se samo nastavku). */
+const PRILOZI = Object.freeze({
+  pdf: { mime: 'application/pdf', opis: 'PDF', prepoznaj: (b) => b.length > 4 && String.fromCharCode(b[0], b[1], b[2], b[3], b[4]) === '%PDF-' },
+  dwg: { mime: 'image/vnd.dwg', opis: 'DWG (AutoCAD)', prepoznaj: (b) => b.length > 6 && String.fromCharCode(b[0], b[1], b[2], b[3]) === 'AC10' },
+  dxf: { mime: 'image/vnd.dxf', opis: 'DXF', prepoznaj: (b) => /\bSECTION\b/.test(String.fromCharCode.apply(null, Array.from(b.subarray(0, Math.min(b.length, 4096))))) },
+});
+function uBase64(b) {
+  if (typeof Buffer !== 'undefined') return Buffer.from(b.buffer, b.byteOffset, b.byteLength).toString('base64');
+  let s = '';
+  for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+function izBase64(t) {
+  if (typeof Buffer !== 'undefined') return Uint8Array.from(Buffer.from(String(t), 'base64'));
+  const s = atob(String(t)), b = new Uint8Array(s.length);
+  for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i);
+  return b;
+}
+/**
+ * Provera fajla pre pakovanja: nastavak .pdf/.dwg/.dxf, sadrzaj odgovara nastavku, velicina do MAKS_PRILOG.
+ * @returns {{ok:true, vrsta:string, mime:string} | {ok:false, poruka:string}}
+ */
+function proveriPrilog(ime, bajtovi) {
+  const m = /\.([a-z0-9]+)$/i.exec(String(ime || '')), vrsta = m ? m[1].toLowerCase() : '';
+  const d = PRILOZI[vrsta];
+  if (!d) return { ok: false, poruka: 'Predaje se PDF, DWG ili DXF fajl (nastavak .pdf, .dwg ili .dxf).' };
+  if (!bajtovi || !bajtovi.length) return { ok: false, poruka: 'Fajl je prazan.' };
+  if (bajtovi.length > MAKS_PRILOG) return { ok: false, poruka: `Fajl ima ${(bajtovi.length / 1048576).toFixed(1)} MB, a prima se do ${(MAKS_PRILOG / 1048576).toFixed(1)} MB. Sačuvaj PDF bez slika ili pošalji DWG; ako ne ide, pošalji fajl mejlom.` };
+  if (!d.prepoznaj(bajtovi)) return { ok: false, poruka: `Fajl nema sadržaj ${d.opis} fajla, iako se tako zove. Sačuvaj ga ponovo iz svog programa.` };
+  return { ok: true, vrsta, mime: d.mime };
+}
+
+/**
+ * .cadpack zadatka bez automatske ocene (V21). Dva oblika:
+ *  - crtez iz Studija: crtez.json (linije, krugovi, lukovi, kote), crtez.dxf (i srafura i tekst), dnevnik.jsonl;
+ *    manifest.sadrzaj nosi broj linija i povrsine srafura u m² (pomoc profesoru, ne ocena);
+ *  - prilog iz svog CAD-a (ulaz.prilog = {ime, bajtovi}): prilog.b64 + manifest.prilog {ime, vrsta, mime, bajtova, sha256}
+ *    gde je sha256 otisak samog fajla (proveri() ga dekodira i ponovo racuna).
+ * Server Urbanog zurnala prima ga kao svaki .cadpack (vezba V + dve cifre, indeks, delovi, manifest_sha256).
+ */
+function sastaviBezOcene(ulaz) {
+  const indeks = String(ulaz.indeks || '').trim();
+  const v = SLB.nadjiSlobodan(ulaz.vezba);
+  if (!indeks) throw new Error('cadpack: nema indeksa');
+  if (!v || !v.predaja) throw new Error('cadpack: nije zadatak za predaju ' + ulaz.vezba);
+  let delovi, MIME, dodatak;
+  if (ulaz.prilog) {
+    const b = ulaz.prilog.bajtovi instanceof Uint8Array ? ulaz.prilog.bajtovi : Uint8Array.from(ulaz.prilog.bajtovi || []);
+    const pr = proveriPrilog(ulaz.prilog.ime, b);
+    if (!pr.ok) throw new Error(pr.poruka);
+    const ime = String(ulaz.prilog.ime).split(/[\\/]/).pop().slice(-120);
+    delovi = { 'prilog.b64': uBase64(b) };
+    MIME = { 'prilog.b64': 'text/plain' };
+    dodatak = { prilog: { ime, vrsta: pr.vrsta, mime: pr.mime, bajtova: b.length, sha256: sha256(b) } };
+  } else {
+    const ent = (ulaz.ent || []).filter(uCrtezu), kote = (ulaz.ent || []).filter(jeKota), srafure = (ulaz.ent || []).filter(jeSrafura);
+    const zaglavlje = zaglavljePaketa(indeks, v.id, ulaz.ime);
+    if (v.razmeraZaglavlja > 1) zaglavlje.razmera = v.razmeraZaglavlja;
+    delovi = {
+      'crtez.json': JSON.stringify({ format: 'cadlab-crtez/1', jedinice: v.jedinica, zaglavlje, entiteti: kote.length ? [...ent, ...kote] : ent }),
+      'crtez.dxf': dxfCrteza({ ent: ulaz.ent, indeks, vezba: v.id, ime: ulaz.ime, jedinice: v.jedinica, razmeraZaglavlja: v.razmeraZaglavlja }),
+      'dnevnik.jsonl': String(ulaz.dnevnik || ''),
+    };
+    MIME = { 'crtez.json': 'application/json', 'crtez.dxf': 'image/vnd.dxf', 'dnevnik.jsonl': 'application/x-ndjson' };
+    const n = poTipu(ent);
+    dodatak = { sadrzaj: { linija: n.LINE || 0, ...(n.CIRCLE ? { krugova: n.CIRCLE } : {}), ...(n.ARC ? { lukova: n.ARC } : {}), ...(kote.length ? { kota: kote.length } : {}),
+      srafura: srafure.length, srafure_m2: srafure.map((h) => +SR.uKvadratneMetre(SR.povrsina(h.petlje), v.jedinica).toFixed(2)),
+      spoljne_konture_m2: srafure.map((h) => +SR.uKvadratneMetre(Math.abs(SR.povrsinaSa(h.petlje[0])), v.jedinica).toFixed(2)) } };
+  }
+  const manifest = {
+    format: FORMAT,
+    alat: ulaz.alat || 'cad-lab studio 0.1',
+    indeks, kljuc_indeksa: P.kljucIndeksa(indeks),
+    vezba: v.id, nivo: v.nivo, parametri: {},
+    kreirano: ulaz.kreirano || new Date().toISOString(),
+    sesija: ulaz.sesija || null,
+    ocena_studija: null,
+    bez_ocene: true,
+    ...dodatak,
+    delovi: Object.keys(delovi).map((ime) => ({ ime, mime: MIME[ime], bajtova: utf8(delovi[ime]).length, sha256: sha256(delovi[ime]) })),
+  };
+  const paket = { format: FORMAT, manifest, manifest_sha256: sha256(kanonski(manifest)), delovi };
+  const sufiks = dodatak.prilog ? '-' + dodatak.prilog.vrsta : '';
+  return { ime: `cadlab-${bezbednoIme(indeks)}-${v.id}${sufiks}.cadpack`, tekst: JSON.stringify(paket, null, 1), paket };
 }
 
 // ------------------------------------------------------------ proveri
@@ -6997,6 +7580,30 @@ function proveri(tekst) {
     if (sha256(s) !== d.sha256) greske.push(`SHA-256 se ne slaze: ${d.ime}`);
     if (utf8(s).length !== d.bajtova) greske.push(`broj bajtova se ne slaze: ${d.ime}`);
   }
+  // F70: zadatak bez automatske ocene (V21): prilog iz svog CAD-a se dekodira i proverava otiskom; crtez iz Studija
+  // prolazi iste provere celovitosti kao vezbe, ali se ne ocenjuje
+  if (m.bez_ocene || SLB.jeZadatakBezOcene(m.vezba)) {
+    izv.bez_ocene = true;
+    if (!SLB.jeZadatakBezOcene(m.vezba)) greske.push(`vezba ${m.vezba} nije zadatak bez ocene`);
+    if (m.prilog) {
+      const p = m.prilog;
+      let b = null;
+      try { b = izBase64(pk.delovi['prilog.b64'] || ''); } catch (_) { greske.push('prilog.b64 nije citljiv'); }
+      if (b) {
+        if (b.length !== p.bajtova) greske.push(`prilog: ${b.length} bajtova, manifest kaze ${p.bajtova}`);
+        if (sha256(b) !== p.sha256) greske.push('prilog: SHA-256 fajla se ne slaze sa manifestom');
+        const pr = proveriPrilog(p.ime, b);
+        if (!pr.ok) greske.push('prilog: ' + pr.poruka);
+      }
+      izv.prilog = { ime: p.ime, vrsta: p.vrsta, bajtova: p.bajtova, sha256: p.sha256 };
+      izv.bajtoviPriloga = b;
+      upozorenja.push(`zadatak bez automatske ocene: prilog ${p.vrsta ? p.vrsta.toUpperCase() : ''} iz sopstvenog CAD-a (${p.ime}), pregleda profesor`);
+      izv.ispravan = greske.length === 0;
+      return izv;
+    }
+    upozorenja.push('zadatak bez automatske ocene: crtez iz Studija, pregleda profesor');
+    izv.sadrzaj = m.sadrzaj || null;
+  }
   // crtez
   let sve = [], kote = [], zagJson = null;
   try {
@@ -7011,7 +7618,7 @@ function proveri(tekst) {
     const doc = DXF.parseDxfDoc(pk.delovi['crtez.dxf'] || '');
     const dx = doc.entities;
     koteDxf = dx.filter(jeKota);
-    const nDxf = poTipu(dx), nJson = poTipu(sve);
+    const nDxf = poTipu(dx.filter((e) => e.layer !== 'SRAFURA')), nJson = poTipu(sve);   // F70: razlozena srafura nije crtez
     for (const [tip, ime] of Object.entries(CRTEZ)) {
       if ((nDxf[tip] || 0) !== (nJson[tip] || 0)) greske.push(`DXF ima ${nDxf[tip] || 0} ${ime}, crtez.json ${nJson[tip] || 0}`);
     }
@@ -7046,7 +7653,8 @@ function proveri(tekst) {
     const st = ocekivanoZa(m.vezba, m.indeks || '', { doslovno: true });
     if (st && kanonski(st.parametri) === kanonski(m.parametri)) { oc = st; staroSeme = { doslovno: true }; upozorenja.push('zadatak po zapisu indeksa (predaja pre 07.12.2026): mere su one koje je student tada dobio'); }
   }
-  if (!oc) greske.push('nepoznata vezba ' + m.vezba);
+  if (izv.bez_ocene) { /* F70: nema automatske ocene */ }
+  else if (!oc) greske.push('nepoznata vezba ' + m.vezba);
   else {
     if (kanonski(oc.parametri) !== kanonski(m.parametri)) greske.push('parametri ne odgovaraju indeksu (crtano za drugi indeks?)');
     const r = G.oceni(oc.pogledi, predatoIzEntiteta(sve));   // linije, krugovi i lukovi, kao u studiju
@@ -7078,7 +7686,7 @@ function proveri(tekst) {
   return izv;
 }
 
-module.exports = { dxfCrteza, zaIzlaz, jeTekst, FORMAT, sha256, kanonski, sastavi, proveri, nedelja0Manifest, predatoIzEntiteta, ocekivanoZa, oceniKoteStudija, jeKota, NEDELJA_KOTA, utf8, zaglavljePaketa };
+module.exports = { dxfCrteza, zaIzlaz, jeTekst, jeSrafura, razlozenaSrafura, MAKS_PRILOG, PRILOZI, proveriPrilog, sastaviBezOcene, uBase64, izBase64, FORMAT, sha256, kanonski, sastavi, proveri, nedelja0Manifest, predatoIzEntiteta, ocekivanoZa, oceniKoteStudija, jeKota, NEDELJA_KOTA, utf8, zaglavljePaketa };
 
 };
   defs["predaja/rasturene.js"] = function (module, exports, require) {

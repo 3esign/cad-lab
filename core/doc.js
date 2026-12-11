@@ -9,6 +9,7 @@ const {
   lineLineIntersect, lineCircleIntersect, circleCircleIntersect, krugKrozTriTacke,
 } = require('./geom');
 const KOTA = require('./kota');
+const SR = require('./srafura');
 
 /** Kota (DIMENSION) kao duzi: pomocne i kotna linija i ivice strelica (izbor i crtanje; OSNAP i presek je ne vide). */
 function duziKote(e) {
@@ -226,6 +227,15 @@ function closestPointOn(e, p) {
       }
       return best;
     }
+    case 'HATCH': {   // klik unutar srafure je pogadja (rastojanje 0), inace najbliza tacka granice
+      if (SR.uSrafuri(e, p)) return { x: p.x, y: p.y };
+      let best = null, bd = Infinity;
+      for (const [a, b] of SR.iviceOd(e.petlje || [])) {
+        const q = najblizaNaDuzi(p, a, b), d = V.dist(q, p);
+        if (d < bd) { bd = d; best = q; }
+      }
+      return best;
+    }
     case 'TEXT': {   // F67: klik u okvir teksta ga pogadja (rastojanje 0), inace najbliza tacka ivice okvira
       if (uTekstu(e, p)) return { x: p.x, y: p.y };
       let best = null, bd = Infinity;
@@ -324,6 +334,7 @@ function preslikaj(e, T) {
       break;
     }
     case 'DIMENSION': return KOTA.preslikajKotu(e, f);
+    case 'HATCH': return SR.preslikajSrafuru(e, f, det, Math.atan2(T[2], T[0]), skala);
     case 'TEXT': {   // F67: rotacija i niz okrecu tekst; ogledalo pomera pocetak, a tekst ostaje citljiv (MIRRTEXT = 0)
       k.p1 = f(e.p1);
       if (det >= 0) { const r = normAngle((e.rotation || 0) + Math.atan2(T[2], T[0])); k.rotation = r < 1e-12 || r > 2 * Math.PI - 1e-12 ? 0 : r; }
@@ -367,6 +378,7 @@ function segmentiUOkviru(e, okvir = VELIKI_OKVIR) {
   if (e.type === 'CIRCLE' || e.type === 'ARC') return tetive(e, okvir);
   if (e.type === 'DIMENSION') return duziKote(e);
   if (e.type === 'TEXT') return iviceTeksta(e);   // okvir teksta: isticanje i pregled pomeranja
+  if (e.type === 'HATCH') return SR.iviceOd(e.petlje || []);   // granica srafure: isticanje i pregled pomeranja
   if (!beskonacan(e)) return segmenti(e);
   let [t0, t1] = OPSEG_PRAVE[e.type];
   const d = V.sub(e.p2, e.p1);
@@ -390,6 +402,7 @@ function tackeObuhvata(e) {
     }
     case 'DIMENSION': return duziKote(e).flat();
     case 'TEXT': return okvirTeksta(e);      // ceo tekst mora biti u prozoru (Window), kao u AutoCAD-u
+    case 'HATCH': return (e.petlje && e.petlje[0]) || null;   // spoljna granica srafure
     case 'RAY':
     case 'XLINE': return null;               // beskonacni: nikad ceo u prozoru
     default: return e.p1 ? [e.p1] : null;   // POINT
@@ -409,6 +422,7 @@ function uProzoru(e, a, b, presecanje) {
   const ivice = { type: 'LWPOLYLINE', closed: true, vertices: [{ x: o.minx, y: o.miny }, { x: o.maxx, y: o.miny }, { x: o.maxx, y: o.maxy }, { x: o.minx, y: o.maxy }] };
   if (e.type === 'DIMENSION') return duziKote(e).some(([p1, p2]) => intersectPair({ type: 'LINE', p1, p2 }, ivice).length > 0);
   if (e.type === 'TEXT') return iviceTeksta(e).some(([p1, p2]) => intersectPair({ type: 'LINE', p1, p2 }, ivice).length > 0) || uTekstu(e, a);
+  if (e.type === 'HATCH') return SR.iviceOd(e.petlje || []).some(([p1, p2]) => intersectPair({ type: 'LINE', p1, p2 }, ivice).length > 0) || SR.uSrafuri(e, a);
   return intersectPair(e, ivice).length > 0;
 }
 

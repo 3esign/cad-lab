@@ -121,7 +121,8 @@ test('f66 studio: prekidac u dijalogu, pamti se, Extents bez zaglavlja, poruka z
   assert.match(app, /const ST_KLJUC_ZAGLAVLJA = 'cadlab\.stampa\.zaglavlje';/);
   assert.match(app, /zaglavlje: localStorage\.getItem\(ST_KLJUC_ZAGLAVLJA\) !== '0'/);   // podrazumevano ukljuceno
   assert.match(app, /upisi\(ST_KLJUC_ZAGLAVLJA, da \? '1' : '0'\)/);
-  assert.match(app, /ST\.predlog\(ST\.obuhvat\(izlaz\(\)\), jedinica\(\), ST_IZBOR\.zaglavlje\)/);
+  // F70: predlog se racuna i za izabran papir (A4 ili A3); Extents i zaglavlje ostaju isti argumenti
+  assert.match(app, /ST\.predlog\(ST\.obuhvat\(izlaz\(\)\), jedinica\(\), ST_IZBOR\.zaglavlje, ST_IZBOR\.format\)/);
   assert.doesNotMatch(app, /ST\.obuhvat\(izlaz\(\), zaglavljeStudija\(\)\)/);
   assert.match(app, /Crtež je prazan\. Nacrtaj nešto ili pritisni Zum E da vidiš šta je na platnu\./);
 });
