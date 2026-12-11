@@ -22,6 +22,7 @@
   function prikaziPrijavu() {
     const p = procitajPrijavu();
     $('vecPrijavljen').hidden = !p;
+    $('z1Otvori').href = './?' + (p ? 'indeks=' + enc(p.indeks) + '&' : '') + 'vezba=V21';   // F74: Zadatak 1 pod indeksom prijave
     if (!p) return;
     $('prijavaOpis').textContent = `Tim ${p.tim} · indeks ${p.indeks}. Predaje iz studija na ovom uređaju idu profesoru pod ovim indeksom.`;
     $('nastavi').href = linkStudija(p.indeks);

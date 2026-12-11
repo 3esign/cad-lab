@@ -7,13 +7,14 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2314181f'/%3E%3Cpath d='M7 25V11h10v6h8v8z' fill='none' stroke='%234fb3ff' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E">
 <meta name="theme-color" content="#14181f">
 <title>cad-lab studio · tri projekcije</title>
-<link rel="stylesheet" href="studio.css?v=b89ff826a9">
+<link rel="stylesheet" href="studio.css?v=382eb2ea0c">
 </head>
 <body class="studio">
 <noscript><p style="padding:16px">cad-lab studio radi samo sa uključenim JavaScript-om. Uključi ga u podešavanjima pregledača, pa osveži stranicu.</p></noscript>
 <header class="traka">
   <strong class="logo">cad-lab</strong>
   <label class="polje" title="Broj/godina, npr. 125/26. Od indeksa zavise mere zadatka.">Indeks <input id="indeks" value="primer" autocomplete="off" spellcheck="false" size="10" placeholder="125/26"></label>
+  <button id="btnZadatak1" class="dugme zadatak1" title="Zadatak 1 · Vikendica, tri osnove: rok ponedeljak 14.12.2026. u ponoć. Šta se crta i kako se predaje.">Zadatak 1</button>
   <label class="polje">Vežba <select id="vezba"></select></label>
   <button id="btnZadatak" class="dugme" aria-pressed="true">Zadatak</button>
   <button id="btnProveri" class="dugme naglasak">Proveri</button>
@@ -315,6 +316,30 @@
   </div>
 </dialog>
 
+<dialog id="zadatak1Dlg" class="dlg" aria-labelledby="zadatak1Naslov">
+  <h2 id="zadatak1Naslov">Zadatak 1 · Vikendica: tri osnove</h2>
+  <p class="zadatak1-rok"><b>Predaja online do ponedeljka 14.12.2026. u ponoć.</b></p>
+  <ul class="kako-lista">
+    <li><b>Šta crtaš:</b> tri različite osnove vikendice, odnosno tri različita idejna rešenja, na listu A4 u razmeri 1:100.</li>
+    <li><b>Vikendica ima 40 m² unutrašnjeg prostora.</b> Trem, terasu i slično možeš dodati po slobodnom izboru. Lokacija nije bitna: biraš je sam.</li>
+    <li><b>Poenta:</b> da savladaš rad u AutoCAD-u, odnosno da digitalno nacrtaš i odštampaš jednostavan projekat. Koristi što više alata i komandi: neka se na crtežima vidi da si koristio veći broj alata.</li>
+  </ul>
+  <h3>Kako se predaje</h3>
+  <ol class="kako-lista">
+    <li><b>Prijavi se QR kodom svog tima</b> i upiši indeks (dugme <b>Prijava</b>). Bez prijave predaja ne stiže profesoru.</li>
+    <li><b>Crtaš u Studiju:</b> klikni <b>Crtaj Zadatak 1</b>. Crta se u centimetrima: zid od 8 m kucaš kao <code>800</code>. Kad završiš: <b>Predaja → Pošalji profesoru</b> i sačekaj „✓ Primljeno“.</li>
+    <li><b>Crtaš u AutoCAD-u:</b> sačuvaj rad kao DWG, DXF ili PDF. Klikni <b>Predaj fajl iz AutoCAD-a</b>, pa u delu <b>Fajl iz svog CAD-a</b> izaberi fajl i klikni <b>Pošalji fajl profesoru</b>.</li>
+    <li>Možeš slati više puta; važi poslednja predaja. Rad pregleda profesor; dugme Proveri ovaj zadatak ne ocenjuje.</li>
+  </ol>
+  <div class="dlg-dugmad">
+    <button id="z1Crtaj" class="dugme naglasak">Crtaj Zadatak 1</button>
+    <button id="z1Fajl" class="dugme">Predaj fajl iz AutoCAD-a</button>
+    <a id="z1Prijava" class="dugme" href="ulaz.html?vezba=V21">Prijava QR kodom</a>
+    <a id="z1Uputstvo" class="dugme" href="uputstvo.html#v21" target="_blank" rel="noopener">Uputstvo za predaju</a>
+    <button id="zatvoriZadatak1" class="dugme">Zatvori</button>
+  </div>
+</dialog>
+
 <dialog id="kakoDlg" class="dlg">
   <h2>Uputstvo — kako se radi u Studiju</h2>
   <ol class="kako-lista">
@@ -369,7 +394,7 @@
 </dialog>
 
 <div id="listZaStampu" class="list-za-stampu" aria-hidden="true"></div>
-<script src="cadlab.bundle.js?v=b89ff826a9"></script>
-<script src="app.js?v=b89ff826a9"></script>
+<script src="cadlab.bundle.js?v=382eb2ea0c"></script>
+<script src="app.js?v=382eb2ea0c"></script>
 </body>
 </html>

@@ -5970,14 +5970,15 @@ const SLOBODNI = Object.freeze([
  */
 const ZADACI = Object.freeze([
   Object.freeze({
-    id: 'V21', naziv: 'Vikendica: tri varijante osnove (predaja, bez automatske ocene)', slobodan: true, predaja: true, ravna: true,
+    id: 'V21', naziv: 'Zadatak 1 · Vikendica: tri varijante osnove (predaja do 14.12.)', slobodan: true, predaja: true, ravna: true,
     jedinica: 'cm', razmeraZaglavlja: 10, nivo: 1, rok: '2026-12-14',
-    cilj: 'Zadatak za ponedeljak 14.12: na listu A4 tri varijante osnove vikendice, tri idejna rešenja pre razrade, u razmeri 1:100. '
-      + 'Osnova je 40 m², bez terasa, tremova i drugih spoljnih površina; vikendica može biti višespratna. '
+    cilj: 'Zadatak 1, predaja do ponedeljka 14.12.2026. u ponoć: na listu A4 tri varijante osnove vikendice, tri idejna rešenja pre razrade, u razmeri 1:100. '
+      + 'Vikendica ima 40 m² unutrašnjeg prostora; trem, terasa i slično mogu se dodati po slobodnom izboru. Lokaciju biraš sam. Vikendica može biti višespratna. '
+      + 'Poenta je da savladaš rad u AutoCAD-u: koristi što više alata i komandi, neka se na crtežima vidi da si koristio veći broj alata. '
       + 'Crtaš u cm (zid od 8 m kucaš kao 800). Površinu možeš da proveriš šrafurom (HATCH): klik u zid ispiše i površinu spoljne konture. '
       + 'Predaja: Pošalji profesoru (crtež iz Studija) ili Predaj fajl iz svog CAD-a (PDF, DWG ili DXF). Konačna verzija ide na A3.',
     komande: KOMANDE, prikaz: [-100, -700, 2800, 1300],
-    poruka: 'V21 · Vikendica, tri varijante: crtaš u cm, list A4 u 1:100. Predaja ide profesoru; automatske ocene nema.',
+    poruka: 'Zadatak 1 · Vikendica, tri varijante: crtaš u cm, list A4 u 1:100, predaja do 14.12. u ponoć. Rad pregleda profesor; automatske ocene nema.',
   }),
 ]);
 

@@ -203,11 +203,14 @@ const SLB = require('../katalog/slobodno');
 const fs = require('fs'), path = require('path');
 const procitaj = (rel) => fs.readFileSync(path.join(__dirname, '..', rel), 'utf8').replace(/\r\n/g, '\n');
 
-test('V21: Semirov zadatak (A4, tri varijante, 40 m² bez terasa i tremova, višespratna), cm, predaje se bez ocene', () => {
+test('V21: Semirov zadatak (mejl 11.12: A4, tri varijante, 40 m² unutrašnjeg prostora, trem i terasa po izboru, rok 14.12. u ponoć), cm, predaje se bez ocene', () => {
   const v = SLB.nadjiSlobodan('v21');
   assert.ok(v && v.predaja && v.slobodan && v.jedinica === 'cm');
   assert.ok(SLB.jeZadatakBezOcene('V21') && !SLB.jeZadatakBezOcene('SLOBODNO-CM') && !SLB.jeZadatakBezOcene('V20'));
-  for (const deo of ['A4', 'tri varijante osnove vikendice', 'tri idejna rešenja pre razrade', '40 m²', 'bez terasa, tremova i drugih spoljnih površina', 'može biti višespratna', '1:100']) assert.ok(v.cilj.includes(deo), deo);
+  for (const deo of ['A4', 'tri varijante osnove vikendice', 'tri idejna rešenja pre razrade', '40 m² unutrašnjeg prostora', 'trem, terasa i slično mogu se dodati po slobodnom izboru', 'Lokaciju biraš sam', 'do ponedeljka 14.12.2026. u ponoć', 'koristi što više alata', '1:100']) assert.ok(v.cilj.includes(deo), deo);
+  // F74: stari tekst (bez terasa i tremova) je zamenjen Semirovim mejlom i ne sme da se vrati
+  assert.ok(!/bez terasa/.test(v.cilj), 'stari tekst: bez terasa');
+  assert.ok(v.naziv.startsWith('Zadatak 1 · Vikendica'), v.naziv);
   assert.ok(v.komande.includes('HATCH') && v.komande.includes('TEXT'));
 });
 

@@ -213,6 +213,12 @@ body.vuce-panel, body.vuce-panel * { cursor: col-resize !important; user-select:
 .dlg h2 { margin: 0 0 10px; font-size: 19px; }
 .dlg pre { max-height: 40vh; overflow: auto; background: var(--poz); padding: 8px; font-size: 11px; white-space: pre-wrap; word-break: break-all; }
 .dlg-dugmad { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
+/* F74: dugme i obavestenje Zadatak 1 (vikendica, rok 14.12.) */
+.traka .dugme.zadatak1 { border-color: var(--zuto); color: var(--zuto); font-weight: 600; }
+.zadatak1-rok { margin: 4px 0 8px; padding: 6px 10px; border-left: 3px solid var(--zuto); background: rgba(255, 209, 102, .08); border-radius: 0 6px 6px 0; }
+#zadatak1Dlg { padding-bottom: 0; }
+#zadatak1Dlg .dlg-dugmad { position: sticky; bottom: 0; background: var(--panel); padding: 8px 0 12px; flex-wrap: wrap; }
+#zadatak1Dlg .dlg-dugmad .dugme { justify-content: center; text-align: center; }
 /* F41: uputstvo za rad i obavestenje o indeksu */
 .dlg h3 { margin: 12px 0 6px; font-size: 16px; }
 .kako-lista { margin: 0 0 10px; padding-left: 22px; font-size: 14px; line-height: 1.45; }
@@ -433,7 +439,7 @@ a.dugme { text-decoration: none; display: inline-flex; align-items: center; colo
   body.stampa .list-za-stampu svg[data-orijentacija="polozeno"] { width: 297mm; height: 210mm; }
 }
 /* F65: dugme Štampa A4 u traci; izbor vezbe uzi da traka na 1280-1366 px ostane u jednom redu (pun naziv je u opisu i u listi) */
-@media (min-width: 761px) { #vezba { max-width: 200px; text-overflow: ellipsis; } }
+@media (min-width: 761px) { #vezba { max-width: 120px; text-overflow: ellipsis; } }   /* F74: 200 -> 120 px, da Zadatak 1 stane u jedan red na 1280 */
 #stampaDlg .dlg-dugmad { position: sticky; bottom: 0; background: var(--panel); padding: 8px 0 12px; }
 
 /* F70: fajl iz svog CAD-a (zadatak bez ocene, V21) */

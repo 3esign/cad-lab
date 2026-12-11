@@ -1301,6 +1301,15 @@
   $('btnPsvt').onclick = () => { psvtRenderuj(); $('psvtDlg').showModal(); };
   $('zatvoriPsvt').onclick = () => $('psvtDlg').close();
   $('btnKako').onclick = () => $('kakoDlg').showModal();
+  // F74: Zadatak 1 (V21, vikendica): obavestenje iz Semirovog mejla 11.12.2026, prelaz na V21 i predaja fajla iz AutoCAD-a
+  const naZadatak1 = () => { if (S.vezba !== 'V21') { selV.value = 'V21'; selV.dispatchEvent(new Event('change')); } };
+  $('btnZadatak1').onclick = () => {
+    $('z1Prijava').href = 'ulaz.html?' + (S.indeks && S.indeks !== 'primer' ? 'indeks=' + encodeURIComponent(S.indeks.trim()) + '&' : '') + 'vezba=V21';
+    $('zadatak1Dlg').showModal();
+  };
+  $('z1Crtaj').onclick = () => { naZadatak1(); $('zadatak1Dlg').close(); };
+  $('z1Fajl').onclick = () => { naZadatak1(); $('zadatak1Dlg').close(); $('btnDnevnik').click(); };
+  $('zatvoriZadatak1').onclick = () => $('zadatak1Dlg').close();
   $('zatvoriKako').onclick = () => $('kakoDlg').close();
   $('btnUputstva').onclick = () => $('uputstvaDlg').showModal();
   $('zatvoriUputstva').onclick = () => $('uputstvaDlg').close();
