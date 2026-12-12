@@ -167,6 +167,7 @@ const OBJASNJENJA = Object.freeze({
       'Osnova: `REC` za ploču.',
       '`CHA` ↵ (CHAMFER), `D` ↵, dužina reza ↵, i još jednom ↵ da druga dužina bude ista. Iste dužine daju 45°. Klikni dve ivice koje se sustižu u uglu, pa ponovi za drugi prednji ugao.',
       'Spreda se kosa ploha vidi kao uzan pravougaonik, pa prednji izgled dobija dve uspravne linije. Bočni izgled dobija jednu.',
+      'Oznaka zakošenja: na crtežu zadatka piše npr. `2×15×45°`. To znači dva ugla, rez od 15 i ugao 45°. Kotiraj kosu liniju sa `DLI` ↵, oba kraja uhvati sa OSNAP i kotu postavi vodoravno. Izmeriće 15. Pre postavljanja izaberi Tekst i upiši `2x<>x45%%d`. Studio zameni `<>` merom, a `%%d` je znak za stepen. Ne crtaj liniju i natpis rukom, jer se linija računa kao višak.',
       PROVERI,
     ],
   },

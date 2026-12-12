@@ -52,8 +52,36 @@ function zamenaTeksta(tekst) {
   const cist = t.replace(/\\[A-Za-z][^;\\]*;/g, '').replace(/[{}]/g, '');
   const precnik = /%%c|Ø|∅|\\U\+2205/i.test(cist);   // ∅ = \U+2205 posle citanja DXF-a (core/dxf.js izUnicodeKoda)
   if (t.includes('<>')) return precnik ? { broj: null, precnik: true, tekst: t } : null;
-  const m = cist.replace(/%%[cdp]/gi, ' ').match(/-?\d+(?:[.,]\d+)?/);
-  return { broj: m ? parseFloat(m[0].replace(',', '.')) : null, precnik, tekst: t };
+  const m = meraIzOznake(cist);
+  return { broj: m === null ? null : parseFloat(m.replace(',', '.')), precnik, tekst: t };
+}
+
+const BR = '\\d+(?:[.,]\\d+)?', PUTA = '\\s*[x×*]\\s*';
+/** [n×]a×ugao°: grupa 1 je krak a (broj komada n i ugao se ne porede). */
+const ZAKOS = new RegExp(`^(?:\\d+${PUTA})?(${BR})${PUTA}${BR}\\s*°$`, 'i');
+/** Znakovi AutoCAD-a u citljiv oblik: \U+XXXX, %%c -> Ø, %%d -> °, %%p -> ±. */
+const znakovi = (t) => String(t).replace(/\\U\+([0-9A-Fa-f]{4})/g, (_, h) => String.fromCharCode(parseInt(h, 16)))
+  .replace(/%%c/gi, 'Ø').replace(/%%d/gi, '°').replace(/%%p/gi, '±').trim();
+/** Tekst kote je oznaka zakosenja ("2x15x45°", "2x<>x45%%d", "15X45°"): takva kota prvo ispunjava krak zakosenja (F77). */
+function oznakaZakosenja(tekst) {
+  const cist = String(tekst || '').replace(/\\[A-Za-z][^;\\]*;/g, '').replace(/[{}]/g, '').replace(/<>/g, '1');
+  return ZAKOS.test(znakovi(cist));
+}
+
+/**
+ * Broj iz prepisanog teksta koji treba da bude jednak izmerenoj meri (F77, 12.12.2026).
+ * Oznake sa crteza zadatka (katalog/svg.js) pocinju brojem komada, a zakosenje ima i ugao:
+ *   "2×15×45°", "2X15X45%%d", "15x45°" -> 15 (krak zakosenja; ugao i broj komada se ne porede),
+ *   "4×R8" -> 8, "2×Ø10" / "2x%%c10" -> 10 (broj komada ispred R ili Ø se preskace).
+ * Pre F77 uzet je prvi broj ("2×15×45°" -> 2), pa je tacna oznaka proglasavana laznom kotom.
+ * Ostalo kao ranije: prvi broj u tekstu ("40x20" -> 40).
+ */
+function meraIzOznake(cist) {
+  const s = znakovi(cist);
+  const zakos = s.match(ZAKOS);
+  if (zakos) return zakos[1];
+  const m = s.replace(new RegExp(`^\\d+${PUTA}(?=[RØ∅])`, 'i'), '').match(/-?\d+(?:[.,]\d+)?/);
+  return m ? m[0] : null;
 }
 
 const naDuzi = (p, a, b) => {
@@ -236,12 +264,17 @@ function oceniKote(entiteti, kontura, telo, o = {}) {
     const opis = { vrsta: VRSTE[e.kota.vrsta], mera: zaok(m), sloj: e.layer, ...(z ? { tekst: z.tekst } : {}) };
     if (!vezana(e, kontura)) { nevezane.push(opis); continue; }
     if (z && z.broj !== null && Math.abs(z.broj - m) > TOL) { lazne.push(opis); continue; }
-    dobre.push({ vrsta: e.kota.vrsta, mera: m, precnik: !!(z && z.precnik), e });
+    dobre.push({ vrsta: e.kota.vrsta, mera: m, precnik: !!(z && z.precnik), zakos: oznakaZakosenja(e.text), e });
   }
   const linijske = dobre.filter((d) => d.vrsta <= 1 && !d.precnik);
-  // svaka dobra kota ispunjava najvise jednu potrebu; Ø se prihvata i kao linearna kota sa znakom precnika
-  for (const p of potrebne) {
-    const i = dobre.findIndex((d) => Math.abs(d.mera - p.vrednost) <= TOL && (p.vrste.includes(d.vrsta) || (p.precnik && d.precnik && d.vrsta <= 1)));
+  // svaka dobra kota ispunjava najvise jednu potrebu; Ø se prihvata i kao linearna kota sa znakom precnika.
+  // F77: prvi prolaz vezuje kotu sa oznakom zakosenja (…x45°) za krak zakosenja, a ostale kote za ostale potrebe;
+  // drugi prolaz je slobodan. Bez toga kota "2x15x45°" popuni visinu 15 kad su krak i visina iste mere.
+  const zakosP = (p) => /x45°$/.test(p.oznaka);
+  for (const strogo of [true, false]) for (const p of potrebne) {
+    if (p.ispunjeno) continue;
+    const i = dobre.findIndex((d) => Math.abs(d.mera - p.vrednost) <= TOL && (p.vrste.includes(d.vrsta) || (p.precnik && d.precnik && d.vrsta <= 1))
+      && (!strogo || d.zakos === zakosP(p)));
     if (i >= 0) { p.ispunjeno = true; dobre.splice(i, 1); }
   }
   const ispunjeno = potrebne.filter((p) => p.ispunjeno).length;
@@ -273,4 +306,4 @@ function oceniKote(entiteti, kontura, telo, o = {}) {
   };
 }
 
-module.exports = { oceniKote, potrebneKote, meraKote, zamenaTeksta, naGeometriji, cvoroviOse, kotaUTelu, lanacMera, simetricno, pomocnaKota, TOL };
+module.exports = { oceniKote, potrebneKote, meraKote, zamenaTeksta, oznakaZakosenja, naGeometriji, cvoroviOse, kotaUTelu, lanacMera, simetricno, pomocnaKota, TOL };
