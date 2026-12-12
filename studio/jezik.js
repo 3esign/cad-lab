@@ -178,7 +178,8 @@ const UPITI = [
   [/^Izaberi drugu liniju$/, () => 'Select second line'],
   // TEXT (F67, izmereno u AutoCAD-u 2025 11.12): Justify/Style Studio nema, pa se ne nude
   [/^Početna tačka teksta$/, () => 'Specify start point of text'],
-  [/^Visina <(.+)>$/, (m) => `Specify height <${m[1]}>`],
+  // F78: u crtezu u cm upit nosi i visinu na listu, npr. "Visina <25> (2,5 mm na listu 1:100)"
+  [/^Visina <([^>]+)>(?: \((.+) mm na listu 1:(\d+)\))?$/, (m) => `Specify height <${m[1]}>${m[2] ? ` (${m[2].replace(',', '.')} mm on the sheet at 1:${m[3]})` : ''}`],
   [/^Ugao teksta <(.+)>$/, (m) => `Specify rotation angle of text <${m[1]}>`],
   [/^Upiši tekst\b/, () => 'Enter text'],
   // HATCH (prema -HATCH u AutoCAD-u; nije izmereno u AutoCAD-u 2025)

@@ -7,7 +7,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2314181f'/%3E%3Cpath d='M7 25V11h10v6h8v8z' fill='none' stroke='%234fb3ff' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E">
 <meta name="theme-color" content="#14181f">
 <title>Uputstvo · cad-lab studio</title>
-<link rel="stylesheet" href="studio.css?v=f4ff560e13">
+<link rel="stylesheet" href="studio.css?v=b6b4c411b2">
 <style>
   html, body { overflow: auto; height: auto; min-height: 100%; }
   body { display: block; }
@@ -204,7 +204,7 @@
     <tr><td><code>M</code> · <code>CO</code></td><td>Pomeri · Kopiraj</td><td>Pomera ili kopira izabrane objekte.</td></tr>
     <tr><td><code>MI</code> · <code>AR</code></td><td>Ogledalo · Niz</td><td>Preslikava oko ose ili pravi niz kopija.</td></tr>
     <tr><td><code>CM</code> · <code>CL</code></td><td>Centar · Osa</td><td>Ose kruga i osa između dve paralelne ivice, na sloju Ose.</td></tr>
-    <tr><td><code>DLI</code> · <code>DDI</code> · <code>DRA</code></td><td>Kota · Kota Ø · Kota R</td><td>Dužinska kota, kota prečnika i kota poluprečnika.</td></tr>
+    <tr><td><code>DLI</code> ili <code>DIM</code> · <code>DDI</code> · <code>DRA</code></td><td>Kota · Kota Ø · Kota R</td><td>Dužinska kota, kota prečnika i kota poluprečnika. U crtežu u cm (vikendica) broj i strelice kote su 10 puta veći, da se vide na listu 1:100.</td></tr>
     <tr><td><code>DT</code></td><td>Tekst</td><td>Red teksta na crtežu: tačka, visina, ugao, pa kucaš tekst. <a href="#tekst">Kako →</a></td></tr>
     <tr><td><code>H</code></td><td>Šrafura</td><td>Popuna zatvorene oblasti (Puna, ANSI31, ANSI37); klik unutra, ispisuje površinu u m². <a href="#srafura">Kako →</a></td></tr>
     <tr><td><code>U</code></td><td>↶</td><td>Vraća jedan korak unazad.</td></tr>
@@ -274,7 +274,7 @@
   <ol>
     <li>Otkucaj <code>DT</code> i Enter, ili dodirni dugme <b>Tekst</b>.</li>
     <li><b>Početna tačka teksta</b>: klikni gde tekst počinje. Tekst ide desno od te tačke, a tačka je na dnu velikih slova.</li>
-    <li><b>Visina</b>: Enter prihvata ponuđenu (2.5). Možeš otkucati drugu ili dodirnuti dugme 3.5, 5 ili 7.</li>
+    <li><b>Visina</b>: Enter prihvata ponuđenu (2.5). Možeš otkucati drugu ili dodirnuti dugme 3.5, 5 ili 7. U crtežu u cm (vikendica) ponuđene su 25, 35, 50 i 70: to je 2.5, 3.5, 5 i 7 mm na listu 1:100. Ne klikći na upitu visine: klik zadaje visinu rastojanjem od početne tačke, pa tekst ispadne ogroman.</li>
     <li><b>Ugao teksta</b>: Enter za 0 (vodoravno), ili <code>90</code> za tekst odozdo nagore.</li>
     <li><b>Kucaj tekst.</b> Razmak je sada pravi razmak, a ne Enter. Enter završava red i počinje sledeći red ispod.</li>
     <li><b>Enter u praznom redu</b> završava komandu. Klik na drugo mesto dok kucaš počinje nov tekst tamo.</li>
@@ -282,7 +282,7 @@
   <ul>
     <li>Tekst briše <code>E</code>, pomera <code>M</code> i kopira <code>CO</code>, kao i linije. Bira se klikom na slova ili okvirom: Window ga bira samo kad je ceo tekst u okviru.</li>
     <li>Tekst je na svom sloju TEKST, kao što su kote na sloju KOTE. <b>Ne ocenjuje se</b>, ali ide u DXF i na list za štampu.</li>
-    <li><b>Visina na papiru zavisi od razmere.</b> Tekst je deo crteža, pa se u 1:2 smanji dva puta. Pravilo: <b>visina u crtežu = visina na papiru × razmera</b>. Za 2.5 mm na papiru u razmeri 1:2 otkucaj visinu 5. Kod crteža u cm (vikendica) podeli još sa 10: za 2.5 mm na papiru u 1:50 visina je 2.5 × 50 / 10 = <b>12.5</b>.</li>
+    <li><b>Visina na papiru zavisi od razmere.</b> Tekst je deo crteža, pa se u 1:2 smanji dva puta. Pravilo: <b>visina u crtežu = visina na papiru × razmera</b>. Za 2.5 mm na papiru u razmeri 1:2 otkucaj visinu 5. Kod crteža u cm (vikendica) podeli još sa 10: za 2.5 mm na papiru u 1:100 visina je 2.5 × 100 / 10 = <b>25</b>, a u 1:50 je 2.5 × 50 / 10 = <b>12.5</b>.</li>
   </ul>
 
   <h2 id="srafura">Šrafura: komanda HATCH (H)</h2>

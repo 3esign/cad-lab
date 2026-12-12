@@ -52,9 +52,10 @@ function entitiesToDxf(input) {
   out.push(P(9, '$EXTMIN'), P(10, 0.0), P(20, 0.0), P(30, 0.0));
   out.push(P(9, '$EXTMAX'), P(10, 0.0), P(20, 0.0), P(30, 0.0));
   const kote = doc.entities.filter(jeKotaZaDxf);
-  // stil kota kao u studiju (ISO-25): AutoCAD ga koristi kad kotu ponovo sracuna (pomeranje tacke, DIMREGEN)
+  // stil kota kao u studiju (ISO-25): AutoCAD ga koristi kad kotu ponovo sracuna (pomeranje tacke, DIMREGEN).
+  // F78: velicine su vec pomnozene razmerom kota (crtez u cm: 25 umesto 2,5), pa i nova kota u AutoCAD-u ispadne ista.
   if (kote.length) {
-    const st = KOTA.STIL;
+    const st = KOTA.stilZa(Math.max(...kote.map(KOTA.razmeraKote)));
     out.push(P(9, '$DIMASZ'), P(40, st.strelica), P(9, '$DIMTXT'), P(40, st.tekst), P(9, '$DIMEXO'), P(40, st.odmak),
       P(9, '$DIMEXE'), P(40, st.preko), P(9, '$DIMGAP'), P(40, st.razmak), P(9, '$DIMTAD'), P(70, 1),
       P(9, '$DIMTIH'), P(70, 0), P(9, '$DIMTOH'), P(70, 0), P(9, '$DIMZIN'), P(70, 8),
@@ -201,7 +202,7 @@ function kotaToDxf(e, blok) {
   if (radijalna) o.push(P(15, fmt(k.d15.x)), P(25, fmt(k.d15.y)), P(35, 0.0), P(40, 0.0));
   else o.push(P(13, fmt(k.d13.x)), P(23, fmt(k.d13.y)), P(33, 0.0), P(14, fmt(k.d14.x)), P(24, fmt(k.d14.y)), P(34, 0.0));
   if (k.vrsta === 0 && k.ugao) o.push(P(50, fmt(deg(k.ugao))));
-  o.push(...dopunaStila());
+  o.push(...dopunaStila(e));
   return o;
 }
 
@@ -210,9 +211,10 @@ function kotaToDxf(e, blok) {
  * Bez nje AutoCAD kotu koju ponovo nacrta (pomeranje tacke, hvataljka) crta stilom STANDARD: tacka i 4 decimale
  * (12.5000), jer $DIM u HEADER-u menja samo tekuce promenljive, a DIMDSEP/DIMDEC ne postoje u R12 tabeli DIMSTYLE.
  * Kod promenljive (1070) pa vrednost: 1040 za realne, 1070 za cele. 278 DIMDSEP = 44 (','), 271 DIMDEC = 2, 78 DIMZIN = 8.
+ * F78: realne velicine su stil te kote (ISO-25 puta kota.razmera), istim kodovima kao i do sada; DIMSCALE se ne pise.
  */
-function dopunaStila() {
-  const st = KOTA.STIL, o = [P(1001, 'ACAD'), P(1000, 'DSTYLE'), P(1002, '{')];
+function dopunaStila(e) {
+  const st = KOTA.stilKote(e), o = [P(1001, 'ACAD'), P(1000, 'DSTYLE'), P(1002, '{')];
   const realne = [[41, st.strelica], [42, st.odmak], [44, st.preko], [140, st.tekst], [147, st.razmak]];
   const cele = [[73, 0], [74, 0], [77, 1], [78, 8], [271, 2], [278, 44]];
   for (const [kod, v] of realne) o.push(P(1070, kod), P(1040, v));

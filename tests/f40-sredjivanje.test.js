@@ -93,7 +93,7 @@ test('f40 zicanje studija: stari otisak predaje, kartica ocene na malom ekranu, 
   assert.match(app, /function potpisCrtezaStari\(\) \{\s*return otisakTeksta\(JSON\.stringify\(\[S\.vezba, SL\.kljucIndeksa\(S\.indeks\), S\.ime, S\.ent\]\)\);/);
   assert.ok(app.includes('const ista = !!uzivo || istiPotpis(pt.potpis);'), 'potvrda prijema');
   assert.ok(app.includes('if (ranija && ranija.potpis !== potpis && istiPotpis(ranija.potpis)) ranija.potpis = potpis;'), 'ponovno slanje istog crteza priznaje stari otisak');
-  assert.ok(app.includes('const istiPotpis = (p) => !!p && (p === potpisCrteza() || p === potpisCrtezaStari());'));
+  assert.ok(app.includes('const istiPotpis = (p) => !!p && (p === potpisCrteza() || p === potpisCrtezaStari() || p === potpisCrtezaBezRazmereKota());'));   // F78: i otisak pre razmere kota
   assert.ok(!app.includes('pt.potpis === potpisCrteza()'), 'potvrda se vise ne poredi samo sa novim otiskom');
   // kartica: objasnjenje je <details>, klik na njega ne zatvara karticu, crtez se uklapa u slobodan deo platna
   assert.ok(app.includes("const MALI_EKRAN = '(max-width: 760px), (max-height: 500px)';"));

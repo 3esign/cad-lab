@@ -15,9 +15,26 @@
  * Izgled po ISO-25 (DIMTOFL uklj., DIMTAD 1, tekst poravnat sa kotnom linijom): kotna linija kroz centar (Ø) ili od
  * centra (R), strelice iznutra vrhom na krugu, tekst Ø/R + mera iznad linije; tekst van kruga produzava liniju ispod sebe.
  * Granica: bez oznake centra (DIMCEN; osa je na sloju OSE) i bez lomljene kote (JOG); sirina teksta je procena (0,7 visine po znaku).
+ *
+ * Razmera kote (F78), kao DIMSCALE u AutoCAD-u: kota.razmera > 1 mnozi sve velicine stila (tekst, strelice, odmak,
+ * prepust, razmak). Crtez u cm koji se stampa 1:100 ima razmeru 10: tekst kote je 25 jedinica = 2,5 mm na listu.
+ * Kota bez polja razmera crta se stilom ISO-25 kakav jeste (crtezi u mm i kote procitane iz DXF-a).
  */
 
 const STIL = Object.freeze({ strelica: 2.5, tekst: 2.5, odmak: 0.625, preko: 1.25, razmak: 0.625 });
+/** Razmera kote (kota.razmera, kao DIMSCALE): broj > 0, inace 1. */
+const razmeraKote = (e) => { const r = e && e.kota && e.kota.razmera; return Number.isFinite(r) && r > 0 ? r : 1; };
+const STILOVI = new Map([[1, STIL]]);
+/** Stil ISO-25 pomnozen razmerom r (r = 1: sam STIL). */
+function stilZa(r) {
+  const k = Number.isFinite(r) && r > 0 ? r : 1;
+  if (!STILOVI.has(k)) STILOVI.set(k, Object.freeze(Object.fromEntries(Object.entries(STIL).map(([ime, v]) => [ime, +(v * k).toFixed(9)]))));
+  return STILOVI.get(k);
+}
+/** Stil kojim se crta ova kota. */
+const stilKote = (e) => stilZa(razmeraKote(e));
+/** Polje razmere za novu kotu: upisuje se samo kad nije 1, pa kota u mm crtezu ostaje ista kao pre F78. */
+const poljeRazmere = (r) => (Number.isFinite(r) && r > 0 && r !== 1 ? { razmera: r } : {});
 const HOR = 0, VER = Math.PI / 2;
 /** Znak ispred izmerene mere: AutoCAD ga sam dodaje kotama precnika i poluprecnika. */
 const ZNAK = Object.freeze({ 3: 'Ø', 4: 'R' });
@@ -54,11 +71,11 @@ function smerKote(a, b, mesto, smer) {
   return izvanY >= izvanX ? HOR : VER;
 }
 
-/** Nova linearna kota od tacaka a, b (pocetak pomocnih linija) sa kotnom linijom kroz tacku mesto. */
-function linearna(a, b, mesto, smer) {
+/** Nova linearna kota od tacaka a, b (pocetak pomocnih linija) sa kotnom linijom kroz tacku mesto; razmera kao DIMSCALE. */
+function linearna(a, b, mesto, smer, razmera) {
   const ugao = smerKote(a, b, mesto, smer);
   const p1 = ugao === HOR ? { x: b.x, y: mesto.y } : { x: mesto.x, y: b.y };
-  return { type: 'DIMENSION', p1, text: '', kota: { vrsta: 0, ugao, d13: { x: a.x, y: a.y }, d14: { x: b.x, y: b.y } } };
+  return { type: 'DIMENSION', p1, text: '', kota: { vrsta: 0, ugao, d13: { x: a.x, y: a.y }, d14: { x: b.x, y: b.y }, ...poljeRazmere(razmera) } };
 }
 
 /**
@@ -66,7 +83,7 @@ function linearna(a, b, mesto, smer) {
  * sa tekstom u pravcu od centra ka tacki mesto (kao DIMDIAMETER/DIMRADIUS: izbor kruga, pa polozaj kote).
  * Na luku pravac ostaje na luku (blizi kraj), jer ocena trazi tacku 15 na samom luku.
  */
-function radijalna(krug, mesto, vrsta) {
+function radijalna(krug, mesto, vrsta, razmera) {
   const c = krug.center, r = krug.r;
   let a = Math.hypot(mesto.x - c.x, mesto.y - c.y) > 1e-9 ? Math.atan2(mesto.y - c.y, mesto.x - c.x) : 0;
   if (krug.type === 'ARC') a = naLukUgao(krug, a);
@@ -74,9 +91,9 @@ function radijalna(krug, mesto, vrsta) {
   const d15 = { x: c.x + r * u.x, y: c.y + r * u.y };
   const p1 = vrsta === 3 ? { x: c.x - r * u.x, y: c.y - r * u.y } : { x: c.x, y: c.y };
   const d = Math.max(0, (mesto.x - c.x) * u.x + (mesto.y - c.y) * u.y);
-  const tu = citljiv(a), h = STIL.razmak + STIL.tekst / 2;
+  const st = stilZa(razmera), tu = citljiv(a), h = st.razmak + st.tekst / 2;
   const p2 = { x: c.x + u.x * d - Math.sin(tu) * h, y: c.y + u.y * d + Math.cos(tu) * h };
-  return { type: 'DIMENSION', p1, p2, text: '', kota: { vrsta, d15 } };
+  return { type: 'DIMENSION', p1, p2, text: '', kota: { vrsta, d15, ...poljeRazmere(razmera) } };
 }
 
 /** Izmerena vrednost: projekcija d13 -> d14 na pravac kote (rotirana), rastojanje (poravnata), |10 -> 15| (Ø, R). */
@@ -110,6 +127,7 @@ function crtez(e) {
   const k = e.kota;
   if (jeRadijalna(k)) return ispravna(e) ? crtezRadijalne(e) : null;
   if (!k || !k.d13 || !k.d14 || !e.p1 || (k.vrsta !== 0 && k.vrsta !== 1)) return null;
+  const STIL = stilKote(e);   // stil ove kote (ISO-25 puta razmera)
   const ug = k.vrsta === 1 ? Math.atan2(k.d14.y - k.d13.y, k.d14.x - k.d13.x) : k.ugao || 0;
   const u = { x: Math.cos(ug), y: Math.sin(ug) }, n = { x: -u.y, y: u.x };
   const na = (p, v, s) => ({ x: p.x + v.x * s, y: p.y + v.y * s });
@@ -141,7 +159,7 @@ function crtez(e) {
 /** Radijalna kota: kotna linija kroz centar (Ø) ili od centra (R), strelice iznutra vrhom na krugu, tekst iznad
  *  linije na mestu sredine teksta p2 projektovane na pravac kote (bez p2: Ø u centru, R na polovini poluprecnika). */
 function crtezRadijalne(e) {
-  const k = e.kota, A = k.d15;
+  const k = e.kota, A = k.d15, STIL = stilKote(e);   // stil ove kote (ISO-25 puta razmera)
   const c = k.vrsta === 3 ? { x: (e.p1.x + A.x) / 2, y: (e.p1.y + A.y) / 2 } : e.p1;
   const r = Math.hypot(A.x - c.x, A.y - c.y);
   if (!(r > 1e-9)) return null;
@@ -161,7 +179,7 @@ function crtezRadijalne(e) {
 
 /** Kota kroz preslikavanje (MOVE, COPY, MIRROR, ROTATE, ARRAY): tacke se preslikavaju, ugao prati pravac. */
 function preslikajKotu(e, f) {
-  const k = JSON.parse(JSON.stringify(e));
+  const k = JSON.parse(JSON.stringify(e)), STIL = stilKote(e);
   k.p1 = f(e.p1);
   for (const t of ['d13', 'd14', 'd15']) if (e.kota[t]) k.kota[t] = f(e.kota[t]);
   if (jeRadijalna(e.kota)) {
@@ -181,4 +199,4 @@ function preslikajKotu(e, f) {
   return k;
 }
 
-module.exports = { STIL, HOR, VER, ZNAK, smerKote, linearna, radijalna, jeRadijalna, ispravna, mera, format, tekstKote, crtez, preslikajKotu };
+module.exports = { STIL, stilZa, stilKote, razmeraKote, HOR, VER, ZNAK, smerKote, linearna, radijalna, jeRadijalna, ispravna, mera, format, tekstKote, crtez, preslikajKotu };

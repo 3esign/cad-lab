@@ -128,6 +128,9 @@
     // F53: vezba izbora pocinje gotovom scenom (prvo otvaranje); posle toga vazi sacuvan crtez
     S.pracenje = (d && d.pracenje) || KOR.novoPracenje();
     if (!d && S.v && S.v.pocetak) S.ent = RV.pocetnaScena(S.v);
+    // F78: kota nacrtana pre razmere napomena (crtez u cm) dobija razmeru vezbe, da joj se broj i strelice vide
+    const rn = K.razmeraNapomena(S);
+    if (rn > 1) for (const e of S.ent) if (e && e.type === 'DIMENSION' && e.kota && e.kota.razmera == null) e.kota.razmera = rn;
     S.undo = [];
   }
 
@@ -336,7 +339,8 @@
   }
   /** Deo sveta (mm) koji se vidi na platnu: odseca beskonacne prave i mrezu. */
   const okvirPogleda = (V, ox, oy, w, h) => ({ minx: V.vx - ox / V.s, maxx: V.vx + (w - ox) / V.s, miny: V.vy - (h - oy) / V.s, maxy: V.vy + oy / V.s });
-  /** Kota kao u ISO-25: tanke pomocne i kotna linija, pune strelice, tekst iznad linije (visina 2,5 mm na papiru). */
+  /** Kota kao u ISO-25: tanke pomocne i kotna linija, pune strelice, tekst iznad linije (visina 2,5 mm na papiru;
+   *  u crtezu u cm kota nosi razmeru 10, pa je tekst 25 jedinica = 2,5 mm na listu 1:100). */
   function crtajKotu(e, V, E, debljina) {
     const c = KOTA.crtez(e);
     if (!c) return;
@@ -1385,8 +1389,15 @@
   function potpisCrtezaStari() {
     return otisakTeksta(JSON.stringify([S.vezba, SL.kljucIndeksa(S.indeks), S.ime, S.ent]));
   }
+  /** F78: otisak crteza kakav je bio pre nego sto su stare kote u crtezu u cm dobile razmeru (ucitajCrtez): potvrda
+   *  predaje poslate pre F78 i dalje vazi za isti crtez. Polje razmera je poslednje u objektu kota, pa je zapis isti. */
+  function potpisCrtezaBezRazmereKota() {
+    if (!S.ent.some((e) => e && e.type === 'DIMENSION' && e.kota && e.kota.razmera != null)) return null;
+    const ent = S.ent.map((e) => { if (!(e && e.type === 'DIMENSION' && e.kota && e.kota.razmera != null)) return e; const { razmera, ...kota } = e.kota; return { ...e, kota }; });
+    return otisakTeksta(JSON.stringify([S.vezba, SL.kljucIndeksa(S.indeks), S.ime, ent, nedelja0ZaPaket()]));
+  }
   /** Da li potvrda sa ovim otiskom vazi za crtez kakav je sada (novi ili stari zapis otiska). */
-  const istiPotpis = (p) => !!p && (p === potpisCrteza() || p === potpisCrtezaStari());
+  const istiPotpis = (p) => !!p && (p === potpisCrteza() || p === potpisCrtezaStari() || p === potpisCrtezaBezRazmereKota());
   /** F44: otisci sadasnjeg crteza kakvi bi bili pod drugim zapisom indeksa istog studenta ("91/26" uz "91/2026" gore).
    *  Paket koji je cekao pod tim zapisom nosi takav otisak; crtez je isti jer se cuva po broju/godini. */
   function potpisiPodZapisom(zapis) {
@@ -1772,7 +1783,7 @@
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { pokusajReda = 0; posaljiIzReda(); } });
   window.addEventListener('pageshow', (e) => { if (e.persisted) { osveziPrijavu(); pokusajReda = 0; posaljiIzReda(); } });
   // ulaz za automatske provere (headless): window.cadlabStudio
-  window.cadlabStudio = { S, VERZIJA, izaberiPanel, otvoriZaglavlje, sacuvajZaglavlje, upisiIndeks, zaglavljeNa, kucaTekst, stampa: { otvori: otvoriStampu, format: postaviFormat, list: listStampe, pripremi: pripremiStampu, zavrsi: zavrsiStampu, izbor: ST_IZBOR, osvezi: osveziStampu, zaglavlje: postaviZaglavljeLista }, preuzmiDxf, postaviJezik, izborKlik, klikSloja, klikPogleda, osveziKorake, postaviSirinu, primeniZapamcenu, uvecanje: () => ({ otvoren: uvDlg.open, ...uv, okvir: uvO }), biraSada: () => M.biraSada(), uProzoruSada: (p) => M.uProzoruSada(p), pogresanSloj: () => G.pogresanSloj(S.ocekivano, predato()), vidljivo, potpisCrteza, potpisCrtezaStari, uklopiUzKarticu, prikaziPotvrdu, zumOkvir, zumSve, ocistiProveru, crtezIzmenjen, ponisti, razlika: () => S.proveraRazlika, predaj, tacka, pokreni, predato, paket, kljuc, okvirCrtanja, zaglavlje: () => zaglavljeStudija(), pregled: (p) => M.pregled(p, okvirPogleda(S.view, W() / 2, H() / 2, W(), H())), prozor: (p) => M.prozor(p), oceni: () => G.oceni(S.ocekivano, predato()), oceniKote: () => PK.oceniKoteStudija(S.ent, S.vezba, S.indeks), upisiIme, otvoriUredjivac, poljeNaEkranu, poljeZaglavljaNa, psvtKljuc: kljucPsvt, psvtStanje, psvtOceni, nedelja0ZaPaket, posaljiProfesoru, posaljiPrilog, prijavaStudija, posaljiIzReda, osveziRed, stavkeReda };
+  window.cadlabStudio = { S, VERZIJA, izaberiPanel, otvoriZaglavlje, sacuvajZaglavlje, upisiIndeks, zaglavljeNa, kucaTekst, stampa: { otvori: otvoriStampu, format: postaviFormat, list: listStampe, pripremi: pripremiStampu, zavrsi: zavrsiStampu, izbor: ST_IZBOR, osvezi: osveziStampu, zaglavlje: postaviZaglavljeLista }, preuzmiDxf, postaviJezik, izborKlik, klikSloja, klikPogleda, osveziKorake, postaviSirinu, primeniZapamcenu, uvecanje: () => ({ otvoren: uvDlg.open, ...uv, okvir: uvO }), biraSada: () => M.biraSada(), uProzoruSada: (p) => M.uProzoruSada(p), pogresanSloj: () => G.pogresanSloj(S.ocekivano, predato()), vidljivo, potpisCrteza, potpisCrtezaStari, potpisCrtezaBezRazmereKota, istiPotpis, uklopiUzKarticu, prikaziPotvrdu, zumOkvir, zumSve, ocistiProveru, crtezIzmenjen, ponisti, razlika: () => S.proveraRazlika, predaj, tacka, pokreni, predato, paket, kljuc, okvirCrtanja, zaglavlje: () => zaglavljeStudija(), pregled: (p) => M.pregled(p, okvirPogleda(S.view, W() / 2, H() / 2, W(), H())), prozor: (p) => M.prozor(p), oceni: () => G.oceni(S.ocekivano, predato()), oceniKote: () => PK.oceniKoteStudija(S.ent, S.vezba, S.indeks), upisiIme, otvoriUredjivac, poljeNaEkranu, poljeZaglavljaNa, psvtKljuc: kljucPsvt, psvtStanje, psvtOceni, nedelja0ZaPaket, posaljiProfesoru, posaljiPrilog, prijavaStudija, posaljiIzReda, osveziRed, stavkeReda };
   // samoproba sama otkuca resenje vezbe: ucitava se samo lokalno (fajl ili localhost), nikad sa javne adrese
   if (LOKALNO && /[?&]proba=1/.test(location.search)) { const sc = document.createElement('script'); sc.src = 'proba.js'; document.body.appendChild(sc); }
 })();

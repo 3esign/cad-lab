@@ -170,16 +170,16 @@ function razlozenaSrafura(h) {
   if (h.obrazac === 'SOLID') return SR.trapezi(h.petlje).map((q) => ({ type: 'SOLID', layer: 'SRAFURA', tacke: [q[0], q[1], q[3], q[2]] }));
   return SR.linijeUzorka(h).duzi.map(([p1, p2]) => ({ type: 'LINE', layer: 'SRAFURA', p1, p2 }));
 }
-/** Objekat za DXF: samo geometrija i sloj (kota: tacke definicije, vrsta, ugao i tekst). */
+/** Objekat za DXF: samo geometrija i sloj (kota: tacke definicije, vrsta, ugao, tekst i razmera kad nije 1, F78). */
 function uDxf(e) {
   if (e.type === 'DIMENSION') {
-    const k = e.kota;
+    const k = e.kota, r = KOTA.razmeraKote(e), raz = r !== 1 ? { razmera: r } : {};
     if (KOTA.jeRadijalna(k)) {
       return { type: 'DIMENSION', layer: e.layer, p1: e.p1, ...(e.p2 ? { p2: e.p2 } : {}), text: e.text || '',
-        kota: { vrsta: k.vrsta, d15: k.d15 } };
+        kota: { vrsta: k.vrsta, d15: k.d15, ...raz } };
     }
     return { type: 'DIMENSION', layer: e.layer, p1: e.p1, text: e.text || '',
-      kota: { vrsta: k.vrsta, ugao: k.ugao || 0, d13: k.d13, d14: k.d14 } };
+      kota: { vrsta: k.vrsta, ugao: k.ugao || 0, d13: k.d13, d14: k.d14, ...raz } };
   }
   if (e.type === 'LINE') return { type: 'LINE', layer: e.layer, p1: e.p1, p2: e.p2 };
   if (e.type === 'TEXT') return { type: 'TEXT', layer: e.layer || 'TEKST', p1: e.p1, height: e.height, text: String(e.text), ...(e.rotation ? { rotation: e.rotation } : {}) };

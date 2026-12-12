@@ -1544,9 +1544,10 @@ function entitiesToDxf(input) {
   out.push(P(9, '$EXTMIN'), P(10, 0.0), P(20, 0.0), P(30, 0.0));
   out.push(P(9, '$EXTMAX'), P(10, 0.0), P(20, 0.0), P(30, 0.0));
   const kote = doc.entities.filter(jeKotaZaDxf);
-  // stil kota kao u studiju (ISO-25): AutoCAD ga koristi kad kotu ponovo sracuna (pomeranje tacke, DIMREGEN)
+  // stil kota kao u studiju (ISO-25): AutoCAD ga koristi kad kotu ponovo sracuna (pomeranje tacke, DIMREGEN).
+  // F78: velicine su vec pomnozene razmerom kota (crtez u cm: 25 umesto 2,5), pa i nova kota u AutoCAD-u ispadne ista.
   if (kote.length) {
-    const st = KOTA.STIL;
+    const st = KOTA.stilZa(Math.max(...kote.map(KOTA.razmeraKote)));
     out.push(P(9, '$DIMASZ'), P(40, st.strelica), P(9, '$DIMTXT'), P(40, st.tekst), P(9, '$DIMEXO'), P(40, st.odmak),
       P(9, '$DIMEXE'), P(40, st.preko), P(9, '$DIMGAP'), P(40, st.razmak), P(9, '$DIMTAD'), P(70, 1),
       P(9, '$DIMTIH'), P(70, 0), P(9, '$DIMTOH'), P(70, 0), P(9, '$DIMZIN'), P(70, 8),
@@ -1693,7 +1694,7 @@ function kotaToDxf(e, blok) {
   if (radijalna) o.push(P(15, fmt(k.d15.x)), P(25, fmt(k.d15.y)), P(35, 0.0), P(40, 0.0));
   else o.push(P(13, fmt(k.d13.x)), P(23, fmt(k.d13.y)), P(33, 0.0), P(14, fmt(k.d14.x)), P(24, fmt(k.d14.y)), P(34, 0.0));
   if (k.vrsta === 0 && k.ugao) o.push(P(50, fmt(deg(k.ugao))));
-  o.push(...dopunaStila());
+  o.push(...dopunaStila(e));
   return o;
 }
 
@@ -1702,9 +1703,10 @@ function kotaToDxf(e, blok) {
  * Bez nje AutoCAD kotu koju ponovo nacrta (pomeranje tacke, hvataljka) crta stilom STANDARD: tacka i 4 decimale
  * (12.5000), jer $DIM u HEADER-u menja samo tekuce promenljive, a DIMDSEP/DIMDEC ne postoje u R12 tabeli DIMSTYLE.
  * Kod promenljive (1070) pa vrednost: 1040 za realne, 1070 za cele. 278 DIMDSEP = 44 (','), 271 DIMDEC = 2, 78 DIMZIN = 8.
+ * F78: realne velicine su stil te kote (ISO-25 puta kota.razmera), istim kodovima kao i do sada; DIMSCALE se ne pise.
  */
-function dopunaStila() {
-  const st = KOTA.STIL, o = [P(1001, 'ACAD'), P(1000, 'DSTYLE'), P(1002, '{')];
+function dopunaStila(e) {
+  const st = KOTA.stilKote(e), o = [P(1001, 'ACAD'), P(1000, 'DSTYLE'), P(1002, '{')];
   const realne = [[41, st.strelica], [42, st.odmak], [44, st.preko], [140, st.tekst], [147, st.razmak]];
   const cele = [[73, 0], [74, 0], [77, 1], [78, 8], [271, 2], [278, 44]];
   for (const [kod, v] of realne) o.push(P(1070, kod), P(1040, v));
@@ -4109,6 +4111,7 @@ function radijalnaKomanda(vrsta, alijasi) {
   const krugOd = (k, c) => nadji(c.S, k.krug);
   return {
     alijasi,
+    pocetak: (k, S) => { k.razmera = razmeraNapomena(S); },
     upit(k) {
       if (!k.krug) return ['Izaberi krug ili luk', []];
       if (k.cekaTekst) return ['Tekst kote (<> = izmerena mera)', []];
@@ -4124,10 +4127,10 @@ function radijalnaKomanda(vrsta, alijasi) {
       }
       const kr = krugOd(k, c);
       if (!kr) { k.krug = null; k.izbor = []; return c.poruka('Krug više ne postoji; izaberi ponovo.'); }
-      const n = KOTA.radijalna(kr, p, vrsta);
+      const n = KOTA.radijalna(kr, p, vrsta, k.razmera);
       c.snimak();
       const e = { id: c.novId(), type: 'DIMENSION', p1: U.zaokruzi(n.p1), p2: U.zaokruzi(n.p2),
-        kota: { vrsta, d15: U.zaokruzi(n.kota.d15) }, text: k.tekst || '', layer: SLOJ_KOTA, pogled: c.S.pogled };
+        kota: { ...n.kota, d15: U.zaokruzi(n.kota.d15) }, text: k.tekst || '', layer: SLOJ_KOTA, pogled: c.S.pogled };
       c.S.ent.push(e);
       const m = KOTA.mera(n);   // mera pre zaokruzivanja tacaka na 1e-6 mm
       c.posle('kota', { id: e.id, vrsta, mera: +m.toFixed(6), p1: e.p1, d15: e.kota.d15, od: kr.id, ...(e.text ? { tekst: e.text } : {}), izvor });
@@ -4145,7 +4148,7 @@ function radijalnaKomanda(vrsta, alijasi) {
     pregled(k, kur, ent, okvir) {
       const kr = k.krug && ent.find((x) => x.id === k.krug);
       if (!kr) return [];
-      return DOC.segmentiUOkviru({ ...KOTA.radijalna(kr, kur, vrsta), text: k.tekst || '' }, okvir);
+      return DOC.segmentiUOkviru({ ...KOTA.radijalna(kr, kur, vrsta, k.razmera), text: k.tekst || '' }, okvir);
     },
   };
 }
@@ -4157,6 +4160,17 @@ function radijalnaKomanda(vrsta, alijasi) {
 const SLOJ_TEKSTA = 'TEKST';
 const VISINA_TEKSTA = 2.5;
 const VISINE_TEKSTA = Object.freeze([2.5, 3.5, 5, 7]);
+/**
+ * F78: razmera napomena (teksta i kota) crteza, ista kao razmera zaglavlja vezbe: 10 u crtezu u cm (V20, V21, slobodan
+ * u cm), 1 u crtezu u mm. Crtez u cm se stampa 1:100, gde je 1 jedinica 0,1 mm na listu: tekst visine 2,5 mm na listu
+ * je 25 jedinica, pa su ponudjene visine 25, 35, 50 i 70, a kota dobija razmeru 10 (kao DIMSCALE).
+ */
+const razmeraNapomena = (S) => { const r = S && S.v && S.v.razmeraZaglavlja; return Number.isFinite(r) && r > 1 ? r : 1; };
+const MM_PO_JEDINICI = Object.freeze({ mm: 1, cm: 10, m: 1000 });
+/** Dodatak upitu visine u crtezu sa razmerom napomena: koliko je visina h (jedinice crteza) u mm na listu 1:100. */
+const naListu = (k, h) => (k.r > 1 ? ` (${String(+((h * k.mm) / 100).toFixed(2)).replace('.', ',')} mm na listu 1:100)` : '');
+/** Poslednja visina teksta se pamti uz razmeru napomena: visina iz crteza u mm ne prelazi u crtez u cm. */
+const zapamtiVisinu = (k, S, v) => { k.visina = v; S.poslednjaVisina = v; S.poslednjaVisinaRazmera = k.r || 1; };
 const RAZMAK_REDOVA = 1.60642;
 /** HATCH: srafura ide na svoj sloj (kao HPLAYER), ne mesa se sa konturom i ne ocenjuje se. */
 const SLOJ_SRAFURE = 'SRAFURA';
@@ -4592,7 +4606,8 @@ const KOMANDE = {
   },
 
   DIMLINEAR: {
-    alijasi: ['DLI', 'DIMLIN'],
+    alijasi: ['DLI', 'DIMLIN', 'DIM'],   // DIM je u AutoCAD-u opsta komanda kotiranja (traka Annotation); ovde vodi na linearnu kotu
+    pocetak: (k, S) => { k.razmera = razmeraNapomena(S); },
     upit(k) {
       if (!k.a) return ['Početak prve pomoćne linije (OSNAP na teme, ivicu ili centar)', []];
       if (!k.b) return ['Početak druge pomoćne linije', []];
@@ -4606,7 +4621,7 @@ const KOMANDE = {
         if (Math.hypot(p.x - k.a.x, p.y - k.a.y) < 1e-6) return c.poruka('Druga tačka je ista kao prva.');
         k.b = p; c.zapisi('tacka', { k: 'DIMLINEAR', p, izvor }); return undefined;
       }
-      const n = KOTA.linearna(k.a, k.b, p, k.smer);
+      const n = KOTA.linearna(k.a, k.b, p, k.smer, k.razmera);
       const m = KOTA.mera(n);
       if (!(m >= 1e-6)) { c.poruka('Tačke se ne razlikuju u tom pravcu: kota bi bila 0. Izaberi Hor ili Ver.'); return undefined; }
       c.snimak();
@@ -4631,7 +4646,7 @@ const KOMANDE = {
     pregled(k, kur, ent, okvir) {
       if (!k.a) return [];
       if (!k.b) return [[k.a, kur]];
-      return DOC.segmentiUOkviru(KOTA.linearna(k.a, k.b, kur, k.smer), okvir);
+      return DOC.segmentiUOkviru(KOTA.linearna(k.a, k.b, kur, k.smer, k.razmera), okvir);
     },
   },
 
@@ -4682,10 +4697,16 @@ const KOMANDE = {
    */
   TEXT: {
     alijasi: ['DT', 'DTEXT'],
-    pocetak: (k, S) => { k.podV = S.poslednjaVisina > 0 ? S.poslednjaVisina : VISINA_TEKSTA; k.podU = S.poslednjiUgaoTeksta || 0; },
+    pocetak: (k, S) => {
+      k.r = razmeraNapomena(S);
+      k.visine = VISINE_TEKSTA.map((v) => +(v * k.r).toFixed(6));
+      k.podV = S.poslednjaVisina > 0 && (S.poslednjaVisinaRazmera || 1) === k.r ? S.poslednjaVisina : k.visine[0];
+      k.podU = S.poslednjiUgaoTeksta || 0;
+      k.mm = MM_PO_JEDINICI[S.v && S.v.jedinica] || 1;
+    },
     upit(k) {
       if (!k.p) return ['Početna tačka teksta', []];
-      if (k.visina == null) return [`Visina <${fmtBroj(k.podV)}>`, [['↵ ' + fmtBroj(k.podV), ''], ...VISINE_TEKSTA.filter((v) => v !== k.podV).map((v) => [fmtBroj(v), String(v)])]];
+      if (k.visina == null) return [`Visina <${fmtBroj(k.podV)}>${naListu(k, k.podV)}`, [['↵ ' + fmtBroj(k.podV), ''], ...k.visine.filter((v) => v !== k.podV).map((v) => [fmtBroj(v), String(v)])]];
       if (k.ugao == null) return [`Ugao teksta <${fmtBroj(k.podU)}>`, [['↵ ' + fmtBroj(k.podU), ''], ...[0, 90].filter((u) => u !== k.podU).map((u) => [String(u), String(u)])]];
       return ['Upiši tekst (↵ u praznom redu završava)', []];
     },
@@ -4698,7 +4719,9 @@ const KOMANDE = {
       const d = Math.hypot(p.x - k.p.x, p.y - k.p.y);
       if (k.visina == null) {
         if (!(d >= 1e-6)) return c.poruka('Visina mora biti veća od 0.');
-        k.visina = +d.toFixed(6); c.S.poslednjaVisina = k.visina;
+        zapamtiVisinu(k, c.S, +d.toFixed(6));
+        // F78: klik na ovom upitu zadaje visinu rastojanjem od pocetne tacke (kao u AutoCAD-u); student to mora da vidi
+        c.poruka(`Visina teksta je ${fmtBroj(k.visina)}${naListu(k, k.visina)}: klik je zadao rastojanje od početne tačke. Za tačnu visinu otkucaj broj, npr. ${fmtBroj(k.visine[0])} (Esc, pa DT ponovo).`);
         return undefined;
       }
       k.ugao = d < 1e-6 ? 0 : +((Math.atan2(p.y - k.p.y, p.x - k.p.x) * 180) / Math.PI).toFixed(6);
@@ -4710,8 +4733,8 @@ const KOMANDE = {
       if (!k.p) return undefined;   // pocetna tacka se cita kao tacka (10,20 · @5,0)
       if (k.visina == null) {
         const v = U.broj(T);
-        if (v == null || v <= 0) { c.poruka('Visina mora biti pozitivan broj (npr. 2.5).'); return true; }
-        k.visina = v; c.S.poslednjaVisina = v;
+        if (v == null || v <= 0) { c.poruka(`Visina mora biti pozitivan broj (npr. ${fmtBroj(k.visine[0])}).`); return true; }
+        zapamtiVisinu(k, c.S, v);
         return true;
       }
       if (k.ugao == null) {
@@ -4732,7 +4755,7 @@ const KOMANDE = {
     },
     enter(k, c) {
       if (!k.p) return false;
-      if (k.visina == null) { k.visina = k.podV; c.S.poslednjaVisina = k.visina; return true; }
+      if (k.visina == null) { zapamtiVisinu(k, c.S, k.podV); return true; }
       if (k.ugao == null) { k.ugao = k.podU; c.S.poslednjiUgaoTeksta = k.ugao; return true; }
       return false;   // Enter u praznom redu: kraj
     },
@@ -5214,7 +5237,7 @@ function motor(S, spolja) {
   };
 }
 
-module.exports = { KOMANDE, ALIJASI, KRAJ, TIHO, SLOJ_KOTA, SLOJ_OSA, SLOJ_TEKSTA, SLOJ_SRAFURE, VISINA_TEKSTA, VISINE_TEKSTA, RAZMAK_REDOVA, OFFSET_RASTOJANJA, komanda, motor };
+module.exports = { KOMANDE, ALIJASI, KRAJ, TIHO, SLOJ_KOTA, SLOJ_OSA, SLOJ_TEKSTA, SLOJ_SRAFURE, VISINA_TEKSTA, VISINE_TEKSTA, razmeraNapomena, RAZMAK_REDOVA, OFFSET_RASTOJANJA, komanda, motor };
 
 };
   defs["studio/jezik.js"] = function (module, exports, require) {
@@ -5398,7 +5421,8 @@ const UPITI = [
   [/^Izaberi drugu liniju$/, () => 'Select second line'],
   // TEXT (F67, izmereno u AutoCAD-u 2025 11.12): Justify/Style Studio nema, pa se ne nude
   [/^Početna tačka teksta$/, () => 'Specify start point of text'],
-  [/^Visina <(.+)>$/, (m) => `Specify height <${m[1]}>`],
+  // F78: u crtezu u cm upit nosi i visinu na listu, npr. "Visina <25> (2,5 mm na listu 1:100)"
+  [/^Visina <([^>]+)>(?: \((.+) mm na listu 1:(\d+)\))?$/, (m) => `Specify height <${m[1]}>${m[2] ? ` (${m[2].replace(',', '.')} mm on the sheet at 1:${m[3]})` : ''}`],
   [/^Ugao teksta <(.+)>$/, (m) => `Specify rotation angle of text <${m[1]}>`],
   [/^Upiši tekst\b/, () => 'Enter text'],
   // HATCH (prema -HATCH u AutoCAD-u; nije izmereno u AutoCAD-u 2025)
@@ -6289,9 +6313,26 @@ module.exports = { PAPIR, FORMATI, formatLista, papirZa, OKVIR, TRAKA, RAZMAK, K
  * Izgled po ISO-25 (DIMTOFL uklj., DIMTAD 1, tekst poravnat sa kotnom linijom): kotna linija kroz centar (Ø) ili od
  * centra (R), strelice iznutra vrhom na krugu, tekst Ø/R + mera iznad linije; tekst van kruga produzava liniju ispod sebe.
  * Granica: bez oznake centra (DIMCEN; osa je na sloju OSE) i bez lomljene kote (JOG); sirina teksta je procena (0,7 visine po znaku).
+ *
+ * Razmera kote (F78), kao DIMSCALE u AutoCAD-u: kota.razmera > 1 mnozi sve velicine stila (tekst, strelice, odmak,
+ * prepust, razmak). Crtez u cm koji se stampa 1:100 ima razmeru 10: tekst kote je 25 jedinica = 2,5 mm na listu.
+ * Kota bez polja razmera crta se stilom ISO-25 kakav jeste (crtezi u mm i kote procitane iz DXF-a).
  */
 
 const STIL = Object.freeze({ strelica: 2.5, tekst: 2.5, odmak: 0.625, preko: 1.25, razmak: 0.625 });
+/** Razmera kote (kota.razmera, kao DIMSCALE): broj > 0, inace 1. */
+const razmeraKote = (e) => { const r = e && e.kota && e.kota.razmera; return Number.isFinite(r) && r > 0 ? r : 1; };
+const STILOVI = new Map([[1, STIL]]);
+/** Stil ISO-25 pomnozen razmerom r (r = 1: sam STIL). */
+function stilZa(r) {
+  const k = Number.isFinite(r) && r > 0 ? r : 1;
+  if (!STILOVI.has(k)) STILOVI.set(k, Object.freeze(Object.fromEntries(Object.entries(STIL).map(([ime, v]) => [ime, +(v * k).toFixed(9)]))));
+  return STILOVI.get(k);
+}
+/** Stil kojim se crta ova kota. */
+const stilKote = (e) => stilZa(razmeraKote(e));
+/** Polje razmere za novu kotu: upisuje se samo kad nije 1, pa kota u mm crtezu ostaje ista kao pre F78. */
+const poljeRazmere = (r) => (Number.isFinite(r) && r > 0 && r !== 1 ? { razmera: r } : {});
 const HOR = 0, VER = Math.PI / 2;
 /** Znak ispred izmerene mere: AutoCAD ga sam dodaje kotama precnika i poluprecnika. */
 const ZNAK = Object.freeze({ 3: 'Ø', 4: 'R' });
@@ -6328,11 +6369,11 @@ function smerKote(a, b, mesto, smer) {
   return izvanY >= izvanX ? HOR : VER;
 }
 
-/** Nova linearna kota od tacaka a, b (pocetak pomocnih linija) sa kotnom linijom kroz tacku mesto. */
-function linearna(a, b, mesto, smer) {
+/** Nova linearna kota od tacaka a, b (pocetak pomocnih linija) sa kotnom linijom kroz tacku mesto; razmera kao DIMSCALE. */
+function linearna(a, b, mesto, smer, razmera) {
   const ugao = smerKote(a, b, mesto, smer);
   const p1 = ugao === HOR ? { x: b.x, y: mesto.y } : { x: mesto.x, y: b.y };
-  return { type: 'DIMENSION', p1, text: '', kota: { vrsta: 0, ugao, d13: { x: a.x, y: a.y }, d14: { x: b.x, y: b.y } } };
+  return { type: 'DIMENSION', p1, text: '', kota: { vrsta: 0, ugao, d13: { x: a.x, y: a.y }, d14: { x: b.x, y: b.y }, ...poljeRazmere(razmera) } };
 }
 
 /**
@@ -6340,7 +6381,7 @@ function linearna(a, b, mesto, smer) {
  * sa tekstom u pravcu od centra ka tacki mesto (kao DIMDIAMETER/DIMRADIUS: izbor kruga, pa polozaj kote).
  * Na luku pravac ostaje na luku (blizi kraj), jer ocena trazi tacku 15 na samom luku.
  */
-function radijalna(krug, mesto, vrsta) {
+function radijalna(krug, mesto, vrsta, razmera) {
   const c = krug.center, r = krug.r;
   let a = Math.hypot(mesto.x - c.x, mesto.y - c.y) > 1e-9 ? Math.atan2(mesto.y - c.y, mesto.x - c.x) : 0;
   if (krug.type === 'ARC') a = naLukUgao(krug, a);
@@ -6348,9 +6389,9 @@ function radijalna(krug, mesto, vrsta) {
   const d15 = { x: c.x + r * u.x, y: c.y + r * u.y };
   const p1 = vrsta === 3 ? { x: c.x - r * u.x, y: c.y - r * u.y } : { x: c.x, y: c.y };
   const d = Math.max(0, (mesto.x - c.x) * u.x + (mesto.y - c.y) * u.y);
-  const tu = citljiv(a), h = STIL.razmak + STIL.tekst / 2;
+  const st = stilZa(razmera), tu = citljiv(a), h = st.razmak + st.tekst / 2;
   const p2 = { x: c.x + u.x * d - Math.sin(tu) * h, y: c.y + u.y * d + Math.cos(tu) * h };
-  return { type: 'DIMENSION', p1, p2, text: '', kota: { vrsta, d15 } };
+  return { type: 'DIMENSION', p1, p2, text: '', kota: { vrsta, d15, ...poljeRazmere(razmera) } };
 }
 
 /** Izmerena vrednost: projekcija d13 -> d14 na pravac kote (rotirana), rastojanje (poravnata), |10 -> 15| (Ø, R). */
@@ -6384,6 +6425,7 @@ function crtez(e) {
   const k = e.kota;
   if (jeRadijalna(k)) return ispravna(e) ? crtezRadijalne(e) : null;
   if (!k || !k.d13 || !k.d14 || !e.p1 || (k.vrsta !== 0 && k.vrsta !== 1)) return null;
+  const STIL = stilKote(e);   // stil ove kote (ISO-25 puta razmera)
   const ug = k.vrsta === 1 ? Math.atan2(k.d14.y - k.d13.y, k.d14.x - k.d13.x) : k.ugao || 0;
   const u = { x: Math.cos(ug), y: Math.sin(ug) }, n = { x: -u.y, y: u.x };
   const na = (p, v, s) => ({ x: p.x + v.x * s, y: p.y + v.y * s });
@@ -6415,7 +6457,7 @@ function crtez(e) {
 /** Radijalna kota: kotna linija kroz centar (Ø) ili od centra (R), strelice iznutra vrhom na krugu, tekst iznad
  *  linije na mestu sredine teksta p2 projektovane na pravac kote (bez p2: Ø u centru, R na polovini poluprecnika). */
 function crtezRadijalne(e) {
-  const k = e.kota, A = k.d15;
+  const k = e.kota, A = k.d15, STIL = stilKote(e);   // stil ove kote (ISO-25 puta razmera)
   const c = k.vrsta === 3 ? { x: (e.p1.x + A.x) / 2, y: (e.p1.y + A.y) / 2 } : e.p1;
   const r = Math.hypot(A.x - c.x, A.y - c.y);
   if (!(r > 1e-9)) return null;
@@ -6435,7 +6477,7 @@ function crtezRadijalne(e) {
 
 /** Kota kroz preslikavanje (MOVE, COPY, MIRROR, ROTATE, ARRAY): tacke se preslikavaju, ugao prati pravac. */
 function preslikajKotu(e, f) {
-  const k = JSON.parse(JSON.stringify(e));
+  const k = JSON.parse(JSON.stringify(e)), STIL = stilKote(e);
   k.p1 = f(e.p1);
   for (const t of ['d13', 'd14', 'd15']) if (e.kota[t]) k.kota[t] = f(e.kota[t]);
   if (jeRadijalna(e.kota)) {
@@ -6455,7 +6497,7 @@ function preslikajKotu(e, f) {
   return k;
 }
 
-module.exports = { STIL, HOR, VER, ZNAK, smerKote, linearna, radijalna, jeRadijalna, ispravna, mera, format, tekstKote, crtez, preslikajKotu };
+module.exports = { STIL, stilZa, stilKote, razmeraKote, HOR, VER, ZNAK, smerKote, linearna, radijalna, jeRadijalna, ispravna, mera, format, tekstKote, crtez, preslikajKotu };
 
 };
   defs["core/ose.js"] = function (module, exports, require) {
@@ -7327,16 +7369,16 @@ function razlozenaSrafura(h) {
   if (h.obrazac === 'SOLID') return SR.trapezi(h.petlje).map((q) => ({ type: 'SOLID', layer: 'SRAFURA', tacke: [q[0], q[1], q[3], q[2]] }));
   return SR.linijeUzorka(h).duzi.map(([p1, p2]) => ({ type: 'LINE', layer: 'SRAFURA', p1, p2 }));
 }
-/** Objekat za DXF: samo geometrija i sloj (kota: tacke definicije, vrsta, ugao i tekst). */
+/** Objekat za DXF: samo geometrija i sloj (kota: tacke definicije, vrsta, ugao, tekst i razmera kad nije 1, F78). */
 function uDxf(e) {
   if (e.type === 'DIMENSION') {
-    const k = e.kota;
+    const k = e.kota, r = KOTA.razmeraKote(e), raz = r !== 1 ? { razmera: r } : {};
     if (KOTA.jeRadijalna(k)) {
       return { type: 'DIMENSION', layer: e.layer, p1: e.p1, ...(e.p2 ? { p2: e.p2 } : {}), text: e.text || '',
-        kota: { vrsta: k.vrsta, d15: k.d15 } };
+        kota: { vrsta: k.vrsta, d15: k.d15, ...raz } };
     }
     return { type: 'DIMENSION', layer: e.layer, p1: e.p1, text: e.text || '',
-      kota: { vrsta: k.vrsta, ugao: k.ugao || 0, d13: k.d13, d14: k.d14 } };
+      kota: { vrsta: k.vrsta, ugao: k.ugao || 0, d13: k.d13, d14: k.d14, ...raz } };
   }
   if (e.type === 'LINE') return { type: 'LINE', layer: e.layer, p1: e.p1, p2: e.p2 };
   if (e.type === 'TEXT') return { type: 'TEXT', layer: e.layer || 'TEKST', p1: e.p1, height: e.height, text: String(e.text), ...(e.rotation ? { rotation: e.rotation } : {}) };
