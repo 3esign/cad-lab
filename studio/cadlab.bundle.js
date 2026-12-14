@@ -5301,6 +5301,35 @@ const ALATI = Object.freeze({
 /** Dugmad koja ostaju ista u svim polozajima (znak, ne rec). */
 const BEZ_PREVODA = Object.freeze(['ENTER', 'ESC']);
 
+// Kratka nastavna pomoć ostaje na srpskom u sva tri prikaza trake.
+const OPISI_ALATA = Object.freeze({
+  UNDO: 'Poništava poslednju izmenu crteža.',
+  ZOOM: 'Prilagođava prikaz tako da ceo crtež stane u prozor.',
+  ENTER: 'Potvrđuje unos ili završava trenutni korak.',
+  ESC: 'Prekida aktivnu komandu.',
+  LINE: 'Crta prave duži između tačaka koje redom izabereš.',
+  CIRCLE: 'Crta krug kada odrediš centar i poluprečnik.',
+  ARC: 'Crta kružni luk kroz tri izabrane tačke.',
+  RECTANG: 'Crta pravougaonik iz dva suprotna ugla.',
+  HATCH: 'Šrafira ili popunjava zatvorenu površinu.',
+  XLINE: 'Crta beskonačnu pomoćnu pravu za poravnanje delova crteža.',
+  MOVE: 'Pomera izabrane objekte na novo mesto.',
+  COPY: 'Pravi kopiju izabranih objekata i ostavlja originale na mestu.',
+  MIRROR: 'Preslikava izabrane objekte kao u ogledalu preko ose koju zadaš.',
+  TRIM: 'Uklanja deo linije koji prelazi preko izabrane granice.',
+  FILLET: 'Spaja dve linije zaobljenim uglom zadatog poluprečnika.',
+  CHAMFER: 'Spaja dve linije kosom ivicom umesto oštrog ugla.',
+  ARRAY: 'Raspoređuje više kopija objekta po pravilnom obrascu.',
+  ERASE: 'Briše izabrane objekte sa crteža.',
+  OFFSET: 'Pravi paralelnu kopiju linije na zadatom rastojanju, recimo za drugu ivicu zida.',
+  TEXT: 'Dodaje tekst na izabrano mesto na crtežu.',
+  DIMLINEAR: 'Upisuje horizontalno ili vertikalno rastojanje između dve tačke.',
+  DIMRADIUS: 'Obeležava poluprečnik kruga ili luka slovom R i merom.',
+  DIMDIAMETER: 'Obeležava prečnik kruga ili luka znakom Ø i merom.',
+  CENTERMARK: 'Obeležava centar kruga ili luka ukrštenim osama.',
+  CENTERLINE: 'Crta osu tačno na sredini između dve paralelne ivice.',
+});
+
 const SLOJEVI = Object.freeze({ VIDLJIVE: 'Visible', NEVIDLJIVE: 'Hidden', OSE: 'Center' });
 const POGLEDI = Object.freeze({ nacrt: 'Front', tlocrt: 'Top', bokocrt: 'Left' });
 /**
@@ -5491,7 +5520,7 @@ function natpis(j, vrsta, kljuc, sr) {
 
 module.exports = {
   JEZICI, PODRAZUMEVANI, KLJUC, NATPISI_JEZIKA, OPIS_JEZIKA, ALATI, BEZ_PREVODA, SLOJEVI, POGLEDI, PANELI, UPRAVLJANJE, panelAlata, OPCIJE, UPITI,
-  jezik, upit, upitEn, opcije, natpis,
+  OPISI_ALATA, jezik, upit, upitEn, opcije, natpis,
 };
 
 };

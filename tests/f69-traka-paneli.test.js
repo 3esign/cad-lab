@@ -21,6 +21,12 @@ function paneliIzHtml() {
 /** Komanda iz acad.cuix za alat Studija (ARRAY je na traci ARRAYRECT / ARRAYPOLAR). */
 const uCuix = (k) => (k === 'ARRAY' ? 'ARRAYRECT' : k);
 
+test('svaka komanda na traci i uz unos ima svoj kratak opis', () => {
+  const komande = [...html.matchAll(/<button class="alat[^"]*" data-k="([A-Z]+)"/g)].map(m => m[1]);
+  assert.deepEqual(Object.keys(J.OPISI_ALATA).sort(), komande.sort());
+  for (const k of komande) assert.match(J.OPISI_ALATA[k], /^\S.{10,110}\.$/u, k);
+});
+
 test('f69: svaki alat je u tacno jednom panelu, kao u J.PANELI; upravljanje je uz komandnu liniju', () => {
   const p = paneliIzHtml();
   assert.deepEqual(Object.keys(p), Object.keys(J.PANELI));

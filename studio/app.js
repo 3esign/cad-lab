@@ -730,13 +730,110 @@
     kljuc: b.dataset.k || b.dataset.sloj || b.dataset.pogled || b.dataset.panelIme || b.dataset.tab,
     sr: (b.querySelector('.natpis') || b).textContent, naslov: b.getAttribute('title'),
   }));
+  // Oblačići su van trake koja se na uskom ekranu pomera i odseca sadržaj.
+  function poveziOblacice() {
+    let otvoren, sat, prst, zadrzano;
+    function zatvori() {
+      clearTimeout(sat);
+      if (otvoren) otvoren.hidden = true;
+      otvoren = prst = null;
+    }
+    function prikazi(b, opis) {
+      zatvori();
+      const r = b.getBoundingClientRect();
+      if (!r.width) return;
+      otvoren = opis;
+      opis.hidden = false;
+      const v = window.visualViewport;
+      const x = v ? v.offsetLeft : 0, y = v ? v.offsetTop : 0;
+      const w = v ? v.width : innerWidth, h = v ? v.height : innerHeight;
+      opis.style.setProperty('--sirina', (w - 16) + 'px');
+      const sredina = r.left + r.width / 2, sir = opis.offsetWidth, vis = opis.offsetHeight;
+      const levo = Math.max(x + 8, Math.min(sredina - sir / 2, x + w - sir - 8));
+      const ispod = r.top - y < vis + 16 && y + h - r.bottom > r.top - y;
+      opis.classList.toggle('ispod', ispod);
+      opis.style.left = levo + 'px';
+      opis.style.top = Math.max(y + 8, Math.min(ispod ? r.bottom + 8 : r.top - vis - 8, y + h - vis - 8)) + 'px';
+      opis.style.setProperty('--vrh', (sredina - levo) + 'px');
+    }
+    function odloziZatvaranje() {
+      clearTimeout(sat);
+      sat = setTimeout(zatvori, 160); // prelazak preko razmaka između dugmeta i oblačića
+    }
+    document.addEventListener('pointerdown', () => { zatvori(); zadrzano = null; }, true);
+    document.addEventListener('keydown', (ev) => {
+      if (ev.key !== 'Escape') return;
+      if (otvoren) { ev.preventDefault(); ev.stopPropagation(); }
+      zatvori();
+    }, true);
+    window.addEventListener('blur', zatvori);
+    window.addEventListener('resize', zatvori);
+    document.addEventListener('scroll', zatvori, true);
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', zatvori);
+      window.visualViewport.addEventListener('scroll', zatvori);
+    }
+    for (const d of PREVODIVA) {
+      if (d.vrsta !== 'alat') continue;
+      const { b, kljuc } = d;
+      const opis = document.createElement('div');
+      opis.id = 'opis-' + kljuc;
+      opis.className = 'oblacic';
+      opis.setAttribute('role', 'tooltip');
+      opis.hidden = true;
+      d.imeAlata = document.createElement('strong');
+      d.imeAlata.setAttribute('aria-hidden', 'true');
+      opis.append(d.imeAlata, J.OPISI_ALATA[kljuc]);
+      document.body.append(opis);
+      b.setAttribute('aria-describedby', opis.id);
+      if (kljuc === 'ENTER' || kljuc === 'UNDO') b.setAttribute('aria-label', kljuc);
+      b.addEventListener('pointerenter', (ev) => {
+        if (ev.pointerType !== 'mouse' || ev.buttons) return;
+        clearTimeout(sat);
+        if (otvoren === opis) return;
+        zatvori();
+        sat = setTimeout(() => prikazi(b, opis), 350);
+      });
+      b.addEventListener('pointerleave', (ev) => {
+        if (ev.pointerType === 'mouse') odloziZatvaranje();
+      });
+      opis.addEventListener('pointerenter', () => clearTimeout(sat));
+      opis.addEventListener('pointerleave', odloziZatvaranje);
+      b.addEventListener('focus', () => { if (b.matches(':focus-visible')) prikazi(b, opis); });
+      b.addEventListener('blur', () => { if (otvoren === opis) zatvori(); });
+      b.addEventListener('pointerdown', (ev) => {
+        if (ev.pointerType !== 'touch' || !ev.isPrimary) return;
+        prst = ev;
+        sat = setTimeout(() => { zadrzano = b; prikazi(b, opis); }, 500);
+      });
+      b.addEventListener('pointermove', (ev) => {
+        if (prst && prst.pointerId === ev.pointerId &&
+            Math.hypot(ev.clientX - prst.clientX, ev.clientY - prst.clientY) > 10) zatvori();
+      });
+      b.addEventListener('pointercancel', zatvori);
+      b.addEventListener('pointerup', (ev) => { if (prst && prst.pointerId === ev.pointerId) zatvori(); });
+      b.addEventListener('contextmenu', (ev) => { if (prst || zadrzano === b) ev.preventDefault(); });
+      // Telefon posle držanja može da pošalje i klik. Sledeći kratak dodir normalno pokreće komandu.
+      b.addEventListener('click', (ev) => {
+        if (zadrzano === b && ev.detail) { ev.preventDefault(); ev.stopImmediatePropagation(); return; }
+        zatvori();
+      }, true);
+    }
+    return zatvori;
+  }
+  const zatvoriOblacic = poveziOblacice();
   function osveziNatpise() {
+    zatvoriOblacic();
     for (const d of PREVODIVA) {
       const n = J.natpis(S.jezik, d.vrsta, d.kljuc, d.sr);
       // sitan engleski natpis je u data-en i crta ga CSS (::after): tekst dugmeta ostaje srpski naziv kao pre F51
       d.t.textContent = n.glavni;
       if (n.sporedni) d.b.dataset.en = n.sporedni; else delete d.b.dataset.en;
-      const naslov = [n.naslov, d.naslov].filter(Boolean).join(' — ');
+      if (d.imeAlata) {
+        const sr = { UNDO: 'Poništi', ENTER: 'Potvrdi', ZOOM: 'Prikaži sve' }[d.kljuc] || d.sr;
+        d.imeAlata.textContent = S.jezik === 'sr' ? sr : S.jezik === 'sren' && sr.toUpperCase() !== d.kljuc ? d.kljuc + ' · ' + sr : d.kljuc;
+      }
+      const naslov = d.imeAlata ? null : [n.naslov, d.naslov].filter(Boolean).join(' — ');
       if (naslov) d.b.title = naslov; else d.b.removeAttribute('title');
       d.b.classList.toggle('dvojezicno', !!n.sporedni);
       d.b.classList.toggle('uzi', S.jezik !== 'sr');   // engleski nazivi su duzi: uzi razmak, red alata ostaje jedan
@@ -1254,6 +1351,7 @@
     osveziDnevnik(); prikaziPotvrdu(); osveziRed();
     $('predajaInfo').textContent = S.v && S.v.predaja ? ZADATAK_BEZ_OCENE : S.v && S.v.slobodan ? SLOBODAN_SE_NE_PREDAJE : '';
     $('prilogBlok').hidden = !(S.v && S.v.predaja);
+    if (S.v && S.v.predaja) osveziPrilog();
     dlg.showModal();
   };
   $('zatvoriDnevnik').onclick = () => dlg.close();
@@ -1367,9 +1465,10 @@
     b.classList.toggle('prijavljen', !!p);
     b.href = 'ulaz.html?indeks=' + encodeURIComponent(S.indeks.trim()) + '&vezba=' + S.vezba;
   }
-  function upisiPotvrdu(pt, potpis) {
+  /** F79: potvrda fajla iz svog CAD-a nosi i ime fajla (prilog), da se vidi i kad student ponovo otvori Predaju. */
+  function upisiPotvrdu(pt, potpis, prilog) {
     const lista = citajJson(SL.KLJUC_POTVRDA, []);
-    lista.unshift({ broj: pt.broj, vezba: pt.vezba, indeks: pt.indeks, vreme: pt.vreme, sha256: pt.sha256, ...(potpis ? { potpis } : {}) });
+    lista.unshift({ broj: pt.broj, vezba: pt.vezba, indeks: pt.indeks, vreme: pt.vreme, sha256: pt.sha256, ...(potpis ? { potpis } : {}), ...(prilog ? { prilog } : {}) });
     upisi(SL.KLJUC_POTVRDA, JSON.stringify(lista.slice(0, 50)));
     osveziKorake();   // korak "Pošalji profesoru" dobija kvacicu
   }
@@ -1406,21 +1505,31 @@
     S.indeks = zapis;
     try { return [potpisCrteza(), potpisCrtezaStari()]; } finally { S.indeks = moj; }
   }
-  /** Poslednja potvrda servera za ovaj indeks i ovu vezbu (ili null). */
-  const poslednjaPotvrda = () => citajJson(SL.KLJUC_POTVRDA, []).find((x) => x && x.vezba === S.vezba && SL.istiStudent(x.indeks, S.indeks)) || null;
+  /** Potvrde servera za ovaj indeks i ovu vezbu, najnovija prva. */
+  const potvrdeOve = () => citajJson(SL.KLJUC_POTVRDA, []).filter((x) => x && x.vezba === S.vezba && SL.istiStudent(x.indeks, S.indeks));
+  /** Poslednja potvrda za crtez iz Studija (ili null). F79: potvrda fajla iz svog CAD-a nije potvrda crteza. */
+  const poslednjaPotvrda = () => potvrdeOve().find((x) => !x.prilog) || null;
+  /** F79: poslednja potvrda fajla iz svog CAD-a (PDF, DWG, DXF) za ovu vezbu (ili null). */
+  const poslednjiPrilog = () => potvrdeOve().find((x) => x.prilog) || null;
   /** Potvrda prijema na vrhu dijaloga: zelena kad je bas ovaj crtez kod profesora, neutralna kad je crtez posle menjan.
-   *  uzivo = odgovor servera iz upravo zavrsenog slanja (nosi i napomene servera). */
+   *  F79: fajl iz svog CAD-a ima svoj red ("✓ Fajl primljen"), i posle ponovnog otvaranja Predaje.
+   *  uzivo = odgovor servera iz upravo zavrsenog slanja (nosi i napomene servera; za fajl i prilog: ime). */
   function prikaziPotvrdu(uzivo) {
-    const el = $('potvrdaPrijema'), pt = uzivo || poslednjaPotvrda();
-    if (!pt) { el.hidden = true; return; }
-    const ista = !!uzivo || istiPotpis(pt.potpis);
-    const opis = SL.tekstPotvrde(pt).replace(/^Primljeno: /, '');
-    el.className = 'potvrda' + (ista ? '' : ' ranije');
-    const naslov = document.createElement('strong'), tekst = document.createElement('span');
-    naslov.textContent = ista ? '✓ Primljeno' : pt.potpis ? 'Crtež je menjan posle poslednje predaje' : 'Ranije primljeno';
-    tekst.textContent = ista ? `${opis}. Crtež je kod profesora, ne moraš ga slati ponovo.`
-      : pt.potpis ? `Kod profesora je: ${opis}. Pošalji ponovo da dobije novu verziju.` : `${opis}.`;
-    el.replaceChildren(naslov, tekst);
+    const el = $('potvrdaPrijema');
+    const pt = uzivo && !uzivo.prilog ? uzivo : poslednjaPotvrda(), fajl = uzivo && uzivo.prilog ? uzivo : poslednjiPrilog();
+    if (!pt && !fajl) { el.hidden = true; return; }
+    const delovi = [];
+    const red = (n, t) => { const naslov = document.createElement('strong'), tekst = document.createElement('span'); naslov.textContent = n; tekst.textContent = t; delovi.push(naslov, tekst); };
+    if (fajl) red('✓ Fajl primljen', `„${fajl.prilog}“: ${SL.tekstPotvrde(fajl).replace(/^Primljeno: /, '')}. Fajl je kod profesora, ne moraš ga slati ponovo.`);
+    const ista = !!pt && (pt === uzivo || istiPotpis(pt.potpis));
+    if (pt) {
+      const opis = SL.tekstPotvrde(pt).replace(/^Primljeno: /, '');
+      red(ista ? '✓ Primljeno' : pt.potpis ? 'Crtež je menjan posle poslednje predaje' : 'Ranije primljeno',
+        ista ? `${opis}. Crtež je kod profesora, ne moraš ga slati ponovo.`
+          : pt.potpis ? `Kod profesora je: ${opis}. Pošalji ponovo da dobije novu verziju.` : `${opis}.`);
+    }
+    el.className = 'potvrda' + (ista || fajl ? '' : ' ranije') + (fajl && pt ? ' dve' : '');
+    el.replaceChildren(...delovi);
     el.hidden = false;
     if (uzivo && el.scrollIntoView) el.scrollIntoView({ block: 'nearest' });
   }
@@ -1471,9 +1580,19 @@
     if (!stavkeReda().length) return;
     satReda = setTimeout(posaljiIzReda, [15000, 30000, 60000][Math.min(pokusajReda++, 2)]);
   }
+  // ------------------------------------------------------------ F79 (Semir, 14.12.2026): prazan crtez se ne salje
+  // Prazan = nijedan objekat; V00 sa resenim upitnikom nije prazan.
+  const prazanCrtez = () => !S.ent.some(Boolean) && !nedelja0ZaPaket();
+  function porukaPraznog() {
+    const fajl = poslednjiPrilog();
+    if (fajl) return `Crtež je prazan, pa ga Studio ne šalje. Tvoj fajl „${fajl.prilog}“ je već kod profesora (predaja br. ${fajl.broj}): ne moraš ništa više da šalješ.`;
+    if (S.v && S.v.predaja) return 'Crtež je prazan, pa ga Studio ne šalje. Ako si radio u AutoCAD-u ili drugom programu, izaberi fajl ispod (Fajl iz svog CAD-a) i dodirni „Pošalji fajl profesoru“. Ako si crtao ovde pre prijave, crtež je ostao pod starim indeksom: upiši ga gore levo (bez indeksa: primer), preuzmi DXF i pošalji ga ispod kao fajl.';
+    return 'Crtež je prazan, pa ga Studio ne šalje. Nacrtaj vežbu, pa je pošalji.';
+  }
   async function posaljiProfesoru() {
     if (saljem) return;
     if (S.v && S.v.slobodan) { if (!S.v.predaja) { slanjeInfo(SLOBODAN_SE_NE_PREDAJE, 'lose'); return; } }   // F70: V21 se predaje
+    if (prazanCrtez()) { slanjeInfo(porukaPraznog(), 'lose'); zapisi('prazan-nije-poslat', {}); prikaziPotvrdu(); return; }   // F79
     if (!S.indeks.trim() || SL.kljucIndeksa(S.indeks) === 'primer') { slanjeInfo('Pre slanja upiši svoj broj indeksa gore levo.', 'lose'); return; }
     const pr = prijavaStudija();
     if (!pr) { slanjeInfo('Studio na ovom uređaju nije prijavljen.', 'lose', true); return; }
@@ -1531,8 +1650,40 @@
   $('prilogGranica').textContent = `do ${(PK.MAKS_PRILOG / 1048576).toFixed(1).replace('.', ',')} MB`;
   function ponudiPaket(p) {
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([p.tekst], { type: 'application/json' }));
-    a.download = p.ime; a.textContent = ' Preuzmi ' + p.ime; setTimeout(() => URL.revokeObjectURL(a.href), 600000);
-    $('slanjeInfo').appendChild(a);
+    a.download = p.ime; a.textContent = 'preuzmi paket i pošalji ga mejlom'; setTimeout(() => URL.revokeObjectURL(a.href), 600000);
+    $('slanjeInfo').append(' Rezerva: ', a, '.');
+  }
+  // F79: fajl koji nije otisao (nema prijave, istekla prijava, nema veze) ostaje zapamcen po imenu. QR prijava ponovo
+  // otvara stranicu i izbor fajla nestaje, pa Predaja posle kaze koji fajl treba izabrati ponovo. Brise se kad fajl stigne.
+  const KLJUC_PRILOG_NIJE = 'cadlab.prilogNijePoslat';
+  const drugiPrilozi = () => citajJson(KLJUC_PRILOG_NIJE, []).filter((x) => x && !(x.vezba === S.vezba && (SL.istiStudent(x.indeks, S.indeks) || SL.kljucIndeksa(x.indeks) === 'primer')));
+  function prilogNijePoslat(ime, razlog) {
+    const lista = drugiPrilozi();
+    lista.unshift({ indeks: S.indeks.trim(), vezba: S.vezba, ime, razlog, vreme: new Date().toISOString() });
+    upisi(KLJUC_PRILOG_NIJE, JSON.stringify(lista.slice(0, 10)));
+  }
+  function prilogStigao() {
+    const lista = drugiPrilozi();
+    if (lista.length) upisi(KLJUC_PRILOG_NIJE, JSON.stringify(lista)); else localStorage.removeItem(KLJUC_PRILOG_NIJE);
+  }
+  /** Stanje bloka "Fajl iz svog CAD-a": upozorenje bez prijave (pre izbora fajla) i fajl koji ranije nije poslat. */
+  function osveziPrilog() {
+    const el = $('prilogStanje'), pr = prijavaStudija();
+    const nije = citajJson(KLJUC_PRILOG_NIJE, []).find((x) => x && x.vezba === S.vezba && (SL.istiStudent(x.indeks, S.indeks) || SL.kljucIndeksa(x.indeks) === 'primer'));
+    const delovi = [];
+    if (nije) {
+      const d = new Date(nije.vreme), dva = (n) => String(n).padStart(2, '0');
+      const kad = isNaN(d) ? '' : ` (izabran ${dva(d.getDate())}.${dva(d.getMonth() + 1)}. u ${dva(d.getHours())}:${dva(d.getMinutes())})`;
+      const b = document.createElement('strong'); b.textContent = `⚠ Fajl „${nije.ime}“${kad} NIJE poslat profesoru.`;
+      delovi.push(b, pr ? ' Izaberi ga ponovo i dodirni „Pošalji fajl profesoru“.' : ' Prvo se prijavi, pa ga izaberi ponovo i pošalji.');
+    }
+    if (!pr) {
+      const a = document.createElement('a'); a.href = 'ulaz.html?indeks=' + encodeURIComponent(S.indeks.trim()) + '&vezba=' + S.vezba; a.textContent = 'Prijavi se QR kodom tima';
+      if (delovi.length) delovi.push(' ');
+      delovi.push(a, ' pre nego što izabereš fajl: prijava ponovo otvara stranicu i izabran fajl se gubi.');
+    }
+    el.replaceChildren(...delovi);
+    el.hidden = !delovi.length;
   }
   async function posaljiPrilog() {
     if (saljem) return null;
@@ -1551,7 +1702,11 @@
     const p = PK.sastavi({ indeks: S.indeks, vezba: S.vezba, ime: S.ime, prilog: { ime: f.name, bajtovi }, sesija: SESIJA });
     const pm = p.paket.manifest.prilog;
     zapisi('prilog', { ime: pm.ime, vrsta: pm.vrsta, bajtova: pm.bajtova, sha256: pm.sha256 });
-    if (!pr) { slanjeInfo('Studio na ovom uređaju nije prijavljen. Fajl je spakovan: preuzmi ga i pošalji mejlom, ili se prijavi pa pošalji ponovo.', 'lose', true); ponudiPaket(p); return null; }
+    if (!pr) {   // F79: jasno da fajl NIJE kod profesora; prijava je glavni put, paket za mejl samo rezerva
+      prilogNijePoslat(pm.ime, 'nije-prijavljen'); zapisi('prilog-nije-poslat', { razlog: 'nije-prijavljen' });
+      slanjeInfo(`⚠ Fajl „${pm.ime}“ NIJE poslat profesoru: Studio na ovom uređaju nije prijavljen. Posle prijave izaberi fajl ponovo i pošalji ga.`, 'lose', true);
+      ponudiPaket(p); osveziPrilog(); return null;
+    }
     if (!SL.istiStudent(pr.indeks, S.indeks)) {
       slanjeInfo(`Studio je prijavljen za indeks ${pr.indeks}, a gore piše ${S.indeks.trim()}. Vrati svoj indeks ili se prijavi ponovo.`, 'lose', true); return null;
     }
@@ -1560,13 +1715,15 @@
     try {
       const pt = await SL.posalji(fetchStudija, await adresaPredaje(), pr.token, p.tekst);
       zapisi('poslato', { broj: pt.broj, sha256: pt.sha256, prilog: pm.ime });
-      slanjeInfo(`Fajl ${pm.ime} je primljen.`, ''); prikaziPotvrdu(pt);
+      upisiPotvrdu(pt, null, pm.ime); prilogStigao(); osveziPrilog();   // F79: potvrda fajla ostaje i posle ponovnog otvaranja
+      slanjeInfo(`Fajl ${pm.ime} je primljen.`, ''); prikaziPotvrdu({ ...pt, prilog: pm.ime });
       poruka(`Predaja br. ${pt.broj} (fajl ${pm.ime}) je primljena.`);
       return pt;
     } catch (e) {
-      if (e.kod === 'NEVAZECA_PRIJAVA') { localStorage.removeItem(SL.KLJUC_PRIJAVE); osveziPrijavu(); slanjeInfo('Prijava Studija je istekla. Prijavi se ponovo, pa pošalji fajl još jednom.', 'lose', true); }
-      else { slanjeInfo(`${e.message} Fajl nije poslat: pošalji ga ponovo kad veza proradi, ili preuzmi paket i pošalji ga mejlom.`, 'lose'); ponudiPaket(p); }
-      zapisi('prilog-nije-poslat', { razlog: e.kod || 'neocekivano' });
+      prilogNijePoslat(pm.ime, e.kod || 'neocekivano');
+      if (e.kod === 'NEVAZECA_PRIJAVA') { localStorage.removeItem(SL.KLJUC_PRIJAVE); osveziPrijavu(); slanjeInfo(`⚠ Fajl „${pm.ime}“ NIJE poslat: prijava Studija je istekla. Prijavi se ponovo, pa izaberi fajl i pošalji ga još jednom.`, 'lose', true); }
+      else { slanjeInfo(`⚠ Fajl „${pm.ime}“ NIJE poslat. ${e.message} Pošalji ga ponovo kad veza proradi.`, 'lose'); ponudiPaket(p); }
+      zapisi('prilog-nije-poslat', { razlog: e.kod || 'neocekivano' }); osveziPrilog();
       return null;
     } finally { saljem = false; $('posaljiPrilog').disabled = false; $('posaljiProfesoru').disabled = false; osveziDnevnik(); }
   }
@@ -1783,7 +1940,7 @@
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { pokusajReda = 0; posaljiIzReda(); } });
   window.addEventListener('pageshow', (e) => { if (e.persisted) { osveziPrijavu(); pokusajReda = 0; posaljiIzReda(); } });
   // ulaz za automatske provere (headless): window.cadlabStudio
-  window.cadlabStudio = { S, VERZIJA, izaberiPanel, otvoriZaglavlje, sacuvajZaglavlje, upisiIndeks, zaglavljeNa, kucaTekst, stampa: { otvori: otvoriStampu, format: postaviFormat, list: listStampe, pripremi: pripremiStampu, zavrsi: zavrsiStampu, izbor: ST_IZBOR, osvezi: osveziStampu, zaglavlje: postaviZaglavljeLista }, preuzmiDxf, postaviJezik, izborKlik, klikSloja, klikPogleda, osveziKorake, postaviSirinu, primeniZapamcenu, uvecanje: () => ({ otvoren: uvDlg.open, ...uv, okvir: uvO }), biraSada: () => M.biraSada(), uProzoruSada: (p) => M.uProzoruSada(p), pogresanSloj: () => G.pogresanSloj(S.ocekivano, predato()), vidljivo, potpisCrteza, potpisCrtezaStari, potpisCrtezaBezRazmereKota, istiPotpis, uklopiUzKarticu, prikaziPotvrdu, zumOkvir, zumSve, ocistiProveru, crtezIzmenjen, ponisti, razlika: () => S.proveraRazlika, predaj, tacka, pokreni, predato, paket, kljuc, okvirCrtanja, zaglavlje: () => zaglavljeStudija(), pregled: (p) => M.pregled(p, okvirPogleda(S.view, W() / 2, H() / 2, W(), H())), prozor: (p) => M.prozor(p), oceni: () => G.oceni(S.ocekivano, predato()), oceniKote: () => PK.oceniKoteStudija(S.ent, S.vezba, S.indeks), upisiIme, otvoriUredjivac, poljeNaEkranu, poljeZaglavljaNa, psvtKljuc: kljucPsvt, psvtStanje, psvtOceni, nedelja0ZaPaket, posaljiProfesoru, posaljiPrilog, prijavaStudija, posaljiIzReda, osveziRed, stavkeReda };
+  window.cadlabStudio = { S, VERZIJA, izaberiPanel, otvoriZaglavlje, sacuvajZaglavlje, upisiIndeks, zaglavljeNa, kucaTekst, stampa: { otvori: otvoriStampu, format: postaviFormat, list: listStampe, pripremi: pripremiStampu, zavrsi: zavrsiStampu, izbor: ST_IZBOR, osvezi: osveziStampu, zaglavlje: postaviZaglavljeLista }, preuzmiDxf, postaviJezik, izborKlik, klikSloja, klikPogleda, osveziKorake, postaviSirinu, primeniZapamcenu, uvecanje: () => ({ otvoren: uvDlg.open, ...uv, okvir: uvO }), biraSada: () => M.biraSada(), uProzoruSada: (p) => M.uProzoruSada(p), pogresanSloj: () => G.pogresanSloj(S.ocekivano, predato()), vidljivo, potpisCrteza, potpisCrtezaStari, potpisCrtezaBezRazmereKota, istiPotpis, uklopiUzKarticu, prikaziPotvrdu, zumOkvir, zumSve, ocistiProveru, crtezIzmenjen, ponisti, razlika: () => S.proveraRazlika, predaj, tacka, pokreni, predato, paket, kljuc, okvirCrtanja, zaglavlje: () => zaglavljeStudija(), pregled: (p) => M.pregled(p, okvirPogleda(S.view, W() / 2, H() / 2, W(), H())), prozor: (p) => M.prozor(p), oceni: () => G.oceni(S.ocekivano, predato()), oceniKote: () => PK.oceniKoteStudija(S.ent, S.vezba, S.indeks), upisiIme, otvoriUredjivac, poljeNaEkranu, poljeZaglavljaNa, psvtKljuc: kljucPsvt, psvtStanje, psvtOceni, nedelja0ZaPaket, posaljiProfesoru, posaljiPrilog, prazanCrtez, poslednjiPrilog, prijavaStudija, posaljiIzReda, osveziRed, stavkeReda };
   // samoproba sama otkuca resenje vezbe: ucitava se samo lokalno (fajl ili localhost), nikad sa javne adrese
   if (LOKALNO && /[?&]proba=1/.test(location.search)) { const sc = document.createElement('script'); sc.src = 'proba.js'; document.body.appendChild(sc); }
 })();

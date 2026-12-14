@@ -91,7 +91,7 @@ test('f40 zicanje studija: stari otisak predaje, kartica ocene na malom ekranu, 
   // otisak: novi nosi nedelju 0, stari je isti bez nje; potvrda i ponovno slanje porede oba
   assert.match(app, /function potpisCrteza\(\) \{\s*const s = JSON\.stringify\(\[S\.vezba, SL\.kljucIndeksa\(S\.indeks\), S\.ime, S\.ent, nedelja0ZaPaket\(\)\]\);\s*return otisakTeksta\(s\);/);
   assert.match(app, /function potpisCrtezaStari\(\) \{\s*return otisakTeksta\(JSON\.stringify\(\[S\.vezba, SL\.kljucIndeksa\(S\.indeks\), S\.ime, S\.ent\]\)\);/);
-  assert.ok(app.includes('const ista = !!uzivo || istiPotpis(pt.potpis);'), 'potvrda prijema');
+  assert.ok(app.includes('const ista = !!pt && (pt === uzivo || istiPotpis(pt.potpis));'), 'potvrda prijema');   // F79: uzivo moze biti i potvrda fajla
   assert.ok(app.includes('if (ranija && ranija.potpis !== potpis && istiPotpis(ranija.potpis)) ranija.potpis = potpis;'), 'ponovno slanje istog crteza priznaje stari otisak');
   assert.ok(app.includes('const istiPotpis = (p) => !!p && (p === potpisCrteza() || p === potpisCrtezaStari() || p === potpisCrtezaBezRazmereKota());'));   // F78: i otisak pre razmere kota
   assert.ok(!app.includes('pt.potpis === potpisCrteza()'), 'potvrda se vise ne poredi samo sa novim otiskom');

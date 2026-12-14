@@ -177,6 +177,20 @@ body.vuce-panel, body.vuce-panel * { cursor: col-resize !important; user-select:
 .alat .ik { color: #9fd0ff; }
 /* komanda koja sada radi: njeno dugme je oznaceno (kucana ili kliknuta) */
 .alat.radi { border-color: var(--akcent); background: #1d3550; }
+.alat[data-k] { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.oblacic {
+  position: fixed; z-index: 8; width: max-content; max-width: min(244px, var(--sirina)); padding: 8px 11px;
+  border: 1px solid #526981; border-radius: 8px; background: #202c3b; color: var(--tekst);
+  font-size: 13px; line-height: 1.4; box-shadow: 0 4px 14px #0006;
+}
+.oblacic strong { display: block; color: #9fd0ff; font-size: 12px; margin-bottom: 2px; }
+.oblacic::after {
+  content: ""; position: absolute; bottom: -5px; left: clamp(12px, var(--vrh), 100% - 12px);
+  width: 8px; height: 8px; background: inherit; border-right: inherit; border-bottom: inherit;
+  transform: translateX(-50%) rotate(45deg);
+}
+.oblacic.ispod::after { bottom: auto; top: -5px; transform: translateX(-50%) rotate(225deg); }
+@media print { .oblacic { display: none; } }
 /* Undo, Zum E, Enter i Esc nisu alati: stoje uz komandnu liniju (Undo je u AutoCAD-u na traci za brz pristup) */
 .upravljanje { flex: none; }
 .razmak { flex: 1; }
@@ -446,3 +460,8 @@ a.dugme { text-decoration: none; display: inline-flex; align-items: center; colo
 .prilog-blok { border-top: 1px solid #3b4658; margin-top: 0.4rem; padding-top: 0.4rem; }
 .prilog-red { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
 .prilog-red input[type="file"] { max-width: 100%; font-size: 0.85rem; }
+/* F79: fajl koji nije poslat i upozorenje bez prijave; potvrda sa dva reda (fajl i crtez) */
+.prilog-stanje { color: var(--zuto); margin: 0 0 0.4rem; }
+.prilog-stanje[hidden] { display: none; }
+.prilog-stanje strong { color: var(--lose); }
+.potvrda.dve strong + span + strong { margin-top: 8px; font-size: 15px; }
