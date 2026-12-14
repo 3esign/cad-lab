@@ -1657,8 +1657,8 @@
   }
   // ------------------------------------------------------------ F79 (Semir, 14.12.2026): prazan crtez se ne salje
   // V21: 12 od 57 predaja bez ijednog objekta, dnevnici bez ijedne linije. Student je dobijao "✓ Primljeno" za prazno platno,
-  // a kod 5 studenata je prazan paket stigao posle PDF-a. Prazan = nijedan objekat; V00 sa resenim upitnikom nije prazan.
-  const prazanCrtez = () => !S.ent.some(Boolean) && !nedelja0ZaPaket();
+  // a kod 5 studenata je prazan paket stigao posle PDF-a. Prazan = nijedan objekat; F82: samo V00 sa resenim upitnikom nije prazan.
+  const prazanCrtez = () => !S.ent.some(Boolean) && !(S.vezba === 'V00' && nedelja0ZaPaket());
   function porukaPraznog() {
     const fajl = poslednjiPrilog();
     if (fajl) return `Crtež je prazan, pa ga Studio ne šalje. Tvoj fajl „${fajl.prilog}“ je već kod profesora (predaja br. ${fajl.broj}): ne moraš ništa više da šalješ.`;
@@ -1770,40 +1770,45 @@
     const f = $('prilogFajl').files && $('prilogFajl').files[0];
     if (!f) { slanjeInfo('Izaberi fajl iz svog CAD-a: PDF, DWG ili DXF.', 'lose'); return null; }
     if (!S.indeks.trim() || SL.kljucIndeksa(S.indeks) === 'primer') { slanjeInfo('Pre slanja upiši svoj broj indeksa gore levo.', 'lose'); return null; }
-    const bajtovi = new Uint8Array(await f.arrayBuffer());
-    const pv = PK.proveriPrilog(f.name, bajtovi);
-    if (!pv.ok) { slanjeInfo(pv.poruka, 'lose'); return null; }
-    const pr = prijavaStudija();
-    // isti student u drugom zapisu ("91/2026" gore, prijava "91/26"): paket nosi zapis iz prijave (kao Pošalji profesoru)
-    if (pr && pr.indeks !== S.indeks.trim() && SL.istiStudent(pr.indeks, S.indeks)) {
-      S.indeks = pr.indeks; inIndeks.value = pr.indeks; upisi('cadlab.indeks', S.indeks); crtaj();
-    }
-    const p = PK.sastavi({ indeks: S.indeks, vezba: S.vezba, ime: S.ime, prilog: { ime: f.name, bajtovi }, sesija: SESIJA });
-    const pm = p.paket.manifest.prilog;
-    zapisi('prilog', { ime: pm.ime, vrsta: pm.vrsta, bajtova: pm.bajtova, sha256: pm.sha256 });
-    if (!pr) {   // F79: jasno da fajl NIJE kod profesora; prijava je glavni put, paket za mejl samo rezerva
-      prilogNijePoslat(pm.ime, 'nije-prijavljen'); zapisi('prilog-nije-poslat', { razlog: 'nije-prijavljen' });
-      slanjeInfo(`⚠ Fajl „${pm.ime}“ NIJE poslat profesoru: Studio na ovom uređaju nije prijavljen. Posle prijave izaberi fajl ponovo i pošalji ga.`, 'lose', true);
-      ponudiPaket(p); osveziPrilog(); return null;
-    }
-    if (!SL.istiStudent(pr.indeks, S.indeks)) {
-      slanjeInfo(`Studio je prijavljen za indeks ${pr.indeks}, a gore piše ${S.indeks.trim()}. Vrati svoj indeks ili se prijavi ponovo.`, 'lose', true); return null;
-    }
     saljem = true; $('posaljiPrilog').disabled = true; $('posaljiProfesoru').disabled = true;
-    slanjeInfo(`Šaljem ${pm.ime}…`, '');
     try {
-      const pt = await SL.posalji(fetchStudija, await adresaPredaje(), pr.token, p.tekst);
-      zapisi('poslato', { broj: pt.broj, sha256: pt.sha256, prilog: pm.ime });
-      upisiPotvrdu(pt, null, pm.ime); prilogStigao(); osveziPrilog();   // F79: potvrda fajla ostaje i posle ponovnog otvaranja
-      slanjeInfo(`Fajl ${pm.ime} je primljen.`, ''); prikaziPotvrdu({ ...pt, prilog: pm.ime });
-      poruka(`Predaja br. ${pt.broj} (fajl ${pm.ime}) je primljena.`);
-      return pt;
-    } catch (e) {
-      prilogNijePoslat(pm.ime, e.kod || 'neocekivano');
-      if (e.kod === 'NEVAZECA_PRIJAVA') { localStorage.removeItem(SL.KLJUC_PRIJAVE); osveziPrijavu(); slanjeInfo(`⚠ Fajl „${pm.ime}“ NIJE poslat: prijava Studija je istekla. Prijavi se ponovo, pa izaberi fajl i pošalji ga još jednom.`, 'lose', true); }
-      else { slanjeInfo(`⚠ Fajl „${pm.ime}“ NIJE poslat. ${e.message} Pošalji ga ponovo kad veza proradi.`, 'lose'); ponudiPaket(p); }
-      zapisi('prilog-nije-poslat', { razlog: e.kod || 'neocekivano' }); osveziPrilog();
-      return null;
+      const bajtovi = new Uint8Array(await f.arrayBuffer());
+      const pv = PK.proveriPrilog(f.name, bajtovi);
+      if (!pv.ok) { slanjeInfo(pv.poruka, 'lose'); return null; }
+      const pr = prijavaStudija();
+      // isti student u drugom zapisu ("91/2026" gore, prijava "91/26"): paket nosi zapis iz prijave (kao Pošalji profesoru)
+      if (pr && pr.indeks !== S.indeks.trim() && SL.istiStudent(pr.indeks, S.indeks)) {
+        S.indeks = pr.indeks; inIndeks.value = pr.indeks; upisi('cadlab.indeks', S.indeks); crtaj();
+      }
+      const p = PK.sastavi({ indeks: S.indeks, vezba: S.vezba, ime: S.ime, prilog: { ime: f.name, bajtovi }, sesija: SESIJA });
+      const pm = p.paket.manifest.prilog;
+      zapisi('prilog', { ime: pm.ime, vrsta: pm.vrsta, bajtova: pm.bajtova, sha256: pm.sha256 });
+      if (!pr) {   // F79: jasno da fajl NIJE kod profesora; prijava je glavni put, paket za mejl samo rezerva
+        prilogNijePoslat(pm.ime, 'nije-prijavljen'); zapisi('prilog-nije-poslat', { razlog: 'nije-prijavljen' });
+        slanjeInfo(`⚠ Fajl „${pm.ime}“ NIJE poslat profesoru: Studio na ovom uređaju nije prijavljen. Posle prijave izaberi fajl ponovo i pošalji ga.`, 'lose', true);
+        ponudiPaket(p); osveziPrilog(); return null;
+      }
+      if (!SL.istiStudent(pr.indeks, S.indeks)) {
+        slanjeInfo(`Studio je prijavljen za indeks ${pr.indeks}, a gore piše ${S.indeks.trim()}. Vrati svoj indeks ili se prijavi ponovo.`, 'lose', true); return null;
+      }
+      slanjeInfo(`Šaljem ${pm.ime}…`, '');
+      try {
+        if (redUToku) await redUToku;   // F82: stariji crtez iz reda ne sme da stigne serveru posle novijeg fajla
+        const pt = await SL.posalji(fetchStudija, await adresaPredaje(), pr.token, p.tekst);
+        zapisi('poslato', { broj: pt.broj, sha256: pt.sha256, prilog: pm.ime });
+        upisiPotvrdu(pt, null, pm.ime); prilogStigao(); osveziPrilog();   // F79: potvrda fajla ostaje i posle ponovnog otvaranja
+        for (const k of SL.kljuceviStudenta(citajJson(SL.KLJUC_REDA, {}), pr.indeks, S.vezba)) izReda(k); osveziRed();   // F82: stariji crtez u redu ne prepisuje noviji fajl
+        try { $('prilogFajl').value = ''; } catch (_) {}   // F82: cisti izbor tek posle uspeha; kod greske ostaje za ponovni pokusaj
+        slanjeInfo(`Fajl ${pm.ime} je primljen.`, ''); prikaziPotvrdu({ ...pt, prilog: pm.ime });
+        poruka(`Predaja br. ${pt.broj} (fajl ${pm.ime}) je primljena.`);
+        return pt;
+      } catch (e) {
+        prilogNijePoslat(pm.ime, e.kod || 'neocekivano');
+        if (e.kod === 'NEVAZECA_PRIJAVA') { localStorage.removeItem(SL.KLJUC_PRIJAVE); osveziPrijavu(); slanjeInfo(`⚠ Fajl „${pm.ime}“ NIJE poslat: prijava Studija je istekla. Prijavi se ponovo, pa izaberi fajl i pošalji ga još jednom.`, 'lose', true); }
+        else { slanjeInfo(`⚠ Fajl „${pm.ime}“ NIJE poslat. ${e.message} Pošalji ga ponovo kad veza proradi.`, 'lose'); ponudiPaket(p); }
+        zapisi('prilog-nije-poslat', { razlog: e.kod || 'neocekivano' }); osveziPrilog();
+        return null;
+      }
     } finally { saljem = false; $('posaljiPrilog').disabled = false; $('posaljiProfesoru').disabled = false; osveziDnevnik(); }
   }
   $('posaljiPrilog').onclick = posaljiPrilog;

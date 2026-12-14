@@ -8,8 +8,8 @@ const procitaj = (rel) => fs.readFileSync(path.join(__dirname, '..', rel), 'utf8
 const app = procitaj('studio/app.js'), html = procitaj('studio/index.html'), css = procitaj('studio/studio.css');
 const telo = (ime) => { const i = app.indexOf(`function ${ime}(`); assert.ok(i >= 0, ime); return app.slice(i, app.indexOf('\n  }\n', i)); };
 
-test('prazan crtez: Pošalji profesoru ga ne salje (pre prijave i pre slanja), V00 sa upitnikom nije prazan', () => {
-  assert.match(app, /const prazanCrtez = \(\) => !S\.ent\.some\(Boolean\) && !nedelja0ZaPaket\(\);/);
+test('prazan crtez: Pošalji profesoru ga ne salje (pre prijave i pre slanja), samo V00 sa upitnikom nije prazan', () => {
+  assert.match(app, /const prazanCrtez = \(\) => !S\.ent\.some\(Boolean\) && !\(S\.vezba === 'V00' && nedelja0ZaPaket\(\)\);/);
   const p = telo('posaljiProfesoru');
   const iPrazan = p.indexOf('if (prazanCrtez())'), iSlanje = p.indexOf('SL.posalji('), iPrijava = p.indexOf('prijavaStudija()'), iRed = p.indexOf('uRed(');
   assert.ok(iPrazan > 0 && iPrazan < iPrijava && iPrazan < iSlanje && iPrazan < iRed, 'provera praznog ide pre prijave, slanja i reda');
