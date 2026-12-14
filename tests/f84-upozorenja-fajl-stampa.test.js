@@ -36,7 +36,7 @@ test('prevelik fajl: poruka po velicini, pre citanja; granica ostaje MAKS_PRILOG
   assert.match(C.proveriPrilog('a.pdf', new Uint8Array(C.MAKS_PRILOG + 1)).poruka, /prima se do/);
 });
 
-test('format strane PDF-a: Letter sa Rotate 270 (Nikoletina predaja #302) je Letter polozeno', () => {
+test('format strane PDF-a: Letter sa Rotate 270 (PDF iz AutoCAD-a za Mac, predaja V21) je Letter polozeno', () => {
   assert.deepEqual(C.formatPdfStrane(pdf('/MediaBox [0 0 612 792] /Rotate 270')), { sirina: 279, visina: 216, papir: 'Letter', polozeno: true });
   assert.deepEqual(C.formatPdfStrane(pdf('/MediaBox [0 0 1190.55 841.89]')), { sirina: 420, visina: 297, papir: 'A3', polozeno: true });
   assert.deepEqual(C.formatPdfStrane(pdf('/MediaBox [0 0 841.89 1190.55]')), { sirina: 297, visina: 420, papir: 'A3', polozeno: false });
