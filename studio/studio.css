@@ -464,6 +464,11 @@ a.dugme { text-decoration: none; display: inline-flex; align-items: center; colo
 .prilog-stanje { color: var(--zuto); margin: 0 0 0.4rem; }
 .prilog-stanje[hidden] { display: none; }
 .prilog-stanje strong { color: var(--lose); }
+/* F84: provera izabranog fajla (pogresna vrsta, prevelik, PDF nije na papiru zadatka) */
+.prilog-provera { margin: 0.4rem 0 0; padding: 4px 8px; border-left: 3px solid var(--dobro); color: var(--dobro); }
+.prilog-provera.upozorenje { border-color: var(--zuto); color: var(--zuto); }
+.prilog-provera.lose { border-color: var(--lose); color: var(--lose); font-weight: 600; }
+.prilog-provera[hidden] { display: none; }
 .potvrda.dve strong + span + strong { margin-top: 8px; font-size: 15px; }
 
 /* F80: telefon uspravno — platno što veće (Semir 14.12.2026: na 393×657 platno je bilo 32% Studija).

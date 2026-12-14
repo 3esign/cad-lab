@@ -7,7 +7,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2314181f'/%3E%3Cpath d='M7 25V11h10v6h8v8z' fill='none' stroke='%234fb3ff' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E">
 <meta name="theme-color" content="#14181f">
 <title>cad-lab studio · tri projekcije</title>
-<link rel="stylesheet" href="studio.css?v=30881ab26d">
+<link rel="stylesheet" href="studio.css?v=7ad3dd4b34">
 </head>
 <body class="studio">
 <noscript><p style="padding:16px">cad-lab studio radi samo sa uključenim JavaScript-om. Uključi ga u podešavanjima pregledača, pa osveži stranicu.</p></noscript>
@@ -231,8 +231,9 @@
   <p id="predajaInfo" class="sitno" aria-live="polite"></p>
   <div id="prilogBlok" class="prilog-blok" hidden>
     <p id="prilogStanje" class="sitno prilog-stanje" role="status" aria-live="polite" hidden></p>
-    <p class="sitno"><b>Fajl iz svog CAD-a</b> (AutoCAD ili drugi program): PDF, DWG ili DXF, <span id="prilogGranica">do 2,8 MB</span>. Ide profesoru istim putem kao crtež iz Studija, uz potvrdu prijema.</p>
-    <div class="prilog-red"><input type="file" id="prilogFajl" accept=".pdf,.dwg,.dxf"><button id="posaljiPrilog" class="dugme">Pošalji fajl profesoru</button></div>
+    <p class="sitno"><b>Fajl iz svog CAD-a</b> (AutoCAD ili drugi program): PDF, DWG ili DXF, <span id="prilogGranica">do 2,8 MB</span>. Ide profesoru istim putem kao crtež iz Studija, uz potvrdu prijema. Slika (BMP, JPG, PNG, snimak ekrana) se ne prima: u AutoCAD-u sačuvaj crtež kao .dwg (File → Save As) ili ga odštampaj (Plot) u PDF.</p>
+    <div class="prilog-red"><input type="file" id="prilogFajl"><button id="posaljiPrilog" class="dugme">Pošalji fajl profesoru</button></div>
+    <p id="prilogProvera" class="sitno prilog-provera" role="status" aria-live="polite" hidden></p>
   </div>
   <div id="telefonPolje" class="telefon" hidden><div id="telefonQr"></div><p id="telefonTekst" class="sitno"></p></div>
   <div class="dlg-dugmad">
@@ -287,7 +288,7 @@
     </div>
     <div class="stampa-pregled-okvir"><div id="stampaPregled" class="stampa-pregled" aria-label="Pregled lista"></div></div>
   </div>
-  <p class="stampa-upozorenje">U prozoru za štampu izaberi isti papir (A4 ili A3) i <b>Scale: 100 %</b> (Actual size / Stvarna veličina), <b>ne „Fit to page“</b>, jer se razmera tada pokvari. List A3 na A4 štampaču nije u razmeri: sačuvaj PDF i odštampaj ga u kopirnici na A3. Posle štampe izmeri lenjirom kontrolnu duž na dnu lista: mora imati tačno 50 mm.</p>
+  <p id="stampaUpozorenje" class="stampa-upozorenje">U prozoru za štampu izaberi isti papir (A4 ili A3) i <b>Scale: 100 %</b> (Actual size / Stvarna veličina), <b>ne „Fit to page“</b>, jer se razmera tada pokvari. List A3 na A4 štampaču nije u razmeri: sačuvaj PDF i odštampaj ga u kopirnici na A3. Posle štampe izmeri lenjirom kontrolnu duž na dnu lista: mora imati tačno 50 mm.</p>
   <div class="dlg-dugmad">
     <button id="stampaj" class="dugme naglasak">Štampaj ili sačuvaj PDF</button>
     <button id="stampaDxf" class="dugme" title="Isti crtež kao DXF, za AutoCAD">Preuzmi DXF</button>
@@ -400,7 +401,7 @@
 </dialog>
 
 <div id="listZaStampu" class="list-za-stampu" aria-hidden="true"></div>
-<script src="cadlab.bundle.js?v=30881ab26d"></script>
-<script src="app.js?v=30881ab26d"></script>
+<script src="cadlab.bundle.js?v=7ad3dd4b34"></script>
+<script src="app.js?v=7ad3dd4b34"></script>
 </body>
 </html>

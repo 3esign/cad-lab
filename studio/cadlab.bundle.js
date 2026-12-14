@@ -7567,13 +7567,81 @@ function izBase64(t) {
  * @returns {{ok:true, vrsta:string, mime:string} | {ok:false, poruka:string}}
  */
 function proveriPrilog(ime, bajtovi) {
-  const m = /\.([a-z0-9]+)$/i.exec(String(ime || '')), vrsta = m ? m[1].toLowerCase() : '';
+  const vrsta = nastavakPriloga(ime);
   const d = PRILOZI[vrsta];
-  if (!d) return { ok: false, poruka: 'Predaje se PDF, DWG ili DXF fajl (nastavak .pdf, .dwg ili .dxf).' };
+  if (!d) return { ok: false, poruka: porukaVrste(ime) };
   if (!bajtovi || !bajtovi.length) return { ok: false, poruka: 'Fajl je prazan.' };
-  if (bajtovi.length > MAKS_PRILOG) return { ok: false, poruka: `Fajl ima ${(bajtovi.length / 1048576).toFixed(1)} MB, a prima se do ${(MAKS_PRILOG / 1048576).toFixed(1)} MB. Sačuvaj PDF bez slika ili pošalji DWG; ako ne ide, pošalji fajl mejlom.` };
+  if (bajtovi.length > MAKS_PRILOG) return { ok: false, poruka: porukaVelicine(bajtovi.length) };
   if (!d.prepoznaj(bajtovi)) return { ok: false, poruka: `Fajl nema sadržaj ${d.opis} fajla, iako se tako zove. Sačuvaj ga ponovo iz svog programa.` };
   return { ok: true, vrsta, mime: d.mime };
+}
+
+// ------------------------------------------------------------ F84 (14.12.2026): pogresan fajl i pogresan papir, pri izboru
+// Studentkinja je crtez sacuvala kao Drawing1.bmp: Mac ga je posivio, iPhone ga nije ni pokazao (accept=".pdf,.dwg,.dxf"),
+// bez ijedne reci zasto. Druga je PDF stampala na US Letter umesto A3. Sada se bira bilo koji fajl, a Studio odmah kaze sta ne valja.
+const nastavakPriloga = (ime) => { const m = /\.([a-z0-9]+)$/i.exec(String(ime || '')); return m ? m[1].toLowerCase() : ''; };
+const SLIKE = Object.freeze({ bmp: 'BMP', jpg: 'JPG', jpeg: 'JPG', png: 'PNG', heic: 'HEIC', heif: 'HEIC', gif: 'GIF', tif: 'TIFF', tiff: 'TIFF', webp: 'WEBP' });
+const KAKO_FAJL = 'U AutoCAD-u izaberi File → Save As i sačuvaj crtež kao .dwg, ili ga odštampaj (Plot) u PDF.';
+const mbTekst = (b) => (b / 1048576).toFixed(1).replace('.', ',');
+/** Poruka za fajl koji nije PDF, DWG ni DXF: slika se imenuje kao slika, uz put do ispravnog fajla. */
+function porukaVrste(ime) {
+  const v = nastavakPriloga(ime), n = String(ime || 'fajl');
+  if (SLIKE[v]) return `„${n}“ je slika (${SLIKE[v]}), a ne crtež. Prima se samo PDF, DWG ili DXF. ${KAKO_FAJL}`;
+  return `„${n}“ nije PDF, DWG ni DXF${v ? ` (nastavak .${v})` : ''}. Prima se samo PDF, DWG ili DXF. ${KAKO_FAJL}`;
+}
+function porukaVelicine(bajtova) {
+  return `Fajl ima ${mbTekst(bajtova)} MB, a prima se do ${mbTekst(MAKS_PRILOG)} MB. Sačuvaj PDF bez slika ili pošalji DWG; ako ne ide, pošalji fajl mejlom.`;
+}
+/** Papiri (kraca × duza strana, mm) koje PDF iz AutoCAD-a najcesce nosi. */
+const PAPIRI_PDF = Object.freeze([['A4', 210, 297], ['A3', 297, 420], ['A2', 420, 594], ['A1', 594, 841], ['A0', 841, 1189],
+  ['Letter', 215.9, 279.4], ['Legal', 215.9, 355.6], ['Tabloid', 279.4, 431.8]]);
+/**
+ * Format prve strane PDF-a iz /MediaBox (uz /Rotate 90 ili 270). Tolerancija 3 mm.
+ * @returns {{sirina:number, visina:number, papir:string|null, polozeno:boolean}|null} null kad recnik strane nije citljiv
+ *   (npr. sabijen u object stream): tada nema upozorenja, jer se papir ne zna.
+ */
+function formatPdfStrane(bajtovi) {
+  if (!bajtovi || !bajtovi.length) return null;
+  let s = '';
+  for (let i = 0; i < bajtovi.length; i += 0x8000) s += String.fromCharCode.apply(null, bajtovi.subarray(i, i + 0x8000));
+  const m = /\/MediaBox\s*\[\s*(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s*\]/.exec(s);
+  if (!m) return null;
+  const pt = 25.4 / 72;
+  let w = Math.abs(m[3] - m[1]) * pt, h = Math.abs(m[4] - m[2]) * pt;
+  const r = /\/Rotate\s+(-?\d+)/.exec(s);
+  if (r && Math.abs(Number(r[1])) % 180 === 90) [w, h] = [h, w];
+  if (!(w > 0 && h > 0)) return null;
+  const kr = Math.min(w, h), du = Math.max(w, h);
+  const p = PAPIRI_PDF.find(([, a, b]) => Math.abs(kr - a) <= 3 && Math.abs(du - b) <= 3);
+  return { sirina: Math.round(w), visina: Math.round(h), papir: p ? p[0] : null, polozeno: w > h };
+}
+/** Upozorenje kad PDF nije na papiru koji zadatak trazi (zadatak = {list:'A3', razmeraLista:100}); '' kad je dobar ili se ne zna. */
+function upozorenjePapira(strana, zadatak) {
+  const list = zadatak && zadatak.list;
+  if (!strana || !list || strana.papir === list) return '';
+  const p = PAPIRI_PDF.find((x) => x[0] === list);
+  const trazi = p ? `${list} (${p[2]} × ${p[1]} mm)` : list;
+  const ima = `${strana.papir || 'nestandardnom papiru'} (${strana.sirina} × ${strana.visina} mm, ${strana.polozeno ? 'položeno' : 'uspravno'})`;
+  const r = zadatak.razmeraLista ? `, Plot scale 1:${zadatak.razmeraLista} umesto „Fit to paper“` : '';
+  return `⚠ PDF je na papiru ${ima}, a zadatak traži ${trazi}. U AutoCAD-u, u Plot izaberi Paper size „ISO ${list}“, Landscape${r}, pa ponovo sačuvaj PDF. Ovaj fajl možeš i da pošalješ, ali list neće biti po zadatku.`;
+}
+/**
+ * Pregled izabranog fajla pre slanja (poziva se cim student izabere fajl).
+ * bajtovi: null kad se fajl ne cita (pogresna vrsta ili prevelik: odluka je po imenu i velicini).
+ * @returns {{ok:boolean, nivo:'dobro'|'upozorenje'|'lose', poruka:string, strana?:object|null}}
+ */
+function pregledPriloga(ime, velicina, bajtovi, zadatak) {
+  const vrsta = nastavakPriloga(ime);
+  if (!PRILOZI[vrsta]) return { ok: false, nivo: 'lose', poruka: porukaVrste(ime) };
+  if (velicina > MAKS_PRILOG) return { ok: false, nivo: 'lose', poruka: porukaVelicine(velicina) };
+  if (!bajtovi) return { ok: true, nivo: 'dobro', poruka: '' };
+  const pv = proveriPrilog(ime, bajtovi);
+  if (!pv.ok) return { ok: false, nivo: 'lose', poruka: pv.poruka };
+  const strana = vrsta === 'pdf' ? formatPdfStrane(bajtovi) : null;
+  const up = upozorenjePapira(strana, zadatak);
+  if (up) return { ok: true, nivo: 'upozorenje', poruka: up, strana };
+  const opis = PRILOZI[vrsta].opis + (strana && strana.papir ? `, ${strana.papir} ${strana.polozeno ? 'položeno' : 'uspravno'}` : '');
+  return { ok: true, nivo: 'dobro', poruka: `✓ „${ime}“ (${opis}, ${mbTekst(velicina)} MB) je spreman za slanje.`, strana };
 }
 
 /**
@@ -7813,7 +7881,7 @@ function proveri(tekst) {
   return izv;
 }
 
-module.exports = { dxfCrteza, zaIzlaz, jeTekst, jeSrafura, razlozenaSrafura, MAKS_PRILOG, PRILOZI, proveriPrilog, sastaviBezOcene, uBase64, izBase64, FORMAT, sha256, kanonski, sastavi, proveri, nedelja0Manifest, predatoIzEntiteta, ocekivanoZa, oceniKoteStudija, jeKota, NEDELJA_KOTA, utf8, zaglavljePaketa };
+module.exports = { dxfCrteza, zaIzlaz, jeTekst, jeSrafura, razlozenaSrafura, MAKS_PRILOG, PRILOZI, proveriPrilog, porukaVrste, formatPdfStrane, upozorenjePapira, pregledPriloga, sastaviBezOcene, uBase64, izBase64, FORMAT, sha256, kanonski, sastavi, proveri, nedelja0Manifest, predatoIzEntiteta, ocekivanoZa, oceniKoteStudija, jeKota, NEDELJA_KOTA, utf8, zaglavljePaketa };
 
 };
   defs["predaja/rasturene.js"] = function (module, exports, require) {

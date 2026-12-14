@@ -1764,6 +1764,23 @@
     el.replaceChildren(...delovi);
     el.hidden = !delovi.length;
   }
+  /** F84: cim student izabere fajl, Studio kaze da li valja (slika, prevelik, nije PDF/DWG/DXF) i da li je PDF na papiru zadatka. */
+  let izborPrilogaBr = 0;
+  async function proveriIzborPriloga() {
+    const el = $('prilogProvera'), f = $('prilogFajl').files && $('prilogFajl').files[0], br = ++izborPrilogaBr;
+    if (!f) { el.hidden = true; el.textContent = ''; return null; }
+    let r = PK.pregledPriloga(f.name, f.size, null, S.v);
+    if (r.ok) {
+      try { r = PK.pregledPriloga(f.name, f.size, new Uint8Array(await f.arrayBuffer()), S.v); }
+      catch (_) { r = { ok: true, nivo: 'dobro', poruka: '' }; }   // citanje ce pokusati i slanje, uz svoju poruku
+    }
+    if (br !== izborPrilogaBr) return null;   // student je u medjuvremenu izabrao drugi fajl
+    el.className = 'sitno prilog-provera ' + r.nivo;
+    el.textContent = r.poruka; el.hidden = !r.poruka;
+    zapisi('prilog-izbor', { ime: f.name, bajtova: f.size, nivo: r.nivo, papir: r.strana ? r.strana.papir : null });
+    return r;
+  }
+  $('prilogFajl').addEventListener('change', proveriIzborPriloga);
   async function posaljiPrilog() {
     if (saljem) return null;
     if (!(S.v && S.v.predaja)) { slanjeInfo('Fajl iz svog CAD-a se predaje samo za zadatak bez automatske ocene (V21).', 'lose'); return null; }
@@ -1799,6 +1816,7 @@
         upisiPotvrdu(pt, null, pm.ime); prilogStigao(); osveziPrilog();   // F79: potvrda fajla ostaje i posle ponovnog otvaranja
         for (const k of SL.kljuceviStudenta(citajJson(SL.KLJUC_REDA, {}), pr.indeks, S.vezba)) izReda(k); osveziRed();   // F82: stariji crtez u redu ne prepisuje noviji fajl
         try { $('prilogFajl').value = ''; } catch (_) {}   // F82: cisti izbor tek posle uspeha; kod greske ostaje za ponovni pokusaj
+        $('prilogProvera').hidden = true;
         slanjeInfo(`Fajl ${pm.ime} je primljen.`, ''); prikaziPotvrdu({ ...pt, prilog: pm.ime });
         poruka(`Predaja br. ${pt.broj} (fajl ${pm.ime}) je primljena.`);
         return pt;
@@ -1892,6 +1910,18 @@
     return ` Zadatak traži razmeru 1:${r}, a izabrana je 1:${n}.`;
   }
   const broj = (x) => String(+x.toFixed(2)).replace('.', ',');
+  /** F84: Safari je studentkinji ostavio Portrait za list A3 Landscape (@page nije primenjen), pa se list smanjio na ~1:141.
+   *  Upozorenje zato imenuje tacno papir, orijentaciju i razmeru koje treba izabrati u prozoru za stampu. */
+  const orijentacijaEn = (o) => (o === 'polozeno' ? 'Landscape' : 'Portrait');
+  function upozorenjeStampe() {
+    const fmt = ST.formatLista(ST_IZBOR.format), o = ST_IZBOR.orijentacija, drugo = o === 'polozeno' ? 'uspravno' : 'polozeno';
+    const trazi = S.v && S.v.list && ST.formatLista(S.v.list) !== fmt ? ` <b>Zadatak traži ${ST.formatLista(S.v.list)}.</b>` : '';
+    return `U prozoru za štampu podesi isto kao ovde: <b>Paper size ${fmt}</b> · <b>Orientation ${orijentacijaEn(o)}</b> (${o === 'polozeno' ? 'položeno' : 'uspravno'}) · <b>Scale 100 %</b> (Actual size / Stvarna veličina), <b>ne „Fit to page“</b>.${trazi}` +
+      ` Ako tamo ostane ${orijentacijaEn(drugo)} (dešava se u Safariju), sam izaberi ${orijentacijaEn(o)}: inače se list smanji i crtež više nije u razmeri.` +
+      ` U pregledu list mora da popuni celu stranu${ST_IZBOR.zaglavlje ? ', a zaglavlje da bude dole desno' : ''}.` +
+      (fmt === 'A3' ? ' List A3 na A4 štampaču nije u razmeri: sačuvaj PDF i odštampaj ga u kopirnici na A3.' : '') +
+      ' Posle štampe izmeri lenjirom kontrolnu duž na dnu lista: mora imati tačno 50 mm.';
+  }
   function osveziStampu() {
     const l = listStampe(), j = jedinica(), n = ST_IZBOR.n;
     // F67: polja zaglavlja u dijalogu (ne prepisuju se dok student kuca u njih); bez zaglavlja na listu su skrivena
@@ -1910,6 +1940,7 @@
     const p = ST_IZBOR.predlog;
     $('stampaPredlog').textContent = p && p.n ? `predlog: 1:${p.n}${p.propisana ? " (traži zadatak)" : ""}, ${p.orijentacija === 'polozeno' ? 'položeno' : 'uspravno'}` : '';
     $('stampaJedinica').textContent = `Crtež je u ${j}: 1 jedinica = ${ST.MM_PO_JEDINICI[j]} mm. U razmeri 1:${n} je 1 jedinica na papiru ${broj(ST.mmNaPapiru(j, n))} mm. U AutoCAD-u je to „1 mm = ${broj(ST.jedinicaPoMm(j, n))} units“.`;
+    $('stampaUpozorenje').innerHTML = upozorenjeStampe();
     const el = $('stampaStaje');
     el.classList.toggle('lose', !l.staje);
     el.textContent = l.prazan ? 'Crtež je prazan. Nacrtaj nešto ili pritisni Zum E da vidiš šta je na platnu.'
@@ -1979,7 +2010,7 @@
   $('zatvoriStampu').onclick = () => stDlg.close();
   $('stampaj').onclick = () => {
     pripremiStampu(); stDlg.close();
-    poruka(`Štampa ${ST_IZBOR.format}, razmera 1:${ST_IZBOR.n}. U prozoru za štampu: papir ${ST_IZBOR.format}, Scale 100 %, ne „Fit to page“.`);
+    poruka(`Štampa ${ST_IZBOR.format} ${orijentacijaEn(ST_IZBOR.orijentacija)}, razmera 1:${ST_IZBOR.n}. U prozoru za štampu: Paper size ${ST_IZBOR.format}, Orientation ${orijentacijaEn(ST_IZBOR.orijentacija)}, Scale 100 %, ne „Fit to page“.`);
     window.print();
   };
   /** Crtez kao DXF (isti kao crtez.dxf u .cadpack): student ga otvara u AutoCAD-u. */

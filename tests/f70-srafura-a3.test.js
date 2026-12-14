@@ -262,7 +262,8 @@ test('V21 prilog: PDF/DWG/DXF prepoznat po sadrzaju, otisak fajla, granica velic
 test('V21 u Studiju: izbor zadatka, blok za fajl iz svog CAD-a u Predaji, slanje istim putem (bez promene servera)', () => {
   const html = procitaj('studio/index.html'), app = procitaj('studio/app.js');
   assert.match(html, /<div id="prilogBlok" class="prilog-blok" hidden>/);
-  assert.match(html, /<input type="file" id="prilogFajl" accept="\.pdf,\.dwg,\.dxf">/);
+  // F84: bez accept (iPhone je skrivao, Mac posivio .bmp bez objasnjenja); vrstu proverava proveriIzborPriloga pri izboru
+  assert.match(html, /<input type="file" id="prilogFajl">/);
   assert.match(html, /<button id="posaljiPrilog" class="dugme">Pošalji fajl profesoru<\/button>/);
   assert.match(html, /data-format="A3"/);
   assert.match(app, /const SVE = \[\.\.\.VEZBE, \.\.\.SLB\.SLOBODNI, \.\.\.SLB\.ZADACI\];/);
