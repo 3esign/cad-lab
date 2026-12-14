@@ -732,11 +732,12 @@
   }));
   // Oblačići su van trake koja se na uskom ekranu pomera i odseca sadržaj.
   function poveziOblacice() {
-    let otvoren, sat, prst, zadrzano;
+    let otvoren, sat, prst, zadrzano, skriven;
     function zatvori() {
       clearTimeout(sat);
       if (otvoren) otvoren.hidden = true;
       otvoren = prst = null;
+      if (skriven) { skriven.el.setAttribute('title', skriven.t); skriven = null; }   // F80: opis (title) se vraća dugmetu
     }
     function prikazi(b, opis) {
       zatvori();
@@ -819,6 +820,71 @@
         zatvori();
       }, true);
     }
+    // F80: isti oblačić i za ostale opcije (zaglavlje, prekidači, pogledi, slojevi, jezičci, opcije komande, tabla mera).
+    // Jedan zajednički oblačić; tekst je iz J.OPISI_UI, inače iz opisa dugmeta (title) ili njegovog imena (aria-label).
+    const ui = document.createElement('div');
+    ui.id = 'opis-ui'; ui.className = 'oblacic'; ui.setAttribute('role', 'tooltip'); ui.hidden = true;
+    const uiIme = document.createElement('strong'), uiTekst = document.createElement('span');
+    ui.append(uiIme, uiTekst);
+    document.body.append(ui);
+    const OPCIJE_UI = '#traka button, #traka a.dugme, .prekidaci button, .jezicci button, .panel-alata .izbor, .komandna button, .dyn button';
+    const cilj = (t) => { const b = t && t.closest ? t.closest(OPCIJE_UI) : null; return b && !b.matches('.alat[data-k]') && opisUi(b) ? b : null; };
+    function opisUi(b) {
+      const kljuc = b.id || (b.dataset.prek ? 'prek:' + b.dataset.prek : b.dataset.tab ? 'tab:' + b.dataset.tab : '');
+      if (J.OPISI_UI[kljuc]) return J.OPISI_UI[kljuc];
+      const ime = ((b.querySelector('.natpis') || b).textContent || '').trim() || b.getAttribute('aria-label') || '';
+      const naslov = skriven && skriven.el === b ? skriven.t : b.getAttribute('title');
+      if (naslov) return [ime, naslov];
+      if (b.closest('.opcije')) return [ime, 'Opcija trenutne komande: dodir je bira, isto kao da si je otkucao.'];
+      return b.getAttribute('aria-label') ? [b.getAttribute('aria-label'), ''] : null;
+    }
+    function prikaziUi(b) {
+      const o = opisUi(b);
+      if (!o) return;
+      uiIme.textContent = o[0]; uiIme.hidden = !o[0];
+      uiTekst.textContent = o[1]; uiTekst.hidden = !o[1];
+      prikazi(b, ui);
+      if (otvoren === ui && b.hasAttribute('title')) { skriven = { el: b, t: b.getAttribute('title') }; b.removeAttribute('title'); }   // bez dvostrukog opisa pregledača
+    }
+    let uiCilj = null;
+    document.addEventListener('pointerover', (ev) => {
+      if (ev.pointerType !== 'mouse' || ev.buttons) return;
+      const b = cilj(ev.target);
+      if (!b) return;
+      clearTimeout(sat);
+      if (otvoren === ui && uiCilj === b) return;
+      if (otvoren) zatvori();
+      uiCilj = b;
+      sat = setTimeout(() => prikaziUi(b), 350);
+    });
+    document.addEventListener('pointerout', (ev) => {
+      if (ev.pointerType !== 'mouse') return;
+      const b = cilj(ev.target);
+      if (b && !b.contains(ev.relatedTarget)) odloziZatvaranje();
+    });
+    ui.addEventListener('pointerenter', () => clearTimeout(sat));
+    ui.addEventListener('pointerleave', odloziZatvaranje);
+    document.addEventListener('pointerdown', (ev) => {
+      if (ev.pointerType !== 'touch' || !ev.isPrimary) return;
+      const b = cilj(ev.target);
+      if (!b) return;
+      prst = ev; uiCilj = b;
+      sat = setTimeout(() => { zadrzano = b; prikaziUi(b); }, 500);
+    });
+    document.addEventListener('pointermove', (ev) => {
+      if (prst && prst.pointerId === ev.pointerId && cilj(ev.target) &&
+          Math.hypot(ev.clientX - prst.clientX, ev.clientY - prst.clientY) > 10) zatvori();
+    });
+    document.addEventListener('pointerup', (ev) => { if (prst && prst.pointerId === ev.pointerId && cilj(ev.target)) zatvori(); });
+    document.addEventListener('pointercancel', (ev) => { if (prst && prst.pointerId === ev.pointerId) zatvori(); });
+    document.addEventListener('contextmenu', (ev) => { const b = cilj(ev.target); if (b && (prst || zadrzano === b)) ev.preventDefault(); });
+    // posle držanja telefon pošalje i klik: on ne pokreće opciju (ni link Prijava); sledeći kratak dodir radi normalno
+    document.addEventListener('click', (ev) => {
+      const b = cilj(ev.target);
+      if (b && zadrzano === b && ev.detail) { ev.preventDefault(); ev.stopImmediatePropagation(); }
+    }, true);
+    document.addEventListener('focusin', (ev) => { const b = cilj(ev.target); if (b && b.matches(':focus-visible')) { uiCilj = b; prikaziUi(b); } });
+    document.addEventListener('focusout', (ev) => { if (otvoren === ui && uiCilj === ev.target) zatvori(); });
     return zatvori;
   }
   const zatvoriOblacic = poveziOblacice();
@@ -1464,6 +1530,15 @@
     b.textContent = p ? `${p.tim} · prijavljen` : 'Prijava';
     b.classList.toggle('prijavljen', !!p);
     b.href = 'ulaz.html?indeks=' + encodeURIComponent(S.indeks.trim()) + '&vezba=' + S.vezba;
+    osveziMobiIndeks();
+  }
+  /** F80: red ispod vežbe u zaglavlju telefona: indeks (žuto dok je „primer“) i da li je Studio prijavljen. */
+  function osveziMobiIndeks() {
+    const b = $('mobiIndeks');
+    if (!b) return;
+    const ind = ($('indeks').value || '').trim() || 'primer', primer = ind.toLowerCase() === 'primer';
+    b.textContent = primer ? 'Indeks: primer · upiši svoj' : 'Indeks ' + ind + ($('btnPrijava').classList.contains('prijavljen') ? ' · prijavljen' : '');
+    b.classList.toggle('upozorenje', primer);
   }
   /** F79: potvrda fajla iz svog CAD-a nosi i ime fajla (prilog), da se vidi i kad student ponovo otvori Predaju. */
   function upisiPotvrdu(pt, potpis, prilog) {
@@ -1581,7 +1656,8 @@
     satReda = setTimeout(posaljiIzReda, [15000, 30000, 60000][Math.min(pokusajReda++, 2)]);
   }
   // ------------------------------------------------------------ F79 (Semir, 14.12.2026): prazan crtez se ne salje
-  // Prazan = nijedan objekat; V00 sa resenim upitnikom nije prazan.
+  // V21: 12 od 57 predaja bez ijednog objekta, dnevnici bez ijedne linije. Student je dobijao "✓ Primljeno" za prazno platno,
+  // a kod 5 studenata je prazan paket stigao posle PDF-a. Prazan = nijedan objekat; V00 sa resenim upitnikom nije prazan.
   const prazanCrtez = () => !S.ent.some(Boolean) && !nedelja0ZaPaket();
   function porukaPraznog() {
     const fajl = poslednjiPrilog();
@@ -1592,6 +1668,9 @@
   async function posaljiProfesoru() {
     if (saljem) return;
     if (S.v && S.v.slobodan) { if (!S.v.predaja) { slanjeInfo(SLOBODAN_SE_NE_PREDAJE, 'lose'); return; } }   // F70: V21 se predaje
+    // F81 (Semir, 14.12.2026): student izabere PDF pa dodirne veliko dugme, a crtez je prazan. Izabran fajl se tada
+    // salje kao fajl (posaljiPrilog: prijava, provera fajla, potvrda), umesto da se odbije kao "prazan crtez".
+    if (prazanCrtez() && S.v && S.v.predaja && $('prilogFajl').files && $('prilogFajl').files[0]) { zapisi('prazan-salje-fajl', {}); await posaljiPrilog(); return; }
     if (prazanCrtez()) { slanjeInfo(porukaPraznog(), 'lose'); zapisi('prazan-nije-poslat', {}); prikaziPotvrdu(); return; }   // F79
     if (!S.indeks.trim() || SL.kljucIndeksa(S.indeks) === 'primer') { slanjeInfo('Pre slanja upiši svoj broj indeksa gore levo.', 'lose'); return; }
     const pr = prijavaStudija();
@@ -1789,7 +1868,24 @@
   const izlaz = () => PK.zaIzlaz(S.ent);
   const listStampe = () => ST.list({ ent: izlaz(), zaglavlje: ST_IZBOR.zaglavlje ? zaglavljeStudija() : false, jedinica: jedinica(), n: ST_IZBOR.n, orijentacija: ST_IZBOR.orijentacija, format: ST_IZBOR.format, oznaka: S.vezba });
   /** Predlog razmere i orijentacije: Extents samo po crtezu (zaglavlje ne menja razmeru), list sa zaglavljem ili bez. */
-  const predlogStampe = () => ST.predlog(ST.obuhvat(izlaz()), jedinica(), ST_IZBOR.zaglavlje, ST_IZBOR.format);
+  /** Predlog razmere i orijentacije. F81: zadatak sa propisanom razmerom (V21: 1:100) dobija nju kad crtez staje na list,
+   *  a ne najkrupniju koja staje (kompaktne osnove su dobijale 1:50 ili 1:20, pa su listovi bili u razlicitim razmerama). */
+  const predlogStampe = () => {
+    const p = ST.predlog(ST.obuhvat(izlaz()), jedinica(), ST_IZBOR.zaglavlje, ST_IZBOR.format);
+    const n = S.v && S.v.razmeraLista;
+    if (!n || !p.n || p.n >= n) return p;
+    const ob = ST.obuhvat(izlaz()), j = jedinica();
+    const prva = ob && ob.visina > ob.sirina ? 'uspravno' : 'polozeno';
+    const or = [prva, prva === 'polozeno' ? 'uspravno' : 'polozeno'].find((o) => ST.staje(ob, j, n, o, ST_IZBOR.zaglavlje, ST_IZBOR.format));
+    return or ? { orijentacija: or, n, propisana: true } : p;
+  };
+  /** F81: napomena o propisanoj razmeri (pitanje studenta 14.12.: "sve tri osnove su male na A3" — u 1:100 to je ispravno). */
+  function napomenaRazmere(n) {
+    const r = S.v && S.v.razmeraLista;
+    if (!r) return '';
+    if (n === r) return ` Zadatak traži 1:${r}: na papiru je sve ${r} puta manje (zid od 8 m je 8 cm), pa je vikendica od 40 m² oko 6 × 7 cm. Tako i treba.`;
+    return ` Zadatak traži razmeru 1:${r}, a izabrana je 1:${n}.`;
+  }
   const broj = (x) => String(+x.toFixed(2)).replace('.', ',');
   function osveziStampu() {
     const l = listStampe(), j = jedinica(), n = ST_IZBOR.n;
@@ -1807,12 +1903,13 @@
     $('stampaPregled').innerHTML = l.svg;
     $('stampaPregled').classList.toggle('polozeno', ST_IZBOR.orijentacija === 'polozeno');
     const p = ST_IZBOR.predlog;
-    $('stampaPredlog').textContent = p && p.n ? `predlog: 1:${p.n}, ${p.orijentacija === 'polozeno' ? 'položeno' : 'uspravno'}` : '';
+    $('stampaPredlog').textContent = p && p.n ? `predlog: 1:${p.n}${p.propisana ? " (traži zadatak)" : ""}, ${p.orijentacija === 'polozeno' ? 'položeno' : 'uspravno'}` : '';
     $('stampaJedinica').textContent = `Crtež je u ${j}: 1 jedinica = ${ST.MM_PO_JEDINICI[j]} mm. U razmeri 1:${n} je 1 jedinica na papiru ${broj(ST.mmNaPapiru(j, n))} mm. U AutoCAD-u je to „1 mm = ${broj(ST.jedinicaPoMm(j, n))} units“.`;
     const el = $('stampaStaje');
     el.classList.toggle('lose', !l.staje);
     el.textContent = l.prazan ? 'Crtež je prazan. Nacrtaj nešto ili pritisni Zum E da vidiš šta je na platnu.'
-      : l.staje ? `Crtež na papiru: ${broj(l.mera.sirina)} × ${broj(l.mera.visina)} mm. Staje na list${ST_IZBOR.zaglavlje ? ' pored zaglavlja' : ''}.`
+      : l.staje ? `Crtež na papiru: ${broj(l.mera.sirina)} × ${broj(l.mera.visina)} mm. Staje na list${ST_IZBOR.zaglavlje ? ' pored zaglavlja' : ''}.${napomenaRazmere(n)}`
+        : S.v && S.v.razmeraLista && n === S.v.razmeraLista ? `Crtež ne staje na list u 1:${n} (${broj(l.mera.sirina)} × ${broj(l.mera.visina)} mm). Zadatak traži 1:${n}: ne menjaj razmeru, nego približi osnove jednu drugoj (MOVE), pa ponovo otvori Štampu.`   // F81
         : `Crtež ne staje na list u 1:${n} (${broj(l.mera.sirina)} × ${broj(l.mera.visina)} mm). Izaberi sitniju razmeru${p && p.n ? ` (npr. 1:${p.n})` : ''} ili drugu orijentaciju.`;
     return l;
   }
@@ -1921,6 +2018,58 @@
   if (window.visualViewport) { window.visualViewport.addEventListener('resize', vidljivo); window.visualViewport.addEventListener('scroll', vidljivo); }
   unos.addEventListener('focus', vidljivo); unos.addEventListener('blur', vidljivo);
   vidljivo();
+  // ------------------------------------------------------------ F80: telefon uspravno — platno što veće
+  /** Zaglavlje je jedan red, ostalo je u meniju ☰; red prekidača (pogledi, OSNAP, ORTHO, GRID, DYN, ⛶) stoji preko
+   *  platna; komandna linija se otvara dugmetom ⌨ ili kucanjem; ⛶ sklanja zaglavlje i traži ceo ekran. CSS: studio.css F80. */
+  (function telefonUspravno() {
+    const mq = matchMedia('(max-width: 760px) and (min-height: 501px)'), body = document.body;
+    const zaglavlje = $('traka'), btnMeni = $('btnMeni'), btnPuno = $('btnPuno');
+    const prek = document.querySelector('.prekidaci'), donje = document.querySelector('.donje'), okvir = document.querySelector('.platno-okvir');
+    function meni(otvori) {
+      body.classList.toggle('meni', !!otvori);
+      btnMeni.setAttribute('aria-expanded', String(!!otvori));
+      btnMeni.textContent = otvori ? '×' : '☰';
+      if (otvori) osveziMobiIndeks();
+    }
+    function puno(da) {
+      body.classList.toggle('puno', !!da);
+      btnPuno.setAttribute('aria-pressed', String(!!da));
+      const fs = document.fullscreenElement, koren = document.documentElement;
+      try {
+        if (da && !fs && koren.requestFullscreen) koren.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
+        else if (!da && fs && document.exitFullscreen) document.exitFullscreen().catch(() => {});
+      } catch (e) { /* pregledač bez celog ekrana (iPhone): ostaje samo sklonjeno zaglavlje */ }
+    }
+    function rasporedi() {
+      if (mq.matches) { if (prek.parentNode !== okvir) okvir.append(prek); return; }
+      if (prek.parentNode !== donje) donje.prepend(prek);
+      meni(false); if (body.classList.contains('puno')) puno(false);
+    }
+    btnMeni.addEventListener('click', () => meni(!body.classList.contains('meni')));
+    btnPuno.addEventListener('click', () => puno(!body.classList.contains('puno')));
+    document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && body.classList.contains('puno')) puno(false); });
+    zaglavlje.addEventListener('click', (ev) => {
+      const b = ev.target.closest('button, a');
+      if (!b || b === btnMeni || b.dataset.jezik) return;
+      if (b.id === 'mobiIndeks') { meni(true); inIndeks.focus(); inIndeks.select(); return; }
+      meni(false);   // izabrana stavka menija (dijalog, Proveri, Predaja): meni se sklanja
+    });
+    // dodir van otvorenog menija samo zatvara meni (ne crta po platnu i ne pokreće alat)
+    let progutaj = false;
+    document.addEventListener('pointerdown', (ev) => {
+      progutaj = false;
+      if (!body.classList.contains('meni') || zaglavlje.contains(ev.target) || ev.target.closest('dialog, .oblacic')) return;
+      meni(false); progutaj = true; ev.preventDefault(); ev.stopPropagation();
+    }, true);
+    document.addEventListener('click', (ev) => { if (progutaj) { progutaj = false; ev.preventDefault(); ev.stopPropagation(); } }, true);
+    document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && body.classList.contains('meni')) meni(false); }, true);
+    $('btnTastatura').addEventListener('pointerdown', (ev) => ev.preventDefault());   // fokus ostaje gde jeste do klika
+    $('btnTastatura').addEventListener('click', () => { body.classList.add('kucanje'); unos.focus(); });
+    unos.addEventListener('blur', () => { if (!unos.value) body.classList.remove('kucanje'); });
+    inIndeks.addEventListener('input', osveziMobiIndeks);
+    if (mq.addEventListener) mq.addEventListener('change', rasporedi); else mq.addListener(rasporedi);
+    rasporedi();
+  })();
   if (matchMedia(MALI_EKRAN).matches) panel.hidden = true, rucica.hidden = true, $('btnZadatak').setAttribute('aria-pressed', 'false');
   primeniZapamcenu();   // F58: zapamcena sirina panela
   // link/QR moze da nosi indeks i vezbu: index.html?indeks=2024/0123&vezba=V05

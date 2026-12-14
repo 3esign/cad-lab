@@ -87,6 +87,27 @@ const OPISI_ALATA = Object.freeze({
   CENTERLINE: 'Crta osu tačno na sredini između dve paralelne ivice.',
 });
 
+// F80: oblačić i za ostale opcije Studija (dugo držanje na telefonu, miš na računaru): [naslov, objašnjenje].
+// Ključ je id dugmeta, 'prek:<ime>' za prekidač ili 'tab:<panel>' za jezičak. Dugme bez ključa koristi svoj opis (title).
+const OPISI_UI = Object.freeze({
+  btnMeni: ['Meni', 'Indeks, Zadatak 1, jezik, uputstva, štampa i prijava.'],
+  mobiIndeks: ['Indeks', 'Tvoj broj indeksa. Od njega zavise mere zadatka i pod njim se čuva crtež. Dodir otvara meni da ga upišeš.'],
+  btnZadatak: ['Zadatak', 'Otvara ili sklapa panel sa crtežom zadatka, koracima i opisom vežbe.'],
+  btnProveri: ['Proveri', 'Poredi tvoj crtež sa zadatkom i označava šta nedostaje ili nije tačno.'],
+  btnDnevnik: ['Predaja', 'Šalje crtež profesoru. Za Zadatak 1 ovde šalješ i fajl iz svog CAD-a.'],
+  btnTastatura: ['Tastatura', 'Otvara komandnu liniju za kucanje komandi i koordinata, npr. L, 10,20 ili @30,0.'],
+  btnPuno: ['Celo platno', 'Sklanja zaglavlje i jezičke, pa platno zauzima skoro ceo ekran. Ponovni dodir vraća sve.'],
+  'prek:osnap': ['OSNAP (F3)', 'Kursor se lepi za krajeve, sredine i preseke linija, pa tačka pada tačno na mesto.'],
+  'prek:ortho': ['ORTHO (F8)', 'Linije idu samo vodoravno ili uspravno.'],
+  'prek:grid': ['GRID', 'Prikazuje mrežu tačaka na platnu, kao pomoć za orijentaciju.'],
+  'prek:dyn': ['DYN (F12)', 'Polja za mere na platnu dok crtaš: upiši dužinu, pa izaberi smer ili ugao.'],
+  'tab:crtanje': ['Draw · Crtanje', 'Linija, krug, luk, pravougaonik, šrafura i pomoćna prava.'],
+  'tab:izmena': ['Modify · Izmena', 'Pomeri, kopiraj, ogledalo, trim, zaobli, zakosi, niz, briši i offset.'],
+  'tab:napomene': ['Annotation · Napomene', 'Tekst i kote: linearna, poluprečnik i prečnik.'],
+  'tab:ose': ['Centerlines · Osne linije', 'Oznaka centra kruga i osa između dve paralelne ivice.'],
+  'tab:slojevi': ['Layers · Slojevi', 'Sloj na kome crtaš: vidljive ivice, nevidljive ivice ili ose.'],
+});
+
 const SLOJEVI = Object.freeze({ VIDLJIVE: 'Visible', NEVIDLJIVE: 'Hidden', OSE: 'Center' });
 const POGLEDI = Object.freeze({ nacrt: 'Front', tlocrt: 'Top', bokocrt: 'Left' });
 /**
@@ -277,5 +298,5 @@ function natpis(j, vrsta, kljuc, sr) {
 
 module.exports = {
   JEZICI, PODRAZUMEVANI, KLJUC, NATPISI_JEZIKA, OPIS_JEZIKA, ALATI, BEZ_PREVODA, SLOJEVI, POGLEDI, PANELI, UPRAVLJANJE, panelAlata, OPCIJE, UPITI,
-  OPISI_ALATA, jezik, upit, upitEn, opcije, natpis,
+  OPISI_ALATA, OPISI_UI, jezik, upit, upitEn, opcije, natpis,
 };

@@ -33,7 +33,7 @@ const SLOBODNI = Object.freeze([
 const ZADACI = Object.freeze([
   Object.freeze({
     id: 'V21', naziv: 'Zadatak 1 · Vikendica: tri varijante osnove (predaja do 14.12.)', slobodan: true, predaja: true, ravna: true,
-    jedinica: 'cm', razmeraZaglavlja: 10, nivo: 1, rok: '2026-12-14', list: 'A3',
+    jedinica: 'cm', razmeraZaglavlja: 10, nivo: 1, rok: '2026-12-14', list: 'A3', razmeraLista: 100,
     cilj: 'Zadatak 1, predaja do ponedeljka 14.12.2026. u ponoć: na listu A3 tri varijante osnove vikendice, tri idejna rešenja pre razrade, u razmeri 1:100. '
       + 'Vikendica ima 40 m² unutrašnjeg prostora; trem, terasa i slično mogu se dodati po slobodnom izboru. Lokaciju biraš sam. Vikendica može biti višespratna. '
       + 'Poenta je da savladaš rad u AutoCAD-u: koristi što više alata i komandi, neka se na crtežima vidi da si koristio veći broj alata. '
