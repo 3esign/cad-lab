@@ -18,6 +18,7 @@ const POLJA = {
   polarno: [{ natpis: 'Dužina', kratko: 'D' }, { natpis: 'Ugao', kratko: '∠', sufiks: '°' }],
   pravougaono: [{ natpis: 'Širina', kratko: 'Š' }, { natpis: 'Visina', kratko: 'V' }],
   krug: [{ natpis: 'Poluprečnik', kratko: 'R' }],
+  odmak: [{ natpis: 'Rastojanje kotne linije od objekta', kratko: '↔' }],   // F86: DIMLINEAR, DIMALIGNED
   precnik: [{ natpis: 'Prečnik', kratko: 'Ø' }],
 };
 /** Strelice smera na tabli (telefon): ugao u stepenima, suprotno od kazaljke, od +x. */
@@ -54,6 +55,7 @@ function izKursora(o, kursor) {
   if (o.vrsta === 'polarno') return { a: d, b: d < 1e-9 ? 0 : ugao(o.od, kursor) };
   if (o.vrsta === 'pravougaono') return { a: Math.abs(dx), b: Math.abs(dy) };
   if (o.vrsta === 'krug') return { a: o.precnik ? 2 * d : d, b: null };
+  if (o.vrsta === 'odmak') { const os = o.osnova(kursor); return os ? { a: Math.abs((kursor.x - os.p.x) * os.n.x + (kursor.y - os.p.y) * os.n.y), b: null } : null; }
   return null;
 }
 
@@ -90,6 +92,12 @@ function tacka(o, kursor, z) {
     if (Math.abs(x - od.x) < BEZ_SMERA || Math.abs(y - od.y) < BEZ_SMERA) return null;
     return { x, y };
   }
+  if (o.vrsta === 'odmak') {   // F86: kotna linija na otkucanom rastojanju od objekta, na strani kursora
+    if (a == null) return kursor ? { x: kursor.x, y: kursor.y } : null;
+    const os = o.osnova(kursor);
+    if (!os || !(a > 0)) return null;
+    return { x: os.p.x + os.n.x * a, y: os.p.y + os.n.y * a };
+  }
   if (o.vrsta === 'krug') {
     if (a == null) return kursor ? { x: kursor.x, y: kursor.y } : null;
     if (!(a > 0)) return null;
@@ -111,6 +119,7 @@ function staFali(o, z, naDodir) {
     if (a === 0 || b === 0) return 'Širina i visina ne mogu biti 0.';
     return 'Upiši širinu i visinu.';
   }
+  if (o.vrsta === 'odmak') return 'Upiši rastojanje kotne linije od objekta, npr. 10.';
   return o.precnik ? 'Upiši prečnik veći od 0.' : 'Upiši poluprečnik veći od 0.';
 }
 

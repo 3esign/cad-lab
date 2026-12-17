@@ -101,6 +101,50 @@ body.vuce-panel, body.vuce-panel * { cursor: col-resize !important; user-select:
 .uvecanje-prozor.vuce { cursor: grabbing; }
 .uvecanje-slika { position: absolute; left: 0; top: 0; width: 100%; height: 100%; transform-origin: 0 0; background: #fff; box-shadow: 0 0 0 1px #d9d9d0; }
 .uvecanje-slika svg { width: 100%; height: 100%; max-height: none; display: block; }
+/* F85: crtez zadatka odmah ispod sledeceg koraka; na racunaru ne sme da bude visi od dela ekrana, da se vidi bez skrolovanja */
+@media (min-width: 761px) { .zadatak-svg svg { max-height: 52vh; } .korak-sada-kako { max-height: 7.2em; overflow: auto; } }
+/* F88: Alati: ucenje — sakriveno dugme, panel i jezicak se ne vide; nova komanda ove nedelje ima tacku */
+.alati [hidden] { display: none !important; }
+.alat.novo { position: relative; }
+.alat.novo::before { content: ''; position: absolute; top: 3px; right: 3px; width: 7px; height: 7px; border-radius: 50%; background: var(--zuto); box-shadow: 0 0 0 1px #14181f; }
+/* F88: traka gore na racunaru (Ribbon), dole istorija, komandna linija i statusna traka kao u AutoCAD-u */
+body.traka-gore > .alati { background: var(--panel); border-bottom: 1px solid var(--ivica); padding: 4px 8px 2px; }
+body.traka-gore .donje .istorija { order: 1; }
+body.traka-gore .donje .komandna { order: 2; }
+body.traka-gore .donje .prekidaci { order: 3; padding-top: 3px; border-top: 1px solid var(--ivica); }
+/* F88: panel Ucenje samo na racunaru (tamo se dugmad zaglavlja Alati i Trening ne vide, pa zaglavlje ostaje jedan red) */
+.panel-ucenje { display: none; }
+@media (min-width: 761px) and (min-height: 501px) {
+  .panel-ucenje { display: flex; flex-direction: column; padding: 0 4px; border-left: 1px solid var(--ivica); }
+  .traka > #btnAlati, .traka > #btnDril { display: none; }
+}
+.sloj-svojstva[aria-pressed="true"] { border-color: var(--akcent); }
+/* F87: Layer Properties i tekuci sloj u panelu Slojevi */
+.sloj-svojstva { background: #222a36; border: 1px solid var(--ivica); border-radius: 6px; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 3px 5px 2px; min-width: 38px; font-size: 12px; line-height: 1.12; }
+.sloj-svojstva .ik { color: #9fd0ff; }
+.sloj-tekuci { display: flex; align-items: center; }
+.sloj-tekuci select { background: var(--poz); border: 1px solid var(--ivica); border-radius: 6px; color: var(--tekst); font-size: 12px; padding: 3px 4px; max-width: 120px; }
+.slojevi-dlg { max-width: min(860px, calc(100vw - 24px)); }
+.slojevi-okvir { overflow: auto; max-height: 46vh; margin: 8px 0; }
+.slojevi-tabela { border-collapse: collapse; width: 100%; font-size: 13px; }
+.slojevi-tabela th, .slojevi-tabela td { padding: 4px 6px; border-bottom: 1px solid var(--ivica); text-align: left; white-space: nowrap; }
+.slojevi-tabela tr.tekuci td { background: #1d3550; }
+.slojevi-tabela select { background: var(--poz); border: 1px solid var(--ivica); border-radius: 4px; color: var(--tekst); font-size: 12px; }
+.slojevi-tabela select:disabled { opacity: .55; }
+.boja-sloja { display: inline-block; width: 12px; height: 12px; border-radius: 2px; margin-right: 4px; vertical-align: middle; border: 1px solid #0006; }
+.slojevi-novi { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0; }
+.slojevi-novi input, .slojevi-novi select, #ltscale { background: var(--poz); border: 1px solid var(--ivica); border-radius: 6px; color: var(--tekst); padding: 4px 6px; }
+.slojevi-poruka.greska { color: var(--lose); }
+/* F88: trening komandi */
+.dril-pitanje { display: flex; gap: 10px; align-items: baseline; margin: 10px 0 6px; }
+.dril-broj { color: var(--tiho); font-size: 13px; white-space: nowrap; }
+.dril-radnja { font-size: 17px; font-weight: 600; }
+.dril-forma { display: flex; gap: 6px; align-items: center; }
+.dril-forma .unos { flex: 1; min-width: 0; }
+.dril-forma .upit { flex: 0 0 auto; max-width: none; }   /* telefon: .upit komandne linije ne uzima ceo red treninga */
+.dril-odgovor { min-height: 1.4em; font-family: ui-monospace, Consolas, monospace; }
+.dril-odgovor.ok { color: var(--dobro); }
+.dril-odgovor.ne { color: var(--lose); }
 /* F50: sledeci korak na vrhu panela (vidi se bez skrolovanja), spisak svih koraka ispod crteza */
 .korak-sada { margin: 6px 10px 2px; padding: 6px 9px 7px; background: #e8f1fa; border-left: 3px solid #1c7fd6; border-radius: 0 6px 6px 0; font-size: 13px; line-height: 1.4; color: #1f1f1f; }
 .korak-sada[hidden] { display: none; }
@@ -251,6 +295,10 @@ body.vuce-panel, body.vuce-panel * { cursor: col-resize !important; user-select:
 /* predaja koja ceka slanje (nema veze ili server ne radi): zuto, nije greska studenta */
 .potvrda.ceka { border-color: var(--zuto); background: rgba(255, 209, 102, .10); }
 .potvrda.ceka strong { color: var(--zuto); font-size: 16px; }
+/* F90: predaja koju je server odbio (npr. vežba zatvorena): paket ostaje za preuzimanje */
+.potvrda.odbijeno { border-color: var(--lose); background: rgba(255, 107, 107, .10); }
+.potvrda.odbijeno strong { color: var(--lose); font-size: 16px; }
+.potvrda.odbijeno span { display: block; margin-top: 4px; }
 .dugme.ceka { border-color: var(--zuto); color: var(--zuto); }
 .dugme.ceka::after { content: ' ⏳'; }
 .dnevnik-det { margin-top: 12px; }

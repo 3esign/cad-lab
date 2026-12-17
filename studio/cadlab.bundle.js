@@ -1257,6 +1257,7 @@ const trimGreska = (error) => ({ remove: [], replace: [], error });
 
 function trimObjekat(entities, target, pick) {
   if (target.type === 'CIRCLE' || target.type === 'ARC') return trimKruzni(entities, target, pick);
+  if (target.type === 'LWPOLYLINE') return trimPolilinija(entities, target, pick);
   const opseg = OPSEG_PRAVE[target.type];
   if (!opseg) return trimGreska('TRIM: u ovoj verziji podrzani su LINE, XLINE, RAY, CIRCLE i ARC');
   const { p1, p2 } = target;
@@ -1482,7 +1483,125 @@ const rotateEntities = (entities, center, angle) => entities.map((e) => preslika
 /** MOVE (dx, dy). */
 const moveEntities = (entities, dx, dy) => entities.map((e) => preslikaj(e, Afino.pomeraj(dx, dy)));
 
+/* ------------------------------------------------------ F87: POLILINIJA */
+
+/** Temena polilinije kao putanja: { tacke, duzine (pocetak svake stranice), ukupno }. Zatvorena dobija i zatvarajucu stranicu. */
+function putanja(e) {
+  const st = segmenti(e), poc = [];
+  let s = 0;
+  for (const [a, b] of st) { poc.push(s); s += V.dist(a, b); }
+  return { st, poc, ukupno: s };
+}
+/** Tacka na putanji za rastojanje s od pocetka (0..ukupno). */
+function naPutanji(P, s) {
+  for (let i = P.st.length - 1; i >= 0; i--) {
+    if (s >= P.poc[i] - 1e-12) {
+      const [a, b] = P.st[i], L = V.dist(a, b);
+      return L < 1e-12 ? { x: a.x, y: a.y } : tackaNaDuzi(a, b, Math.min(1, (s - P.poc[i]) / L));
+    }
+  }
+  return { x: P.st[0][0].x, y: P.st[0][0].y };
+}
+/** Temena izmedju rastojanja od i do (od < do, u granicama putanje), sa tackama reza na krajevima. */
+function deoPutanje(P, od, d) {
+  const out = [naPutanji(P, od)];
+  for (let i = 1; i < P.st.length; i++) if (P.poc[i] > od + 1e-9 && P.poc[i] < d - 1e-9) out.push({ ...P.st[i][0] });
+  out.push(naPutanji(P, d));
+  return out.map((p) => ({ x: p.x, y: p.y }));
+}
+
+/**
+ * TRIM polilinije kao u AutoCAD-u: polilinija je jedan objekat, pa se brise deo izmedju dva najbliza preseka oko klika
+ * duz cele polilinije (i preko temena). Otvorena bez preseka sa jedne strane brise se do svog kraja i daje jednu ili
+ * dve polilinije; zatvorena trazi bar dva preseka i postaje otvorena polilinija. Ivice su ostali objekti crteza
+ * (sama sebe polilinija ne sece). Granica: polilinija sa lukovima (bulge) se ne odseca.
+ */
+function trimPolilinija(entities, target, pick) {
+  if ((target.vertices || []).some((v) => v.bulge)) return trimGreska('TRIM: polilinija sa lukovima se ne odseca; razloži je (EXPLODE)');
+  const P = putanja(target);
+  if (!P.st.length || P.ukupno < 1e-9) return trimGreska('TRIM: polilinija nema dužinu');
+  const s = [];
+  for (const o of entities) {
+    if (o === target || o.type === 'TEXT' || o.type === 'HATCH') continue;
+    P.st.forEach(([a, b], i) => {
+      for (const p of intersectPair({ type: 'LINE', p1: a, p2: b }, o)) {
+        const t = parametarNaDuzi(p, a, b), v = P.poc[i] + t * V.dist(a, b);
+        if (!s.some((x) => Math.abs(x - v) < 1e-7)) s.push(v);
+      }
+    });
+  }
+  if (!s.length) return trimGreska('TRIM: nema preseka');
+  // rastojanje klika duz putanje: najbliza tacka na najblizoj stranici
+  let sk = 0, bd = Infinity;
+  P.st.forEach(([a, b], i) => {
+    const t = Math.max(0, Math.min(1, parametarNaDuzi(pick, a, b))), q = tackaNaDuzi(a, b, t), d = V.dist(q, pick);
+    if (d < bd) { bd = d; sk = P.poc[i] + t * V.dist(a, b); }
+  });
+  if (s.some((v) => Math.abs(v - sk) < EPS)) return trimGreska('TRIM: klik je bas na preseku');
+  const nov = (vertices, closed) => ({ ...cloneNew(target), vertices, closed });
+  const imaDuzinu = (od, d) => d - od > 1e-7;
+  if (!target.closed) {
+    const levo = Math.max(0, ...s.filter((v) => v < sk)), desno = Math.min(P.ukupno, ...s.filter((v) => v > sk));
+    const ostaje = [];
+    if (imaDuzinu(0, levo)) ostaje.push(nov(deoPutanje(P, 0, levo), false));
+    if (imaDuzinu(desno, P.ukupno)) ostaje.push(nov(deoPutanje(P, desno, P.ukupno), false));
+    return { remove: [target.id], replace: ostaje, error: null };
+  }
+  if (s.length < 2) return trimGreska('TRIM: zatvorena polilinija se odseca između dva preseka');
+  const red = [...s].sort((a, b) => a - b);
+  const pre = red.filter((v) => v < sk), posle = red.filter((v) => v > sk);
+  const levo = pre.length ? pre[pre.length - 1] : red[red.length - 1] - P.ukupno;   // preko pocetka putanje
+  const desno = posle.length ? posle[0] : red[0] + P.ukupno;
+  // ostaje deo od desno do levo + ukupno (oko cele putanje), kao jedna otvorena polilinija
+  const od = desno, d = levo + P.ukupno;
+  const tacke = [];
+  const dodaj = (a, b) => { for (const t of deoPutanje(P, a, b)) if (!tacke.length || V.dist(tacke[tacke.length - 1], t) > 1e-9) tacke.push(t); };
+  if (d <= P.ukupno + 1e-9) dodaj(od, d);
+  else if (od >= P.ukupno - 1e-9) dodaj(od - P.ukupno, d - P.ukupno);
+  else { dodaj(od, P.ukupno); dodaj(0, d - P.ukupno); }
+  return { remove: [target.id], replace: tacke.length > 1 ? [nov(tacke, false)] : [], error: null };
+}
+
+/**
+ * OFFSET polilinije kao u AutoCAD-u: jedna nova polilinija, stranice pomerene za dist (levo od smera temena),
+ * a uglovi spojeni produzetkom stranica (ostar ugao, bez luka). Zatvorena ostaje zatvorena. null kad offset ne postoji.
+ */
+function offsetPolilinija(e, dist) {
+  const vs = e.vertices || [], n = vs.length;
+  if (n < 2 || vs.some((v) => v.bulge)) return null;
+  const st = segmenti(e);
+  const pomerena = st.map(([a, b]) => {
+    const d = V.norm(V.sub(b, a)), nn = { x: -d.y * dist, y: d.x * dist };
+    return [V.add(a, nn), V.add(b, nn)];
+  });
+  const spoj = (A, B) => {
+    const h = lineLineIntersect(A[0], A[1], B[0], B[1]);
+    return h && h.point ? h.point : A[1];   // paralelne (nastavak iste prave): kraj prve
+  };
+  const out = [];
+  if (e.closed && n > 2) {
+    for (let i = 0; i < st.length; i++) out.push(spoj(pomerena[(i - 1 + st.length) % st.length], pomerena[i]));
+  } else {
+    out.push(pomerena[0][0]);
+    for (let i = 1; i < st.length; i++) out.push(spoj(pomerena[i - 1], pomerena[i]));
+    out.push(pomerena[st.length - 1][1]);
+  }
+  if (out.some((p) => !Number.isFinite(p.x) || !Number.isFinite(p.y))) return null;
+  return { ...cloneNew(e), vertices: out.map((p) => ({ x: p.x, y: p.y })), closed: !!(e.closed && n > 2) };
+}
+
+/** EXPLODE polilinije: svaka stranica postaje LINE sa slojem i pogledom polilinije (bez id). Ostali objekti: []. */
+function razloziPoliliniju(e) {
+  if (!e || e.type !== 'LWPOLYLINE') return [];
+  return segmenti(e).filter(([a, b]) => V.dist(a, b) > 1e-9).map(([a, b]) => {
+    const n = cloneNew(e);
+    delete n.vertices; delete n.closed;
+    return { ...n, type: 'LINE', p1: { x: a.x, y: a.y }, p2: { x: b.x, y: b.y } };
+  });
+}
+
 module.exports = {
+  offsetPolilinija, trimPolilinija, razloziPoliliniju,
   offsetEntity, trimAt, trimEntity, extendTo, filletTwoLines, chamferTwoLines, ugaoLinija, filletLinije, chamferLinije,
   mirrorEntities, arrayRect, arrayPolar, rotateEntities, moveEntities,
   intersectPair, arcSweep, angleOnArc,
@@ -1543,11 +1662,13 @@ function entitiesToDxf(input) {
   out.push(P(9, '$INSUNITS'), P(70, INSUNITS[doc.jedinice] || INSUNITS.mm)); // 4 = millimeters, 5 = centimeters, 6 = meters
   out.push(P(9, '$EXTMIN'), P(10, 0.0), P(20, 0.0), P(30, 0.0));
   out.push(P(9, '$EXTMAX'), P(10, 0.0), P(20, 0.0), P(30, 0.0));
+  if (doc.ltscale) out.push(P(9, '$LTSCALE'), P(40, fmt(doc.ltscale)));   // F87: LTSCALE crteza (samo kad nije 1)
   const kote = doc.entities.filter(jeKotaZaDxf);
   // stil kota kao u studiju (ISO-25): AutoCAD ga koristi kad kotu ponovo sracuna (pomeranje tacke, DIMREGEN).
   // F78: velicine su vec pomnozene razmerom kota (crtez u cm: 25 umesto 2,5), pa i nova kota u AutoCAD-u ispadne ista.
   if (kote.length) {
-    const st = KOTA.stilZa(Math.max(...kote.map(KOTA.razmeraKote)));
+    // F86: stil kote sa najvecom razmerom (sa izmenama iz DIMSTYLE, ako ih ima)
+    const st = KOTA.stilKote(kote.reduce((m, e) => (KOTA.razmeraKote(e) > KOTA.razmeraKote(m) ? e : m), kote[0]));
     out.push(P(9, '$DIMASZ'), P(40, st.strelica), P(9, '$DIMTXT'), P(40, st.tekst), P(9, '$DIMEXO'), P(40, st.odmak),
       P(9, '$DIMEXE'), P(40, st.preko), P(9, '$DIMGAP'), P(40, st.razmak), P(9, '$DIMTAD'), P(70, 1),
       P(9, '$DIMTIH'), P(70, 0), P(9, '$DIMTOH'), P(70, 0), P(9, '$DIMZIN'), P(70, 8),
@@ -1602,6 +1723,9 @@ function entitiesToDxf(input) {
 const TIPOVI_LINIJA = {
   CONTINUOUS: { opis: 'Solid line', obrazac: [] },
   CENTER: { opis: 'Center ____ . ____ . ____', obrazac: [6, -1, 0.5, -1] },
+  // F87: nevidljive ivice (sloj NEVIDLJIVE) i sopstveni slojevi iz Layer Manager-a; obrazac kao na listu Štampe (studio/stampa.js CRTICE)
+  HIDDEN: { opis: 'Hidden __ __ __ __', obrazac: [3, -1.5] },
+  DASHED: { opis: 'Dashed __ __ __ __', obrazac: [6, -1.5] },
 };
 
 /** Tipovi linija koje slojevi koriste: CONTINUOUS prvi, ostali po redu pojavljivanja. Nepoznat tip je greska
@@ -2089,7 +2213,8 @@ function normalizeInput(input) {
     return { entities: input, layers };
   }
   if (input && Array.isArray(input.entities)) {
-    return { entities: input.entities, layers: input.layers || { '0': noviSloj('0') }, zaglavlje: input.zaglavlje || null, jedinice: input.jedinice || 'mm' };
+    return { entities: input.entities, layers: input.layers || { '0': noviSloj('0') }, zaglavlje: input.zaglavlje || null, jedinice: input.jedinice || 'mm',
+      ltscale: Number.isFinite(input.ltscale) && input.ltscale > 0 && input.ltscale !== 1 ? input.ltscale : null };
   }
   return { entities: [], layers: {} };
 }
@@ -3962,6 +4087,7 @@ const POLJA = {
   polarno: [{ natpis: 'Dužina', kratko: 'D' }, { natpis: 'Ugao', kratko: '∠', sufiks: '°' }],
   pravougaono: [{ natpis: 'Širina', kratko: 'Š' }, { natpis: 'Visina', kratko: 'V' }],
   krug: [{ natpis: 'Poluprečnik', kratko: 'R' }],
+  odmak: [{ natpis: 'Rastojanje kotne linije od objekta', kratko: '↔' }],   // F86: DIMLINEAR, DIMALIGNED
   precnik: [{ natpis: 'Prečnik', kratko: 'Ø' }],
 };
 /** Strelice smera na tabli (telefon): ugao u stepenima, suprotno od kazaljke, od +x. */
@@ -3998,6 +4124,7 @@ function izKursora(o, kursor) {
   if (o.vrsta === 'polarno') return { a: d, b: d < 1e-9 ? 0 : ugao(o.od, kursor) };
   if (o.vrsta === 'pravougaono') return { a: Math.abs(dx), b: Math.abs(dy) };
   if (o.vrsta === 'krug') return { a: o.precnik ? 2 * d : d, b: null };
+  if (o.vrsta === 'odmak') { const os = o.osnova(kursor); return os ? { a: Math.abs((kursor.x - os.p.x) * os.n.x + (kursor.y - os.p.y) * os.n.y), b: null } : null; }
   return null;
 }
 
@@ -4034,6 +4161,12 @@ function tacka(o, kursor, z) {
     if (Math.abs(x - od.x) < BEZ_SMERA || Math.abs(y - od.y) < BEZ_SMERA) return null;
     return { x, y };
   }
+  if (o.vrsta === 'odmak') {   // F86: kotna linija na otkucanom rastojanju od objekta, na strani kursora
+    if (a == null) return kursor ? { x: kursor.x, y: kursor.y } : null;
+    const os = o.osnova(kursor);
+    if (!os || !(a > 0)) return null;
+    return { x: os.p.x + os.n.x * a, y: os.p.y + os.n.y * a };
+  }
   if (o.vrsta === 'krug') {
     if (a == null) return kursor ? { x: kursor.x, y: kursor.y } : null;
     if (!(a > 0)) return null;
@@ -4055,10 +4188,150 @@ function staFali(o, z, naDodir) {
     if (a === 0 || b === 0) return 'Širina i visina ne mogu biti 0.';
     return 'Upiši širinu i visinu.';
   }
+  if (o.vrsta === 'odmak') return 'Upiši rastojanje kotne linije od objekta, npr. 10.';
   return o.precnik ? 'Upiši prečnik veći od 0.' : 'Upiši poluprečnik veći od 0.';
 }
 
 module.exports = { POLJA, SMEROVI, polja, broj, prikaz, ugao, izKursora, tacka, staFali };
+
+};
+  defs["studio/slojevi.js"] = function (module, exports, require) {
+'use strict';
+/**
+ * cad-lab / studio / slojevi.js — F87: slojevi i tipovi linija kao u AutoCAD-u (LAYER, LINETYPE, LTSCALE), bez DOM-a.
+ *
+ * Slojevi vezbe (VIDLJIVE, NEVIDLJIVE, OSE) i slojevi napomena (KOTE, TEKST, SRAFURA) su zasticeni: ime, boja i tip
+ * linije su zadati, jer po njima ocena zna sta je vidljiva ivica, nevidljiva ivica i osa. Student moze da ih iskljuci
+ * (On/Off) ili zakljuca (Lock), kao u AutoCAD-u. Sopstveni slojevi (LA > Novi) imaju ime, boju (ACI), tip linije i
+ * debljinu. Za ocenu i predaju sopstveni sloj se tumaci po tipu linije, isto kao DXF iz AutoCAD-a (predaja/acad.js):
+ * HIDDEN/DASHED -> NEVIDLJIVE, CENTER -> OSE, ostalo -> VIDLJIVE. Polilinija se za ocenu razlaze na linije.
+ *
+ * Stanje crteza: S.slojevi = { korisnicki: { IME: {name, color, linetype, lineweight} }, stanje: { IME: {on, lock} } },
+ * S.ltscale = broj > 0 ili null (podrazumevano: razmera napomena crteza, 10 u crtezu u cm, kao LTSCALE).
+ */
+const CMD = require('../core/commands');
+
+/** Tipovi linija (obrazac u mm na papiru: crta > 0, razmak < 0, tacka 0), isti kao na listu Štampe i u DXF-u. */
+const TIPOVI = Object.freeze({
+  CONTINUOUS: Object.freeze({ opis: 'Solid line', sr: 'Puna', obrazac: Object.freeze([]) }),
+  HIDDEN: Object.freeze({ opis: 'Hidden __ __ __ __', sr: 'Isprekidana (nevidljive ivice)', obrazac: Object.freeze([3, -1.5]) }),
+  CENTER: Object.freeze({ opis: 'Center ____ . ____ . ____', sr: 'Crta-tačka (ose)', obrazac: Object.freeze([6, -1, 0.5, -1]) }),
+  DASHED: Object.freeze({ opis: 'Dashed __ __ __ __', sr: 'Crtkana (duže crte)', obrazac: Object.freeze([6, -1.5]) }),
+});
+/** Boje AutoCAD-a (ACI 1-8) i kako izgledaju na tamnom platnu (7 je bela na tamnoj pozadini). */
+const BOJE = Object.freeze({ 1: ['Red', '#ff6b6b'], 2: ['Yellow', '#ffd166'], 3: ['Green', '#7fd1a0'], 4: ['Cyan', '#7fd1d8'], 5: ['Blue', '#7fa6ff'], 6: ['Magenta', '#e08aff'], 7: ['White', '#e6e9ee'], 8: ['Gray', '#9aa3b2'] });
+const DEBLJINE = Object.freeze([13, 18, 25, 35, 50, 70]);   // stoti delovi mm, kao lista Lineweight
+
+/** Zasticeni slojevi: vezbe (ocenjuju se) i napomena (Studio ih sam bira). Boje i debljine kao u predaji (cadpack SLOJEVI). */
+const OSNOVNI = Object.freeze({
+  VIDLJIVE: Object.freeze({ name: 'VIDLJIVE', color: 7, linetype: 'CONTINUOUS', lineweight: 50, vezba: true, sr: 'Vidljive' }),
+  NEVIDLJIVE: Object.freeze({ name: 'NEVIDLJIVE', color: 8, linetype: 'HIDDEN', lineweight: 25, vezba: true, sr: 'Nevidljive' }),
+  OSE: Object.freeze({ name: 'OSE', color: 1, linetype: 'CENTER', lineweight: 18, vezba: true, sr: 'Ose' }),
+  KOTE: Object.freeze({ name: 'KOTE', color: 3, linetype: 'CONTINUOUS', lineweight: 18, sr: 'Kote' }),
+  TEKST: Object.freeze({ name: 'TEKST', color: 7, linetype: 'CONTINUOUS', lineweight: 25, sr: 'Tekst' }),
+  SRAFURA: Object.freeze({ name: 'SRAFURA', color: 8, linetype: 'CONTINUOUS', lineweight: 18, sr: 'Šrafura' }),
+});
+
+const prazno = () => ({ korisnicki: {}, stanje: {} });
+/** Ispravno stanje slojeva iz sacuvanog crteza (stari crtez nema polje: prazno). */
+function procitaj(x) {
+  const o = prazno();
+  if (!x || typeof x !== 'object') return o;
+  for (const [k, d] of Object.entries(x.korisnicki || {})) {
+    if (!d || OSNOVNI[k] || !ispravnoIme(k)) continue;
+    o.korisnicki[k] = { name: k, color: BOJE[d.color] ? +d.color : 7, linetype: TIPOVI[d.linetype] ? d.linetype : 'CONTINUOUS', lineweight: DEBLJINE.includes(d.lineweight) ? d.lineweight : 25 };
+  }
+  for (const [k, d] of Object.entries(x.stanje || {})) if (d && (OSNOVNI[k] || o.korisnicki[k])) o.stanje[k] = { on: d.on !== false, lock: !!d.lock };
+  return o;
+}
+const sl = (S) => (S.slojevi && S.slojevi.korisnicki ? S.slojevi : (S.slojevi = prazno()));
+
+/** Ime sloja kao u AutoCAD-u: do 255 znakova, bez < > / \ " : ; ? * | , = `. Studio ga cuva velikim slovima. */
+const ZABRANJENO = /[<>/\\":;?*|,=`]/;
+function ispravnoIme(ime) { const t = String(ime || '').trim(); return !!t && t.length <= 64 && !ZABRANJENO.test(t); }
+const kljucImena = (ime) => String(ime || '').trim().toUpperCase();
+
+/** Definicija sloja (osnovni, sopstveni ili nepoznat: beo, pun) sa stanjem on/lock. */
+function sloj(S, ime) {
+  const s = sl(S), d = OSNOVNI[ime] || s.korisnicki[ime] || { name: ime, color: 7, linetype: 'CONTINUOUS', lineweight: 25 };
+  const st = s.stanje[ime] || {};
+  return { ...d, on: st.on !== false, lock: !!st.lock, zasticen: !!OSNOVNI[ime] };
+}
+/** Svi slojevi za Layer Manager: slojevi vezbe, napomena, pa sopstveni po imenu. */
+function svi(S) {
+  return [...Object.keys(OSNOVNI), ...Object.keys(sl(S).korisnicki).sort()].map((ime) => sloj(S, ime));
+}
+const vidljiv = (S, ime) => sloj(S, ime).on;
+const zakljucan = (S, ime) => sloj(S, ime).lock;
+
+/** Nov sopstveni sloj. Vraca { sloj } ili { greska }. */
+function novi(S, ime, d) {
+  const k = kljucImena(ime);
+  if (!ispravnoIme(k)) return { greska: 'Ime sloja ne sme biti prazno ni imati znakove < > / \\ " : ; ? * | , = `.' };
+  if (OSNOVNI[k] || sl(S).korisnicki[k]) return { greska: `Sloj ${k} već postoji.` };
+  const o = d || {};
+  sl(S).korisnicki[k] = { name: k, color: BOJE[o.color] ? +o.color : 7, linetype: TIPOVI[o.linetype] ? o.linetype : 'CONTINUOUS', lineweight: DEBLJINE.includes(o.lineweight) ? o.lineweight : 25 };
+  return { sloj: sloj(S, k) };
+}
+/** Izmena sopstvenog sloja (boja, tip linije, debljina) ili stanja bilo kog sloja (on, lock). Vraca { sloj } ili { greska }. */
+function izmeni(S, ime, d) {
+  const s = sl(S);
+  if (!OSNOVNI[ime] && !s.korisnicki[ime]) return { greska: `Nema sloja ${ime}.` };
+  const svojstva = ['color', 'linetype', 'lineweight'].filter((x) => d[x] != null);
+  if (svojstva.length && OSNOVNI[ime]) return { greska: `${ime} je sloj vežbe: boja i tip linije su zadati (po njima se ocenjuje). Napravi svoj sloj (Novi).` };
+  if (d.color != null) { if (!BOJE[d.color]) return { greska: 'Boja je broj 1 do 8 (ACI).' }; s.korisnicki[ime].color = +d.color; }
+  if (d.linetype != null) { if (!TIPOVI[d.linetype]) return { greska: `Nepoznat tip linije ${d.linetype}.` }; s.korisnicki[ime].linetype = d.linetype; }
+  if (d.lineweight != null) { if (!DEBLJINE.includes(d.lineweight)) return { greska: 'Nepoznata debljina.' }; s.korisnicki[ime].lineweight = d.lineweight; }
+  if (d.on != null || d.lock != null) {
+    const st = { ...(s.stanje[ime] || { on: true, lock: false }) };
+    if (d.on != null) st.on = !!d.on;
+    if (d.lock != null) st.lock = !!d.lock;
+    if (st.on && !st.lock) delete s.stanje[ime]; else s.stanje[ime] = st;
+  }
+  return { sloj: sloj(S, ime) };
+}
+/** Brisanje sopstvenog sloja bez objekata (kao PURGE/Delete Layer u AutoCAD-u). */
+function obrisi(S, ime, ent) {
+  if (OSNOVNI[ime]) return { greska: `${ime} je sloj vežbe i ne briše se.` };
+  if (!sl(S).korisnicki[ime]) return { greska: `Nema sloja ${ime}.` };
+  if (S.sloj === ime) return { greska: `${ime} je tekući sloj: prvo izaberi drugi.` };
+  const n = (ent || []).filter((e) => e && e.layer === ime).length;
+  if (n) return { greska: `Na sloju ${ime} ima objekata: ${n}. Prebaci ih ili obriši, pa obriši sloj.` };
+  delete sl(S).korisnicki[ime]; delete sl(S).stanje[ime];
+  return { ok: true };
+}
+
+/** Sloj vezbe po kome se objekat sa sopstvenog sloja ocenjuje (tip linije sloja, kao predaja/acad.js). */
+function slojZaOcenu(S, ime) {
+  if (OSNOVNI[ime]) return ime;
+  const lt = sloj(S, ime).linetype;
+  return lt === 'HIDDEN' || lt === 'DASHED' ? 'NEVIDLJIVE' : lt === 'CENTER' ? 'OSE' : 'VIDLJIVE';
+}
+/** Polilinije razlozene na linije (stampa, DXF, ocena: R12 nema LWPOLYLINE, a ocena gleda linije). */
+const razlozi = (ent) => (ent || []).flatMap((e) => (e && e.type === 'LWPOLYLINE' ? CMD.razloziPoliliniju(e).map((l, i) => ({ ...l, id: `${e.id}.${i + 1}` })) : [e]));
+/** Crtez za ocenu i predaju: polilinije razlozene, sopstveni slojevi svedeni na sloj vezbe po tipu linije. */
+function zaOcenu(S, ent) {
+  return razlozi(ent).map((e) => (e && ['LINE', 'CIRCLE', 'ARC'].includes(e.type) && !OSNOVNI[e.layer] && e.layer ? { ...e, layer: slojZaOcenu(S, e.layer) } : e));
+}
+/** Definicije sopstvenih slojeva za DXF (ime -> {name, color, linetype, lineweight}). */
+const zaDxf = (S) => Object.fromEntries(Object.entries(sl(S).korisnicki).map(([k, d]) => [k, { ...d }]));
+
+/** LTSCALE: zadat broj ili razmera napomena crteza (crtez u cm: 10, kao sto se u AutoCAD-u postavlja za 1:100). */
+const ltscale = (S, razmeraNapomena) => (Number.isFinite(S.ltscale) && S.ltscale > 0 ? S.ltscale : razmeraNapomena || 1);
+
+/**
+ * Crtice za platno (px) za tip linije: obrazac (mm) x LTSCALE x px po mm; tacka (0) je kratka crta. Kad je ceo
+ * obrazac kraci od 4 px, linija se crta puna (kao AutoCAD kad je obrazac pregust za prikaz). [] = puna linija.
+ */
+function crticePx(tip, lts, pxPoMm) {
+  const t = TIPOVI[tip];
+  if (!t || !t.obrazac.length) return [];
+  const k = lts * pxPoMm, duz = t.obrazac.reduce((z, x) => z + Math.abs(x), 0) * k;
+  if (!(duz >= 4)) return [];
+  return t.obrazac.map((x) => Math.max(Math.abs(x) * k, x === 0 || Math.abs(x) * k < 1.2 ? 1.2 : 0));
+}
+
+module.exports = { TIPOVI, BOJE, DEBLJINE, OSNOVNI, prazno, procitaj, ispravnoIme, kljucImena, sloj, svi, vidljiv, zakljucan, novi, izmeni, obrisi, slojZaOcenu, razlozi, zaOcenu, zaDxf, ltscale, crticePx };
 
 };
   defs["studio/komande.js"] = function (module, exports, require) {
@@ -4092,6 +4365,7 @@ const U = require('./unos');
 const KOTA = require('../core/kota');
 const OSE = require('../core/ose');
 const SR = require('../core/srafura');
+const SLJ = require('./slojevi');
 
 /** Kote idu na svoj sloj, kao DIMLAYER u AutoCAD-u: ne mesaju se sa konturom i ne ocenjuju se kao crtez. */
 const SLOJ_KOTA = 'KOTE';
@@ -4111,7 +4385,7 @@ function radijalnaKomanda(vrsta, alijasi) {
   const krugOd = (k, c) => nadji(c.S, k.krug);
   return {
     alijasi,
-    pocetak: (k, S) => { k.razmera = razmeraNapomena(S); },
+    pocetak: (k, S) => { k.razmera = razmeraNapomena(S); k.stil = S.dimstil; },
     upit(k) {
       if (!k.krug) return ['Izaberi krug ili luk', []];
       if (k.cekaTekst) return ['Tekst kote (<> = izmerena mera)', []];
@@ -4127,7 +4401,7 @@ function radijalnaKomanda(vrsta, alijasi) {
       }
       const kr = krugOd(k, c);
       if (!kr) { k.krug = null; k.izbor = []; return c.poruka('Krug više ne postoji; izaberi ponovo.'); }
-      const n = KOTA.radijalna(kr, p, vrsta, k.razmera);
+      const n = KOTA.radijalna(kr, p, vrsta, k.razmera, k.stil);
       c.snimak();
       const e = { id: c.novId(), type: 'DIMENSION', p1: U.zaokruzi(n.p1), p2: U.zaokruzi(n.p2),
         kota: { ...n.kota, d15: U.zaokruzi(n.kota.d15) }, text: k.tekst || '', layer: SLOJ_KOTA, pogled: c.S.pogled };
@@ -4148,7 +4422,7 @@ function radijalnaKomanda(vrsta, alijasi) {
     pregled(k, kur, ent, okvir) {
       const kr = k.krug && ent.find((x) => x.id === k.krug);
       if (!kr) return [];
-      return DOC.segmentiUOkviru({ ...KOTA.radijalna(kr, kur, vrsta, k.razmera), text: k.tekst || '' }, okvir);
+      return DOC.segmentiUOkviru({ ...KOTA.radijalna(kr, kur, vrsta, k.razmera, k.stil), text: k.tekst || '' }, okvir);
     },
   };
 }
@@ -4215,6 +4489,49 @@ const KOMANDE = {
     pregled: (k, kur) => (k.poslednja ? [[k.poslednja, kur]] : []),
   },
 
+  /**
+   * F87: PLINE (PL): polilinija kao u AutoCAD-u, jedan objekat od vise pravih stranica. Svaka tacka dodaje stranicu,
+   * Zatvori (C) spaja kraj sa pocetkom, Poništi (U) skida poslednju stranicu, Enter ili Esc zavrsavaju (nacrtano ostaje).
+   * Posle komande jedan U (Ctrl+Z) skida celu poliliniju.
+   * Granica: bez lukova i sirine (Arc/Halfwidth/Width). Za ocenu i DXF polilinija se razlaze na linije.
+   */
+  PLINE: {
+    alijasi: ['PL'],
+    upit: (k) => (!k.tacke.length ? ['Početna tačka', []]
+      : ['Sledeća tačka', k.tacke.length >= 3 ? [['Zatvori', 'C'], ['Poništi', 'U']] : k.tacke.length >= 2 ? [['Poništi', 'U']] : []]),
+    tacka(k, p, c, izvor) {
+      const t = k.tacke;
+      if (!t.length) { t.push(p); c.zapisi('tacka', { k: 'PLINE', p, izvor }); return undefined; }
+      const posl = t[t.length - 1];
+      if (Math.hypot(p.x - posl.x, p.y - posl.y) < 1e-6) return c.poruka('Tačka je ista kao prethodna.');
+      t.push(p);
+      upisiPoliliniju(k, c, false, izvor);
+      return undefined;
+    },
+    tekst(k, T, c) {
+      if (!k.tacke.length) return undefined;
+      const zatvori = /^(C|Z|CLOSE|ZATVORI)$/.test(T), ponisti = /^(U|UNDO|PONISTI|PONIŠTI)$/.test(T);
+      if (!zatvori && !ponisti) return undefined;
+      if (zatvori) {
+        if (k.tacke.length >= 3) { upisiPoliliniju(k, c, true, 'unos'); return KRAJ; }
+        c.poruka('Zatvori traži bar tri tačke.');
+        return true;
+      }
+      if (k.tacke.length < 2) { c.poruka('Nema stranice za poništavanje.'); return true; }
+      k.tacke.pop();
+      if (k.tacke.length >= 2) upisiPoliliniju(k, c, false, 'unos');
+      else {   // nijedna stranica: polilinije vise nema, a ni njenog snimka za U
+        c.S.ent = c.S.ent.filter((x) => x.id !== k.id); k.id = null; c.S.undo.pop();
+        c.zabelezi('polilinija', { id: null, temena: 1, izvor: 'unos' });
+      }
+      return true;
+    },
+    oslonac: (k) => k.tacke[k.tacke.length - 1] || null,
+    ortho: true,
+    mere: (k) => (k.tacke.length ? { vrsta: 'polarno', od: k.tacke[k.tacke.length - 1] } : null),
+    pregled: (k, kur) => (k.tacke.length ? [[k.tacke[k.tacke.length - 1], kur]] : []),
+  },
+
   RECTANG: {
     alijasi: ['REC'],
     upit: (k) => (k.p1 ? ['Drugi ugao (ili @širina,visina)', []] : ['Prvi ugao', []]),
@@ -4258,13 +4575,13 @@ const KOMANDE = {
       if (!k.cilj) {
         const e = c.najblizi(p);
         if (!e) return c.poruka('Nema objekta ispod kursora.');
-        if (e.type === 'HATCH' || (!DOC.jePrava(e) && !(e.center && e.r > 0))) return c.poruka('OFFSET radi sa linijama, krugovima i lukovima.');   // F67: tekst i kote nemaju offset
+        if (e.type === 'HATCH' || (!DOC.jePrava(e) && e.type !== 'LWPOLYLINE' && !(e.center && e.r > 0))) return c.poruka('OFFSET radi sa linijama, polilinijama, krugovima i lukovima.');   // F67: tekst i kote nemaju offset
         k.cilj = e.id; k.izbor = [e.id];
         return undefined;
       }
       const e = nadji(c.S, k.cilj);
       const strana = stranaOffseta(e, p);
-      const oblik = CMD.offsetEntity(e, strana * k.dist);
+      const oblik = e.type === 'LWPOLYLINE' ? [CMD.offsetPolilinija(e, strana * k.dist)].filter(Boolean) : CMD.offsetEntity(e, strana * k.dist);   // F87: polilinija ostaje jedna
       k.cilj = null; k.izbor = [];
       if (!oblik.length) return c.poruka('Rastojanje je veće od poluprečnika; na tu stranu nema offseta.');
       c.snimak();
@@ -4290,10 +4607,11 @@ const KOMANDE = {
     alijasi: ['TR'],
     upit: () => ['Klikni deo linije koji se odseca (↵ kraj)', []],
     tacka(k, p, c) {
-      const r = CMD.trimAt(c.S.ent, p);
+      const r = CMD.trimAt(c.S.ent.filter((e) => SLJ.vidljiv(c.S, e.layer)), p);   // F87: iskljucen sloj se ne vidi, pa ni ne sece
       if (r.error) return c.poruka(r.error);
-      c.snimak();
       const stari = nadji(c.S, r.remove[0]);
+      if (stari && SLJ.zakljucan(c.S, stari.layer)) return c.poruka(`Sloj ${stari.layer} je zaključan (Lock): objekat se ne menja.`);
+      c.snimak();
       c.S.ent = c.S.ent.filter((x) => !r.remove.includes(x.id));
       const nove = r.replace.map((n) => c.uCrtez(n, stari));
       c.posle('trim', { ukloni: r.remove, ids: nove.map((n) => n.id), p });
@@ -4607,13 +4925,15 @@ const KOMANDE = {
 
   DIMLINEAR: {
     alijasi: ['DLI', 'DIMLIN', 'DIM'],   // DIM je u AutoCAD-u opsta komanda kotiranja (traka Annotation); ovde vodi na linearnu kotu
-    pocetak: (k, S) => { k.razmera = razmeraNapomena(S); },
+    pocetak: (k, S) => { k.razmera = razmeraNapomena(S); k.stil = S.dimstil; },
     upit(k) {
       if (!k.a) return ['Početak prve pomoćne linije (OSNAP na teme, ivicu ili centar)', []];
       if (!k.b) return ['Početak druge pomoćne linije', []];
       if (k.cekaTekst) return ['Tekst kote (<> = izmerena mera, npr. (<>) za pomoćnu)', []];
-      return ['Položaj kotne linije ili [Tekst/Hor/Ver]', [['Tekst', 'T'], ['Hor', 'H'], ['Ver', 'V']]];
+      return ['Položaj kotne linije (klik ili rastojanje, npr. 10) ili [Tekst/Hor/Ver]', [['Tekst', 'T'], ['Hor', 'H'], ['Ver', 'V']]];
     },
+    /** F86: posle druge tacke DYN nudi rastojanje kotne linije od objekta (otkucano 10 = kotna linija 10 od ivice). */
+    mere: (k) => (k.a && k.b && !k.cekaTekst ? { vrsta: 'odmak', od: k.b, osnova: (kur) => KOTA.osnovaOdmaka(k.a, k.b, kur, 0, k.smer) } : null),
     /** Kao u AutoCAD-u: dve tacke pocetka pomocnih linija, pa polozaj kotne linije; iznad/ispod = horizontalna, levo/desno = vertikalna. */
     tacka(k, p, c, izvor) {
       if (!k.a) { k.a = p; c.zapisi('tacka', { k: 'DIMLINEAR', p, izvor }); return undefined; }
@@ -4621,7 +4941,7 @@ const KOMANDE = {
         if (Math.hypot(p.x - k.a.x, p.y - k.a.y) < 1e-6) return c.poruka('Druga tačka je ista kao prva.');
         k.b = p; c.zapisi('tacka', { k: 'DIMLINEAR', p, izvor }); return undefined;
       }
-      const n = KOTA.linearna(k.a, k.b, p, k.smer, k.razmera);
+      const n = KOTA.linearna(k.a, k.b, p, k.smer, k.razmera, k.stil);
       const m = KOTA.mera(n);
       if (!(m >= 1e-6)) { c.poruka('Tačke se ne razlikuju u tom pravcu: kota bi bila 0. Izaberi Hor ili Ver.'); return undefined; }
       c.snimak();
@@ -4646,7 +4966,93 @@ const KOMANDE = {
     pregled(k, kur, ent, okvir) {
       if (!k.a) return [];
       if (!k.b) return [[k.a, kur]];
-      return DOC.segmentiUOkviru(KOTA.linearna(k.a, k.b, kur, k.smer, k.razmera), okvir);
+      return DOC.segmentiUOkviru(KOTA.linearna(k.a, k.b, kur, k.smer, k.razmera, k.stil), okvir);
+    },
+  },
+
+  /**
+   * F86: DIMALIGNED (DAL): kota paralelna sa kosom ivicom, kao u AutoCAD-u. Dve tacke pocetka pomocnih linija, pa
+   * polozaj kotne linije (klik ili otkucano rastojanje od ivice); meri se stvarna duzina, ne vodoravni ili uspravni deo.
+   */
+  DIMALIGNED: {
+    alijasi: ['DAL', 'DIMALI'],
+    pocetak: (k, S) => { k.razmera = razmeraNapomena(S); k.stil = S.dimstil; },
+    upit(k) {
+      if (!k.a) return ['Početak prve pomoćne linije (OSNAP na teme)', []];
+      if (!k.b) return ['Početak druge pomoćne linije', []];
+      if (k.cekaTekst) return ['Tekst kote (<> = izmerena mera)', []];
+      return ['Položaj kotne linije, paralelno sa ivicom (klik ili rastojanje, npr. 10) ili [Tekst]', [['Tekst', 'T']]];
+    },
+    mere: (k) => (k.a && k.b && !k.cekaTekst ? { vrsta: 'odmak', od: k.b, osnova: (kur) => KOTA.osnovaOdmaka(k.a, k.b, kur, 1) } : null),
+    tacka(k, p, c, izvor) {
+      if (!k.a) { k.a = p; c.zapisi('tacka', { k: 'DIMALIGNED', p, izvor }); return undefined; }
+      if (!k.b) {
+        if (Math.hypot(p.x - k.a.x, p.y - k.a.y) < 1e-6) return c.poruka('Druga tačka je ista kao prva.');
+        k.b = p; c.zapisi('tacka', { k: 'DIMALIGNED', p, izvor }); return undefined;
+      }
+      const n = KOTA.poravnata(k.a, k.b, p, k.razmera, k.stil);
+      if (!n) return c.poruka('Tačke se ne razlikuju: kota bi bila 0.');
+      const m = KOTA.mera(n);
+      c.snimak();
+      const e = { id: c.novId(), ...zaokruziObjekat(n), kota: { ...n.kota, d13: U.zaokruzi(n.kota.d13), d14: U.zaokruzi(n.kota.d14) },
+        text: k.tekst || '', layer: SLOJ_KOTA, pogled: c.S.pogled };
+      c.S.ent.push(e);
+      c.posle('kota', { id: e.id, vrsta: 1, mera: +m.toFixed(6), d13: e.kota.d13, d14: e.kota.d14, ...(e.text ? { tekst: e.text } : {}), izvor });
+      c.poruka(`Kota = ${KOTA.tekstKote(e)} (poravnata: stvarna dužina kose ivice)`);
+      return TIHO;
+    },
+    tekst(k, T) {
+      if (!k.b) return undefined;
+      if (k.cekaTekst) { k.tekst = T === '<>' ? '' : T; k.cekaTekst = false; return true; }
+      if (/^(T|TEKST|TEXT)$/.test(T)) { k.cekaTekst = true; return true; }
+      return undefined;
+    },
+    enter(k) { if (k.cekaTekst) { k.cekaTekst = false; return true; } return false; },
+    oslonac: (k) => k.b || k.a,
+    ortho: false,
+    pregled(k, kur, ent, okvir) {
+      if (!k.a) return [];
+      if (!k.b) return [[k.a, kur]];
+      const n = KOTA.poravnata(k.a, k.b, kur, k.razmera, k.stil);
+      return n ? DOC.segmentiUOkviru(n, okvir) : [];
+    },
+  },
+
+  /**
+   * F86: DIMSTYLE (D): stil kota ISO-25 kao Modify Dimension Style u AutoCAD-u, u komandnoj liniji:
+   * odmak pomocne linije od objekta (DIMEXO), prepust (DIMEXE), razmak teksta (DIMGAP), visina teksta (DIMTXT),
+   * strelica (DIMASZ). Kao u AutoCAD-u, izmena stila menja i kote koje su vec nacrtane (jedan U je vraca).
+   * Vrednosti su na papiru (mm); u crtezu u cm mnozi ih razmera napomena (kao DIMSCALE).
+   */
+  DIMSTYLE: {
+    alijasi: ['D', 'DST', 'DIMSTY', 'DDIM'],
+    pocetak: (k, S) => { k.stil = { ...KOTA.STIL, ...KOTA.ociscenStil(S.dimstil) }; },
+    upit(k) {
+      if (k.trazi) {
+        const st = STIL_KOTE.find((x) => x.k === k.trazi);
+        return [`${st.natpis} (${KOTA.PROMENLJIVE_STILA[st.k]}) <${fmtBroj(k.stil[st.k])}>`, [['↵ ' + fmtBroj(k.stil[st.k]), ''], ...st.ponuda.filter((v) => v !== k.stil[st.k]).map((v) => [String(v), String(v)])]];
+      }
+      const opis = STIL_KOTE.map((x) => `${x.kratko} ${fmtBroj(k.stil[x.k])}`).join(' · ');
+      return [`Stil kota ISO-25: ${opis} · izaberi šta menjaš (↵ kraj)`, [...STIL_KOTE.map((x) => [x.dugme, x.opcija]), ['ISO-25', 'ISO']]];
+    },
+    tacka(k, p, c) { return c.poruka('DIMSTYLE: izaberi veličinu dugmetom ili je upiši (npr. O za odmak), ↵ završava.'); },
+    tekst(k, T, c) {
+      if (k.trazi) {
+        const v = U.broj(T), st = STIL_KOTE.find((x) => x.k === k.trazi);
+        if (v == null || v < 0 || (st.pozitivno && v === 0)) { c.poruka(`${st.natpis}: upiši broj${st.pozitivno ? ' veći od 0' : ' 0 ili veći'} (mm na papiru).`); return true; }
+        k.stil[k.trazi] = v; k.trazi = null;
+        return primeniStilKota(k, c);
+      }
+      if (T === 'ISO' || T === 'ISO-25' || T === 'ISO25') { k.stil = { ...KOTA.STIL }; return primeniStilKota(k, c); }
+      const st = STIL_KOTE.find((x) => x.opcija === T || x.reci.includes(T));
+      if (!st) { c.poruka('DIMSTYLE: O odmak, P prepust, R razmak teksta, V visina teksta, S strelica, ISO vraća ISO-25.'); return true; }
+      k.trazi = st.k;
+      return true;
+    },
+    enter(k) {
+      if (!k.trazi) return false;
+      k.trazi = null;   // Enter zadrzava vrednost
+      return true;
     },
   },
 
@@ -4845,7 +5251,116 @@ const KOMANDE = {
     alijasi: ['U'],
     odmah: (c) => c.ponisti(),
   },
+
+  /** F85: REDO (Ctrl+Y) vraca ono sto je poslednji U ponistio; nova izmena crteza brise sta se moze vratiti. */
+  REDO: {
+    alijasi: ['MREDO'],
+    odmah: (c) => c.ponovi(),
+  },
+
+  /** F87: EXPLODE (X): izabrane polilinije postaju linije (svaka stranica jedna LINE, isti sloj i pogled). */
+  EXPLODE: {
+    alijasi: ['X'],
+    bira: true,
+    upit: () => ['Izaberi objekte', []],
+    tacka: () => undefined,
+    posleIzbora(k, c) {
+      const pl = izabrani(k, c.S.ent).filter((e) => e.type === 'LWPOLYLINE' && !SLJ.zakljucan(c.S, e.layer));
+      if (!pl.length) { c.poruka('EXPLODE razlaže poliliniju na linije; među izabranim objektima nema polilinije.'); return TIHO; }
+      c.snimak();
+      const ids = new Set(pl.map((e) => e.id));
+      c.S.ent = c.S.ent.filter((e) => !ids.has(e.id));
+      const nove = pl.flatMap((e) => CMD.razloziPoliliniju(e).map((n) => c.uCrtez(n, e).id));
+      c.posle('razlaganje', { od: [...ids], ids: nove });
+      c.poruka(`Razloženo polilinija: ${pl.length} → linija: ${nove.length}.`);
+      return TIHO;
+    },
+  },
+
+  /** F87: LAYER (LA) otvara Layer Manager (dijalog u Studiju); bez dijaloga (Node) samo javlja tekuci sloj. */
+  LAYER: {
+    alijasi: ['LA', 'LAYERS'],
+    odmah: (c) => (c.slojevi ? c.slojevi() : c.poruka(`Tekući sloj: ${c.S.sloj}.`)),
+  },
+
+  /**
+   * F87: LINETYPE (LT): tip linije tekuceg sloja, kao u AutoCAD-u gde tip ide sa slojem (ByLayer). Slojevi vezbe imaju
+   * zadat tip (Nevidljive HIDDEN, Ose CENTER); tip se menja na sopstvenom sloju iz Layer Manager-a (LA).
+   */
+  LINETYPE: {
+    alijasi: ['LT', 'LTYPE'],
+    pocetak: (k, S) => { k.sloj = S.sloj; k.tip = SLJ.sloj(S, S.sloj).linetype; },
+    upit: (k) => [`Tip linije sloja ${k.sloj} <${k.tip}>`, Object.keys(SLJ.TIPOVI).map((t) => [t[0] + t.slice(1).toLowerCase(), t])],
+    tacka(k, p, c) { return c.poruka('LINETYPE: izaberi tip linije dugmetom ili ga upiši (Continuous, Hidden, Center, Dashed).'); },
+    tekst(k, T, c) {
+      const tip = Object.keys(SLJ.TIPOVI).find((t) => t === T || t.startsWith(T));
+      if (!tip) { c.poruka('Tipovi linija: Continuous, Hidden, Center, Dashed.'); return true; }
+      const r = SLJ.izmeni(c.S, k.sloj, { linetype: tip });
+      if (r.greska) { c.poruka(r.greska); return TIHO; }
+      c.zabelezi('tip-linije', { sloj: k.sloj, tip });
+      c.poruka(`Sloj ${k.sloj}: tip linije ${tip}. LTSCALE menja dužinu crtica.`);
+      return TIHO;
+    },
+  },
+
+  /** F87: LTSCALE (LTS): faktor duzine crtica za ceo crtez (u crtezu u cm podrazumevano 10, kao za list 1:100). */
+  LTSCALE: {
+    alijasi: ['LTS'],
+    pocetak: (k, S) => { k.sad = SLJ.ltscale(S, razmeraNapomena(S)); },
+    upit: (k) => [`Faktor skale tipa linije <${fmtBroj(k.sad)}>`, [['↵ ' + fmtBroj(k.sad), ''], ...[0.5, 1, 2, 5, 10, 20].filter((v) => v !== k.sad).map((v) => [String(v), String(v)])]],
+    tacka(k, p, c) { return c.poruka('LTSCALE: upiši broj (npr. 1 za crtež u mm, 10 za crtež u cm).'); },
+    tekst(k, T, c) {
+      const v = U.broj(T);
+      if (v == null || v <= 0) { c.poruka('LTSCALE mora biti pozitivan broj.'); return true; }
+      c.S.ltscale = v;
+      c.zabelezi('ltscale', { vr: v });
+      c.poruka(`LTSCALE = ${fmtBroj(v)}: crtice isprekidanih i osnih linija su ${v > k.sad ? 'duže' : v < k.sad ? 'kraće' : 'iste'}.`);
+      return TIHO;
+    },
+  },
 };
+
+/** F86: velicine stila kote koje DIMSTYLE menja (mm na papiru) i ponudjene vrednosti na dugmadima. */
+const STIL_KOTE = Object.freeze([
+  { k: 'odmak', natpis: 'Odmak pomoćne linije od objekta', kratko: 'odmak', dugme: 'Odmak', opcija: 'O', reci: ['ODMAK', 'DIMEXO', 'EXO'], ponuda: [0.625, 1, 2, 3] },
+  { k: 'preko', natpis: 'Prepust pomoćne linije preko kotne', kratko: 'prepust', dugme: 'Prepust', opcija: 'P', reci: ['PREPUST', 'DIMEXE', 'EXE'], ponuda: [1.25, 2, 3] },
+  { k: 'razmak', natpis: 'Razmak teksta od kotne linije', kratko: 'razmak', dugme: 'Razmak', opcija: 'R', reci: ['RAZMAK', 'DIMGAP', 'GAP'], ponuda: [0.625, 1, 1.5] },
+  { k: 'tekst', natpis: 'Visina teksta kote', kratko: 'tekst', dugme: 'Visina', opcija: 'V', reci: ['VISINA', 'DIMTXT', 'TXT', 'TEKST'], ponuda: [2.5, 3.5, 5], pozitivno: true },
+  { k: 'strelica', natpis: 'Veličina strelice', kratko: 'strelica', dugme: 'Strelica', opcija: 'S', reci: ['STRELICA', 'DIMASZ', 'ASZ'], ponuda: [2.5, 3.5, 5], pozitivno: true },
+]);
+/** Nov stil vazi za sledece kote i (kao u AutoCAD-u) za sve kote vec nacrtane u crtezu; jedan U vraca prethodne. */
+function primeniStilKota(k, c) {
+  const st = KOTA.ociscenStil(k.stil), S = c.S;
+  const isti = JSON.stringify(st) === JSON.stringify(KOTA.ociscenStil(S.dimstil));
+  S.dimstil = Object.keys(st).length ? st : null;
+  const kote = S.ent.filter((e) => e.type === 'DIMENSION' && e.kota && JSON.stringify(KOTA.ociscenStil(e.kota.stil)) !== JSON.stringify(st));
+  if (kote.length) {
+    c.snimak();
+    const ids = new Set(kote.map((e) => e.id));
+    S.ent = S.ent.map((e) => {
+      if (!ids.has(e.id)) return e;
+      const kota = { ...e.kota };
+      if (Object.keys(st).length) kota.stil = st; else delete kota.stil;
+      return { ...e, kota };
+    });
+  }
+  if (kote.length) c.posle('stil-kota', { stil: st, kote: kote.length });
+  else if (!isti) c.zabelezi('stil-kota', { stil: st, kote: 0 });
+  c.poruka(`Stil kota: ${STIL_KOTE.map((x) => `${x.kratko} ${fmtBroj(k.stil[x.k])}`).join(', ')} mm${kote.length ? `; promenjeno kota u crtežu: ${kote.length}` : ''}.`);
+  return true;
+}
+
+/** F87: polilinija komande PLINE u crtezu: prva stranica je pravi, svaka sledeca menja temena.
+ *  Jedan snimak za U po celoj komandi (kao u AutoCAD-u: U posle PLINE skida celu poliliniju); opcija Poništi u komandi skida stranicu. */
+function upisiPoliliniju(k, c, zatvori, izvor) {
+  const vertices = k.tacke.map((t) => U.zaokruzi(t));
+  const stara = k.id && nadji(c.S, k.id);
+  if (!stara) c.snimak();
+  let e;
+  if (stara) { e = { ...stara, vertices, closed: !!zatvori }; c.S.ent = c.S.ent.map((x) => (x.id === stara.id ? e : x)); }
+  else { e = { id: c.novId(), type: 'LWPOLYLINE', vertices, closed: !!zatvori, layer: c.S.sloj, pogled: c.S.pogled }; c.S.ent.push(e); k.id = e.id; }
+  c.posle('polilinija', { id: e.id, temena: vertices.length, zatvorena: !!zatvori, sloj: e.layer, pogled: e.pogled, izvor });
+}
 
 /** Cetiri stranice pravougaonika sa dijagonalom a-b. */
 function uglovi(a, b) {
@@ -4857,6 +5372,7 @@ function zaokruziObjekat(e) {
   const z = { ...e };
   for (const k of ['p1', 'p2', 'center']) if (e[k]) z[k] = U.zaokruzi(e[k]);
   if (typeof e.r === 'number') z.r = +e.r.toFixed(6);
+  if (Array.isArray(e.vertices)) z.vertices = e.vertices.map((v) => ({ ...v, ...U.zaokruzi(v) }));   // F87: polilinija
   return z;
 }
 /** Da li objekat ima velicinu (prava: dve razlicite tacke; krug i luk: poluprecnik > 0). */
@@ -4864,6 +5380,13 @@ const imaVelicinu = (e) => (DOC.jePrava(e) ? Math.hypot(e.p2.x - e.p1.x, e.p2.y 
 
 /** OFFSET: +1 levo od smera prave (p1 -> p2) ili spolja kod kruga i luka, -1 na drugu stranu. */
 function stranaOffseta(e, p) {
+  if (e.type === 'LWPOLYLINE') {   // F87: strana najblize stranice polilinije
+    let best = null, bd = Infinity;
+    for (const [a, b] of DOC.segmenti(e)) { const q = GEOM.najblizaNaDuzi(p, a, b), d = Math.hypot(q.x - p.x, q.y - p.y); if (d < bd) { bd = d; best = [a, b]; } }
+    if (!best) return 1;
+    const [a, b] = best;
+    return (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x) >= 0 ? 1 : -1;
+  }
   if (!DOC.jePrava(e)) return Math.hypot(p.x - e.center.x, p.y - e.center.y) >= e.r ? 1 : -1;
   const d = { x: e.p2.x - e.p1.x, y: e.p2.y - e.p1.y }, v = { x: p.x - e.p1.x, y: p.y - e.p1.y };
   return d.x * v.y - d.y * v.x >= 0 ? 1 : -1;
@@ -4894,7 +5417,7 @@ const napraviLuk = (luk, c, izvor) => napravi(luk, c, izvor, 'luk', (e) => ({ ce
 function biraUgao(k, p, c, racunaj, novKljuc, opis, podaci) {
   const e = c.najblizi(p);
   if (!e) return c.poruka('Nema objekta ispod kursora.');
-  if (e.type !== 'LINE') return c.poruka(`${opis === 'zaobljenje' ? 'FILLET' : 'CHAMFER'} u studiju radi samo sa linijama.`);
+  if (e.type !== 'LINE') return c.poruka(`${opis === 'zaobljenje' ? 'FILLET' : 'CHAMFER'} u studiju radi samo sa linijama${e.type === 'LWPOLYLINE' ? ': poliliniju prvo razloži (EXPLODE, X)' : ''}.`);
   if (!k.prva) { k.prva = e.id; k.pa = p; k.izbor = [e.id]; return undefined; }
   if (e.id === k.prva) return c.poruka('Izaberi drugu liniju.');
   const A = nadji(c.S, k.prva), pa = k.pa;
@@ -4935,7 +5458,7 @@ function klikIzbora(k, p, c) {
   }
   const a = k.prozor, presecanje = p.x < a.x;
   k.prozor = null;
-  const ids = c.S.ent.filter((e) => DOC.uProzoru(e, a, p, presecanje)).map((e) => e.id);
+  const ids = c.S.ent.filter((e) => dostupan(c.S, e) && DOC.uProzoru(e, a, p, presecanje)).map((e) => e.id);
   c.zapisi('prozor', { a, b: p, presecanje, ids });
   if (!ids.length) c.poruka(`${presecanje ? 'Presecanje' : 'Prozor'}: nijedan objekat.`);
   return ids;
@@ -4951,6 +5474,8 @@ function zavrsiIzbor(k) {
   return true;
 }
 const izabrani = (k, ent) => ent.filter((e) => k.izbor.includes(e.id));
+/** F87: objekat se bira samo kad mu je sloj ukljucen (On) i otkljucan (Lock off), kao u AutoCAD-u. */
+const dostupan = (S, e) => SLJ.vidljiv(S, e.layer) && !SLJ.zakljucan(S, e.layer);
 const uIzboru = (d, k) => !!(d && d.bira && !k.izabrano);
 /** Duzi za crtanje objekata (beskonacni odseceni okvirom pogleda). */
 const delovi = (ent, okvir) => ent.flatMap((e) => DOC.segmentiUOkviru(e, okvir));
@@ -5040,24 +5565,38 @@ function komanda(tekst) {
  * S: { ent, undo, nextId, sloj, pogled, kursor, ortho, kom, poslednjaKom, poslednjiOffset, poslednjiRadijus, poslednjiRez }
  */
 function motor(S, spolja) {
+  /** F85: stanje pre U ide na REDO stek (Ctrl+Y ga vraca). */
+  const uRedo = () => (S.redo || (S.redo = [])).push(JSON.stringify({ ent: S.ent, nextId: S.nextId }));
   const c = {
     S,
     zapisi: spolja.zapisi,
     poruka: spolja.poruka,
     zum: spolja.zum,
+    slojevi: spolja.slojevi,   // F87: Layer Manager (dijalog u Studiju)
     novId: () => 'S' + (S.nextId++),
     snimak() {
       S.undo.push(JSON.stringify({ ent: S.ent, nextId: S.nextId }));
       if (S.undo.length > 200) S.undo.shift();
+      S.redo = [];   // F85: nova izmena: ponisteno se vise ne vraca (kao REDO u AutoCAD-u)
     },
     ponisti() {
       if (!S.undo.length) return spolja.poruka('Nema šta da se poništi.');
-      const d = JSON.parse(S.undo.pop()); S.ent = d.ent; S.nextId = d.nextId;
+      const d = JSON.parse(S.undo.pop()); uRedo(); S.ent = d.ent; S.nextId = d.nextId;
       S.izbor = (S.izbor || []).filter((id) => nadji(S, id));
-      spolja.sacuvaj(); spolja.zapisi('undo', { n: S.ent.length }); spolja.poruka('Poništeno.');
+      spolja.sacuvaj(); spolja.zapisi('undo', { n: S.ent.length }); spolja.poruka('Poništeno. REDO (↷, Ctrl+Y) vraća.');
+      return undefined;
+    },
+    ponovi() {
+      if (!S.redo || !S.redo.length) return spolja.poruka('Nema šta da se vrati (REDO).');
+      S.undo.push(JSON.stringify({ ent: S.ent, nextId: S.nextId }));
+      const d = JSON.parse(S.redo.pop()); S.ent = d.ent; S.nextId = d.nextId;
+      S.izbor = (S.izbor || []).filter((id) => nadji(S, id));
+      spolja.sacuvaj(); spolja.zapisi('redo', { n: S.ent.length }); spolja.poruka('Vraćeno (REDO).');
       return undefined;
     },
     posle(opis, podaci) { spolja.sacuvaj(); spolja.zapisi(opis, podaci); },
+    /** F87: izmena stanja crteza bez snimka za U (tip linije sloja, LTSCALE): cuva crtez i pise dnevnik. */
+    zabelezi(opis, podaci) { spolja.sacuvaj(); spolja.zapisi(opis, podaci); },
     /** Nov objekat (LINE, XLINE, CIRCLE, ARC) na tekucem sloju i pogledu; objekat bez velicine se odbija (null). */
     dodaj(n) {
       const z = zaokruziObjekat(n);
@@ -5077,6 +5616,7 @@ function motor(S, spolja) {
       const tol = spolja.tolerancija();
       let best = null, bd = tol;
       for (const e of S.ent) {
+        if (!dostupan(S, e)) continue;   // F87: iskljucen ili zakljucan sloj
         const q = DOC.closestPointOn(e, p);
         if (!q) continue;
         let d = Math.hypot(q.x - p.x, q.y - p.y);
@@ -5161,7 +5701,10 @@ function motor(S, spolja) {
       c.posle('brisanje', unapred.length === 1 ? { id: unapred[0] } : { ids: unapred });
       S.kom = null;
       spolja.poruka(`Obrisano objekata: ${unapred.length}.`);
-    } else if (unapred.length && d.bira) { S.kom.izbor = unapred; S.kom.izabrano = true; }
+    } else if (unapred.length && d.bira) {
+      S.kom.izbor = unapred; S.kom.izabrano = true;
+      if (d.posleIzbora) zavrsi(d.posleIzbora(S.kom, c));   // F87: EXPLODE radi odmah posle izbora
+    }
     return undefined;
   }
 
@@ -5180,7 +5723,9 @@ function motor(S, spolja) {
     const k = S.kom, d = def();
     if (!t) {   // Enter: zavrsi korak ili ponovi poslednju komandu
       if (!k) { if (S.poslednjaKom) pokreni(S.poslednjaKom); return; }
-      if (uIzboru(d, k) ? zavrsiIzbor(k) : d.enter && d.enter(k, c)) return;
+      if (uIzboru(d, k)) {
+        if (zavrsiIzbor(k)) { if (d.posleIzbora) zavrsi(d.posleIzbora(k, c)); return; }   // F87: EXPLODE posle izbora
+      } else if (d.enter && d.enter(k, c)) return;
       prekini();
       return;
     }
@@ -5210,12 +5755,12 @@ function motor(S, spolja) {
 
   return {
     pokreni, tacka, predaj, prekini,
-    ponisti: c.ponisti, snimak: c.snimak, posle: c.posle,
+    ponisti: c.ponisti, ponovi: c.ponovi, snimak: c.snimak, posle: c.posle,
     izborKlik, biraSada, pocniProzor, dodeli, najblizi: c.najblizi,
     /** Oznake objekata koje bi okvir do kursora sada izabrao (zivo isticanje dok se okvir vuce). */
     uProzoruSada(kursor) {
       const pr = prozor(kursor);
-      return pr ? S.ent.filter((e) => DOC.uProzoru(e, pr.a, pr.b, pr.presecanje)).map((e) => e.id) : [];
+      return pr ? S.ent.filter((e) => dostupan(S, e) && DOC.uProzoru(e, pr.a, pr.b, pr.presecanje)).map((e) => e.id) : [];
     },
     /** [tekst upita, opcije] za trenutno stanje. */
     upit() {
@@ -5237,7 +5782,7 @@ function motor(S, spolja) {
   };
 }
 
-module.exports = { KOMANDE, ALIJASI, KRAJ, TIHO, SLOJ_KOTA, SLOJ_OSA, SLOJ_TEKSTA, SLOJ_SRAFURE, VISINA_TEKSTA, VISINE_TEKSTA, razmeraNapomena, RAZMAK_REDOVA, OFFSET_RASTOJANJA, komanda, motor };
+module.exports = { STIL_KOTE, dostupan, KOMANDE, ALIJASI, KRAJ, TIHO, SLOJ_KOTA, SLOJ_OSA, SLOJ_TEKSTA, SLOJ_SRAFURE, VISINA_TEKSTA, VISINE_TEKSTA, razmeraNapomena, RAZMAK_REDOVA, OFFSET_RASTOJANJA, komanda, motor };
 
 };
   defs["studio/jezik.js"] = function (module, exports, require) {
@@ -5275,6 +5820,7 @@ const jezik = (j) => (JEZICI.includes(j) ? j : PODRAZUMEVANI);
 /** Dugmad alata: naziv u AutoCAD-u 2025 (acad.cuix) i ono sto se kuca (ispod srpskog natpisa u SR+EN). */
 const ALATI = Object.freeze({
   LINE: ['Line', 'LINE'],
+  PLINE: ['Polyline', 'PLINE'],
   XLINE: ['Construction Line', 'XLINE'],
   RECTANG: ['Rectangle', 'RECTANG'],
   CIRCLE: ['Circle', 'CIRCLE'],
@@ -5286,16 +5832,19 @@ const ALATI = Object.freeze({
   FILLET: ['Fillet', 'FILLET'],
   CHAMFER: ['Chamfer', 'CHAMFER'],
   DIMLINEAR: ['Linear', 'DIMLINEAR'],
+  DIMALIGNED: ['Aligned', 'DIMALIGNED'],
   DIMDIAMETER: ['Diameter', 'DIMDIAMETER'],
   DIMRADIUS: ['Radius', 'DIMRADIUS'],
   TEXT: ['Single Line Text', 'TEXT'],
   HATCH: ['Hatch', 'HATCH'],
   ERASE: ['Erase', 'ERASE'],
+  EXPLODE: ['Explode', 'EXPLODE'],
   MOVE: ['Move', 'MOVE'],
   COPY: ['Copy', 'COPY'],
   MIRROR: ['Mirror', 'MIRROR'],
   ARRAY: ['Array', 'ARRAY'],
   UNDO: ['Undo', 'U'],
+  REDO: ['Redo', 'REDO'],
   ZOOM: ['Zoom Extents', 'ZOOM E'],
 });
 /** Dugmad koja ostaju ista u svim polozajima (znak, ne rec). */
@@ -5304,10 +5853,14 @@ const BEZ_PREVODA = Object.freeze(['ENTER', 'ESC']);
 // Kratka nastavna pomoć ostaje na srpskom u sva tri prikaza trake.
 const OPISI_ALATA = Object.freeze({
   UNDO: 'Poništava poslednju izmenu crteža.',
+  REDO: 'Vraća ono što je U poništio (Ctrl+Y), dok ne nacrtaš nešto novo.',
   ZOOM: 'Prilagođava prikaz tako da ceo crtež stane u prozor.',
   ENTER: 'Potvrđuje unos ili završava trenutni korak.',
   ESC: 'Prekida aktivnu komandu.',
   LINE: 'Crta prave duži između tačaka koje redom izabereš.',
+  PLINE: 'Crta poliliniju: više stranica koje su jedan objekat, otvorena ili zatvorena.',
+  EXPLODE: 'Razlaže poliliniju na zasebne linije, da bi se svaka menjala posebno.',
+  DIMALIGNED: 'Kotira stvarnu dužinu kose ivice, sa kotnom linijom paralelnom ivici.',
   CIRCLE: 'Crta krug kada odrediš centar i poluprečnik.',
   ARC: 'Crta kružni luk kroz tri izabrane tačke.',
   RECTANG: 'Crta pravougaonik iz dva suprotna ugla.',
@@ -5348,7 +5901,13 @@ const OPISI_UI = Object.freeze({
   'tab:izmena': ['Modify · Izmena', 'Pomeri, kopiraj, ogledalo, trim, zaobli, zakosi, niz, briši i offset.'],
   'tab:napomene': ['Annotation · Napomene', 'Tekst i kote: linearna, poluprečnik i prečnik.'],
   'tab:ose': ['Centerlines · Osne linije', 'Oznaka centra kruga i osa između dve paralelne ivice.'],
-  'tab:slojevi': ['Layers · Slojevi', 'Sloj na kome crtaš: vidljive ivice, nevidljive ivice ili ose.'],
+  'tab:slojevi': ['Layers · Slojevi', 'Sloj na kome crtaš: vidljive ivice, nevidljive ivice, ose ili tvoj sloj (Layer Properties, LA).'],
+  btnSlojevi: ['Layer Properties (LA)', 'Lista slojeva kao u AutoCAD-u: nov sloj, boja, tip linije, debljina, uključi, zaključaj, LTSCALE.'],
+  tekuciSloj: ['Tekući sloj', 'Sloj na koji ide novo crtanje. Dok su objekti izabrani, izbor ih prebacuje na taj sloj.'],
+  btnAlati: ['Alati: Učenje ili Svi', 'Učenje: na traci su samo komande uvedene do ove vežbe, nove su označene. Svi: cela traka. Kucati se može svaka komanda.'],
+  trakaAlati: ['Učenje ili Svi alati', 'Učenje: na traci su samo komande uvedene do ove vežbe, nove imaju žutu tačku. Svi: cela traka. Kucati se može svaka komanda.'],
+  trakaDril: ['Trening komandi', 'Vežba kucanja: piše se radnja, a ti kucaš komandu ili alijas (L, PL, REC, O, TR...).'],
+  btnDril: ['Trening komandi', 'Vežba kucanja: piše se radnja, a ti kucaš komandu ili alijas (L, PL, REC, O, TR...).'],
 });
 
 const SLOJEVI = Object.freeze({ VIDLJIVE: 'Visible', NEVIDLJIVE: 'Hidden', OSE: 'Center' });
@@ -5359,14 +5918,14 @@ const POGLEDI = Object.freeze({ nacrt: 'Front', tlocrt: 'Top', bokocrt: 'Left' }
  * redosled iz acad.cuix (bez alata koje Studio nema). Dokaz: tests/acad2025/traka_2025.json.
  */
 const PANELI = Object.freeze({
-  crtanje: Object.freeze({ en: 'Draw', kartica: 'Home', alati: ['LINE', 'CIRCLE', 'ARC', 'RECTANG', 'HATCH', 'XLINE'] }),
-  izmena: Object.freeze({ en: 'Modify', kartica: 'Home', alati: ['MOVE', 'COPY', 'MIRROR', 'TRIM', 'FILLET', 'CHAMFER', 'ARRAY', 'ERASE', 'OFFSET'] }),
-  napomene: Object.freeze({ en: 'Annotation', kartica: 'Home', alati: ['TEXT', 'DIMLINEAR', 'DIMRADIUS', 'DIMDIAMETER'] }),
+  crtanje: Object.freeze({ en: 'Draw', kartica: 'Home', alati: ['LINE', 'PLINE', 'CIRCLE', 'ARC', 'RECTANG', 'HATCH', 'XLINE'] }),
+  izmena: Object.freeze({ en: 'Modify', kartica: 'Home', alati: ['MOVE', 'COPY', 'MIRROR', 'TRIM', 'FILLET', 'CHAMFER', 'ARRAY', 'ERASE', 'EXPLODE', 'OFFSET'] }),
+  napomene: Object.freeze({ en: 'Annotation', kartica: 'Home', alati: ['TEXT', 'DIMLINEAR', 'DIMALIGNED', 'DIMRADIUS', 'DIMDIAMETER'] }),
   ose: Object.freeze({ en: 'Centerlines', kartica: 'Annotate', alati: ['CENTERMARK', 'CENTERLINE'] }),
   slojevi: Object.freeze({ en: 'Layers', kartica: 'Home', slojevi: ['VIDLJIVE', 'NEVIDLJIVE', 'OSE'] }),
 });
 /** Dugmad van panela (uz komandnu liniju): Undo je u AutoCAD-u na traci za brz pristup, ostalo su tasteri. */
-const UPRAVLJANJE = Object.freeze(['UNDO', 'ZOOM', 'ENTER', 'ESC']);
+const UPRAVLJANJE = Object.freeze(['UNDO', 'REDO', 'ZOOM', 'ENTER', 'ESC']);
 /** Panel u kome je alat (data-k) ili null. */
 const panelAlata = (k) => Object.keys(PANELI).find((p) => (PANELI[p].alati || []).includes(k)) || null;
 
@@ -5376,6 +5935,8 @@ const panelAlata = (k) => Object.keys(PANELI).find((p) => (PANELI[p].alati || []
  */
 const OPCIJE = Object.freeze({
   LINE: { C: ['Close', 'C'], U: ['Undo', 'U'] },
+  PLINE: { C: ['Close', 'C'], U: ['Undo', 'U'] },
+  DIMALIGNED: { T: ['Text', 'T'] },
   CIRCLE: { '3P': ['3P', '3P'], '2P': ['2P', '2P'], D: ['Diameter', 'D'] },
   ARC: { C: ['Center', 'C'] },
   XLINE: { H: ['Hor', 'H'], V: ['Ver', 'V'], A: ['Ang', 'A'] },
@@ -5462,7 +6023,12 @@ const UPITI = [
   [/^Početak prve pomoćne linije\b/, () => 'Specify first extension line origin'],
   [/^Početak druge pomoćne linije$/, () => 'Specify second extension line origin'],
   [/^Tekst kote\b/, () => 'Enter dimension text'],
-  [/^Položaj kotne linije ili \[Tekst\/Hor\/Ver\]$/, (m, z) => 'Specify dimension line location' + z('')],
+  [/^Položaj kotne linije(?: \([^)]*\))? ili \[Tekst\/Hor\/Ver\]$/, (m, z) => 'Specify dimension line location' + z('')],
+  [/^Položaj kotne linije, paralelno sa ivicom\b/, (m, z) => 'Specify dimension line location' + z('')],   // F86: DIMALIGNED
+  // F87: PLINE, EXPLODE, LTSCALE
+  [/^Početna tačka$/, () => 'Specify start point'],
+  [/^Izaberi objekte$/, () => 'Select objects'],
+  [/^Faktor skale tipa linije <(.+)>$/, (m) => `Enter new linetype scale factor <${m[1]}>`],
   [/^Položaj kote ili \[Tekst\]$/, (m, z) => 'Specify dimension line location' + z('')],
   [/^Izaberi krug ili luk$/, () => 'Select arc or circle'],
   // ose
@@ -5543,6 +6109,71 @@ module.exports = {
   JEZICI, PODRAZUMEVANI, KLJUC, NATPISI_JEZIKA, OPIS_JEZIKA, ALATI, BEZ_PREVODA, SLOJEVI, POGLEDI, PANELI, UPRAVLJANJE, panelAlata, OPCIJE, UPITI,
   OPISI_ALATA, OPISI_UI, jezik, upit, upitEn, opcije, natpis,
 };
+
+};
+  defs["studio/dril.js"] = function (module, exports, require) {
+'use strict';
+/**
+ * cad-lab / studio / dril.js — F88 (ideja 16.12.2026): trening kucanja komandi, bez DOM-a.
+ * Pitanje je radnja („Nacrtaj pravougaonik iz dva ugla“), odgovor je ono sto se kuca u komandnu liniju AutoCAD-a:
+ * puno ime ili alijas (REC, RECTANG). Tacno je svaki zapis koji komandna linija Studija prepoznaje kao tu komandu,
+ * a povratna poruka uvek pokazuje najkraci alijas i puno ime, jer se u AutoCAD-u radi brze sa alijasom.
+ * Postepeno: u rezimu Ucenje pitanja su samo iz komandi koje su do te vezbe uvedene (studio/app.js pita kurikulum).
+ */
+const K = require('./komande');
+const J = require('./jezik');
+
+/** Radnje za komande koje nisu dugmad trake (opis dugmeta je u jezik.js OPISI_ALATA). */
+const RADNJE = Object.freeze({
+  REDO: 'Vraća potez koji je Undo upravo poništio.',
+  LAYER: 'Otvara listu slojeva: nov sloj, boja, tip linije, uključi i zaključaj.',
+  LINETYPE: 'Menja tip linije tekućeg sloja (puna, isprekidana, crta-tačka).',
+  LTSCALE: 'Menja dužinu crtica isprekidanih i osnih linija u celom crtežu.',
+  DIMSTYLE: 'Podešava stil kota: odmak od objekta, prepust, razmak i visinu teksta.',
+  ZOOM: 'Prikazuje ceo crtež u prozoru (opcija Extents).',
+  UNDO: 'Poništava poslednju izmenu crteža.',
+});
+/** Opis radnje za komandu (tekst pitanja). */
+const radnja = (ime) => RADNJE[ime] || J.OPISI_ALATA[ime] || null;
+
+/** Najkraci zapis komande (alijas), pa puno ime: „REC (RECTANG)“; bez alijasa samo ime. */
+function zapis(ime) {
+  const d = K.KOMANDE[ime];
+  const a = d ? [ime, ...d.alijasi].sort((x, y) => x.length - y.length)[0] : null;   // puno ime kad je krace (REDO, ne MREDO)
+  return a && a !== ime ? `${a} (${ime})` : ime;
+}
+
+/** Da li je otkucano (bez obzira na velika slova, _ i . ispred) ta komanda. */
+const tacno = (odgovor, ime) => K.komanda(odgovor) === ime;
+
+/** Komande o kojima moze da se pita (ima radnju), iz date liste ili svih komandi Studija. */
+function moguce(lista) {
+  const imena = (lista && lista.length ? lista : Object.keys(K.KOMANDE)).filter((k, i, a) => K.KOMANDE[k] && a.indexOf(k) === i);
+  return imena.filter((k) => radnja(k));
+}
+
+/** Krug od n pitanja (bez ponavljanja dok ima komandi; rng() u [0, 1) za probu). Novo uvedene komande idu ranije. */
+function krug(lista, n, rng, nove) {
+  const r = rng || Math.random, sve = moguce(lista);
+  if (!sve.length) return [];
+  const mes = (a) => { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
+  const prve = mes(sve.filter((k) => (nove || []).includes(k))), ostale = mes(sve.filter((k) => !(nove || []).includes(k)));
+  const red = [...prve, ...ostale];
+  const out = [];
+  for (let i = 0; i < (n || 10); i++) out.push(red[i % red.length]);
+  return out.map((ime) => ({ ime, radnja: radnja(ime), zapis: zapis(ime) }));
+}
+
+/** Ocena odgovora: { tacno, poruka }. */
+function oceni(pitanje, odgovor) {
+  const t = String(odgovor || '').trim();
+  if (!t) return { tacno: false, poruka: `Kuca se: ${pitanje.zapis}` };
+  if (tacno(t, pitanje.ime)) return { tacno: true, poruka: `✓ ${pitanje.zapis}` };
+  const drugo = K.komanda(t);
+  return { tacno: false, poruka: drugo ? `✗ ${t.toUpperCase()} je ${zapis(drugo)}. Ovde se kuca: ${pitanje.zapis}` : `✗ ${t.toUpperCase()} nije komanda. Kuca se: ${pitanje.zapis}` };
+}
+
+module.exports = { RADNJE, radnja, zapis, tacno, moguce, krug, oceni };
 
 };
   defs["studio/panel.js"] = function (module, exports, require) {
@@ -6370,17 +7001,35 @@ module.exports = { PAPIR, FORMATI, formatLista, papirZa, OKVIR, TRAKA, RAZMAK, K
  */
 
 const STIL = Object.freeze({ strelica: 2.5, tekst: 2.5, odmak: 0.625, preko: 1.25, razmak: 0.625 });
+/**
+ * F86: podesiv stil kote (DIMSTYLE). Promenljive AutoCAD-a: DIMASZ strelica, DIMTXT tekst, DIMEXO odmak pomocne linije
+ * od objekta, DIMEXE prepust preko kotne linije, DIMGAP razmak teksta od kotne linije. Kota cuva samo ono sto se
+ * razlikuje od ISO-25 (kota.stil), pa kota bez izmene ostaje bajt-ista u DXF-u i predaji.
+ */
+const PROMENLJIVE_STILA = Object.freeze({ strelica: 'DIMASZ', tekst: 'DIMTXT', odmak: 'DIMEXO', preko: 'DIMEXE', razmak: 'DIMGAP' });
+/** Ispravan deo stila: samo poznate velicine, svaka broj >= 0 (strelica i tekst > 0) i razlicita od ISO-25. */
+function ociscenStil(st) {
+  const o = {};
+  for (const ime of Object.keys(STIL)) {
+    const v = st && st[ime];
+    if (!Number.isFinite(v) || v < 0 || ((ime === 'strelica' || ime === 'tekst') && v <= 0)) continue;
+    if (Math.abs(v - STIL[ime]) > 1e-12) o[ime] = +v.toFixed(6);
+  }
+  return o;
+}
 /** Razmera kote (kota.razmera, kao DIMSCALE): broj > 0, inace 1. */
 const razmeraKote = (e) => { const r = e && e.kota && e.kota.razmera; return Number.isFinite(r) && r > 0 ? r : 1; };
-const STILOVI = new Map([[1, STIL]]);
-/** Stil ISO-25 pomnozen razmerom r (r = 1: sam STIL). */
-function stilZa(r) {
-  const k = Number.isFinite(r) && r > 0 ? r : 1;
-  if (!STILOVI.has(k)) STILOVI.set(k, Object.freeze(Object.fromEntries(Object.entries(STIL).map(([ime, v]) => [ime, +(v * k).toFixed(9)]))));
-  return STILOVI.get(k);
+const STILOVI = new Map([['1|{}', STIL]]);
+/** Stil ISO-25 (ili ISO-25 sa izmenama iz DIMSTYLE) pomnozen razmerom r (r = 1 bez izmena: sam STIL). */
+function stilZa(r, izmene) {
+  const k = Number.isFinite(r) && r > 0 ? r : 1, iz = ociscenStil(izmene), kljuc = k + '|' + JSON.stringify(iz);
+  if (!STILOVI.has(kljuc)) STILOVI.set(kljuc, Object.freeze(Object.fromEntries(Object.entries({ ...STIL, ...iz }).map(([ime, v]) => [ime, +(v * k).toFixed(9)]))));
+  return STILOVI.get(kljuc);
 }
 /** Stil kojim se crta ova kota. */
-const stilKote = (e) => stilZa(razmeraKote(e));
+const stilKote = (e) => stilZa(razmeraKote(e), e && e.kota && e.kota.stil);
+/** Polje stila za novu kotu: samo kad se razlikuje od ISO-25. */
+const poljeStila = (st) => { const o = ociscenStil(st); return Object.keys(o).length ? { stil: o } : {}; };
 /** Polje razmere za novu kotu: upisuje se samo kad nije 1, pa kota u mm crtezu ostaje ista kao pre F78. */
 const poljeRazmere = (r) => (Number.isFinite(r) && r > 0 && r !== 1 ? { razmera: r } : {});
 const HOR = 0, VER = Math.PI / 2;
@@ -6420,10 +7069,45 @@ function smerKote(a, b, mesto, smer) {
 }
 
 /** Nova linearna kota od tacaka a, b (pocetak pomocnih linija) sa kotnom linijom kroz tacku mesto; razmera kao DIMSCALE. */
-function linearna(a, b, mesto, smer, razmera) {
+function linearna(a, b, mesto, smer, razmera, stil) {
   const ugao = smerKote(a, b, mesto, smer);
   const p1 = ugao === HOR ? { x: b.x, y: mesto.y } : { x: mesto.x, y: b.y };
-  return { type: 'DIMENSION', p1, text: '', kota: { vrsta: 0, ugao, d13: { x: a.x, y: a.y }, d14: { x: b.x, y: b.y }, ...poljeRazmere(razmera) } };
+  return { type: 'DIMENSION', p1, text: '', kota: { vrsta: 0, ugao, d13: { x: a.x, y: a.y }, d14: { x: b.x, y: b.y }, ...poljeRazmere(razmera), ...poljeStila(stil) } };
+}
+
+/**
+ * F86: poravnata kota (DIMALIGNED, vrsta 1): kotna linija je paralelna sa duzi a-b, kroz tacku mesto.
+ * Kao u AutoCAD-u, tacka 10 (p1) je na kotnoj liniji naspram druge tacke (d14). null kad su a i b ista tacka.
+ */
+function poravnata(a, b, mesto, razmera, stil) {
+  const L = Math.hypot(b.x - a.x, b.y - a.y);
+  if (!(L > 1e-9)) return null;
+  const n = { x: -(b.y - a.y) / L, y: (b.x - a.x) / L }, d = (mesto.x - a.x) * n.x + (mesto.y - a.y) * n.y;
+  return { type: 'DIMENSION', p1: { x: b.x + n.x * d, y: b.y + n.y * d }, text: '',
+    kota: { vrsta: 1, d13: { x: a.x, y: a.y }, d14: { x: b.x, y: b.y }, ...poljeRazmere(razmera), ...poljeStila(stil) } };
+}
+
+/**
+ * F86: osnova za otkucano rastojanje kotne linije od objekta (DYN polje Rastojanje): tacka od koje se meri i
+ * jedinicni pravac ka kursoru. Linearna kota meri od krajnje tacke u tom pravcu (kotna linija ne sece objekat),
+ * poravnata od same duzi a-b. vrsta: 0 (smer: 'H' | 'V' | undefined) ili 1.
+ */
+function osnovaOdmaka(a, b, kursor, vrsta, smer) {
+  const k = kursor || { x: (a.x + b.x) / 2, y: Math.max(a.y, b.y) + 1 };
+  if (vrsta === 1) {
+    const L = Math.hypot(b.x - a.x, b.y - a.y);
+    if (!(L > 1e-9)) return null;
+    let n = { x: -(b.y - a.y) / L, y: (b.x - a.x) / L };
+    if ((k.x - a.x) * n.x + (k.y - a.y) * n.y < 0) n = { x: -n.x, y: -n.y };
+    return { p: { x: a.x, y: a.y }, n };
+  }
+  const ug = smerKote(a, b, k, smer);
+  if (ug === HOR) {
+    const gore = k.y >= (a.y + b.y) / 2;
+    return { p: { x: (a.x + b.x) / 2, y: gore ? Math.max(a.y, b.y) : Math.min(a.y, b.y) }, n: { x: 0, y: gore ? 1 : -1 } };
+  }
+  const desno = k.x >= (a.x + b.x) / 2;
+  return { p: { x: desno ? Math.max(a.x, b.x) : Math.min(a.x, b.x), y: (a.y + b.y) / 2 }, n: { x: desno ? 1 : -1, y: 0 } };
 }
 
 /**
@@ -6431,7 +7115,7 @@ function linearna(a, b, mesto, smer, razmera) {
  * sa tekstom u pravcu od centra ka tacki mesto (kao DIMDIAMETER/DIMRADIUS: izbor kruga, pa polozaj kote).
  * Na luku pravac ostaje na luku (blizi kraj), jer ocena trazi tacku 15 na samom luku.
  */
-function radijalna(krug, mesto, vrsta, razmera) {
+function radijalna(krug, mesto, vrsta, razmera, stil) {
   const c = krug.center, r = krug.r;
   let a = Math.hypot(mesto.x - c.x, mesto.y - c.y) > 1e-9 ? Math.atan2(mesto.y - c.y, mesto.x - c.x) : 0;
   if (krug.type === 'ARC') a = naLukUgao(krug, a);
@@ -6439,9 +7123,9 @@ function radijalna(krug, mesto, vrsta, razmera) {
   const d15 = { x: c.x + r * u.x, y: c.y + r * u.y };
   const p1 = vrsta === 3 ? { x: c.x - r * u.x, y: c.y - r * u.y } : { x: c.x, y: c.y };
   const d = Math.max(0, (mesto.x - c.x) * u.x + (mesto.y - c.y) * u.y);
-  const st = stilZa(razmera), tu = citljiv(a), h = st.razmak + st.tekst / 2;
+  const st = stilZa(razmera, stil), tu = citljiv(a), h = st.razmak + st.tekst / 2;
   const p2 = { x: c.x + u.x * d - Math.sin(tu) * h, y: c.y + u.y * d + Math.cos(tu) * h };
-  return { type: 'DIMENSION', p1, p2, text: '', kota: { vrsta, d15, ...poljeRazmere(razmera) } };
+  return { type: 'DIMENSION', p1, p2, text: '', kota: { vrsta, d15, ...poljeRazmere(razmera), ...poljeStila(stil) } };
 }
 
 /** Izmerena vrednost: projekcija d13 -> d14 na pravac kote (rotirana), rastojanje (poravnata), |10 -> 15| (Ø, R). */
@@ -6547,7 +7231,7 @@ function preslikajKotu(e, f) {
   return k;
 }
 
-module.exports = { STIL, stilZa, stilKote, razmeraKote, HOR, VER, ZNAK, smerKote, linearna, radijalna, jeRadijalna, ispravna, mera, format, tekstKote, crtez, preslikajKotu };
+module.exports = { STIL, PROMENLJIVE_STILA, ociscenStil, poljeStila, stilZa, stilKote, razmeraKote, HOR, VER, ZNAK, smerKote, linearna, poravnata, osnovaOdmaka, radijalna, jeRadijalna, ispravna, mera, format, tekstKote, crtez, preslikajKotu };
 
 };
   defs["core/ose.js"] = function (module, exports, require) {
@@ -6617,34 +7301,34 @@ const PSVT = require('./psvt');
 const STUDIO_PUT = Object.freeze({
   OSNAP: 'taster F3 ili dugme OSNAP',
   ORTHO: 'taster F8 ili dugme ORTHO',
-  LAYER: 'dugme sloja: Vidljive, Nevidljive, Ose',
-  LINETYPE: 'tip linije ide sa slojem: Nevidljive isprekidano, Ose crta-tacka',
+  LAYER: 'dugme sloja (Vidljive, Nevidljive, Ose) ili LA: Layer Manager sa sopstvenim slojevima (F87)',
+  LINETYPE: 'tip linije ide sa slojem: Nevidljive HIDDEN, Ose CENTER; LT menja tip sopstvenog sloja (F87)',
 });
 
 const NEDELJE = Object.freeze([
   {
     n: 1, tema: 'Prostor, preciznost i prve izmene',
     ishod: 'Student crta tacno po merama (koordinate, ORTHO, OSNAP), nevidljivu ivicu stavlja na njen sloj i cita tri pogleda kvadra.',
-    uvodi: ['LINE', 'RECTANG', 'ORTHO', 'OSNAP', 'ZOOM', 'ERASE', 'UNDO', 'OFFSET', 'TRIM', 'LAYER', 'LINETYPE'],
+    uvodi: ['LINE', 'PLINE', 'RECTANG', 'ORTHO', 'OSNAP', 'ZOOM', 'ERASE', 'UNDO', 'REDO', 'OFFSET', 'TRIM', 'LAYER', 'LINETYPE'],
     samoAutocad: ['UNITS', 'interfejs i radni prostor', 'cuvanje .dwg i izvoz .dxf'],
   },
   {
     n: 2, tema: 'Izmene i ponavljanje',
     ishod: 'Student gradi simetrican i ponovljen oblik izmenom postojecih linija umesto crtanja iz pocetka.',
-    uvodi: ['MOVE', 'COPY', 'MIRROR', 'ARRAY', 'FILLET', 'CHAMFER'],
+    uvodi: ['MOVE', 'COPY', 'MIRROR', 'ARRAY', 'FILLET', 'CHAMFER', 'EXPLODE'],
     samoAutocad: ['ROTATE', 'EXTEND'],
   },
   {
     n: 3, tema: 'Organizacija i citanje crteza',
     ishod: 'Student prenosi mere izmedju pogleda konstrukcionim linijama i razlikuje vidljivo od skrivenog u sva tri pogleda.',
-    uvodi: ['XLINE'],
-    samoAutocad: ['svojstva sloja (boja, debljina)', 'LTSCALE'],
+    uvodi: ['XLINE', 'LTSCALE'],
+    samoAutocad: ['svojstva objekta u Properties (boja, debljina po objektu)'],
   },
   {
     n: 4, tema: 'Anotacija',
     ishod: 'Student kotira i oznacava crtez tako da ga drugi moze izraditi bez pitanja.',
-    uvodi: ['DIMLINEAR', 'TEXT', 'HATCH'],
-    samoAutocad: ['DIMSTYLE', 'BLOCK', 'INSERT'],
+    uvodi: ['DIMLINEAR', 'DIMALIGNED', 'DIMSTYLE', 'TEXT', 'HATCH'],
+    samoAutocad: ['BLOCK', 'INSERT'],
   },
   {
     n: 5, tema: 'Kruzni oblici, list i predaja',
@@ -7386,7 +8070,7 @@ const ukratko = (k) => ({ poeni: k.poeni, kota: k.kota });
 const SLOJEVI = {
   '0': { name: '0', color: 7, linetype: 'CONTINUOUS', lineweight: 25 },
   VIDLJIVE: { name: 'VIDLJIVE', color: 7, linetype: 'CONTINUOUS', lineweight: 50 },
-  NEVIDLJIVE: { name: 'NEVIDLJIVE', color: 8, linetype: 'CONTINUOUS', lineweight: 25 },
+  NEVIDLJIVE: { name: 'NEVIDLJIVE', color: 8, linetype: 'HIDDEN', lineweight: 25 },   // F87: isprekidana u AutoCAD-u (DXF dobija LTYPE HIDDEN)
   OSE: { name: 'OSE', color: 1, linetype: 'CENTER', lineweight: 18 },   // crvena, crta-tacka (DXF dobija LTYPE tabelu sa CENTER)
   KOTE: { name: 'KOTE', color: 3, linetype: 'CONTINUOUS', lineweight: 18 },   // zelena, kao u tests/acad2025/kote.scr
   TEKST: { name: 'TEKST', color: 7, linetype: 'CONTINUOUS', lineweight: 25 },   // F67: TEXT (DT) iz studija
@@ -7395,12 +8079,14 @@ const SLOJEVI = {
 
 /** Slojevi DXF-a: 0, VIDLJIVE i NEVIDLJIVE uvek; OSE i KOTE samo kad crtez ima nesto na njima
  *  (predaja bez ose i bez kota ostaje bajt-ista). Sloj kote koji nije KOTE dobija podrazumevani stil (R12 to dozvoljava). */
-function slojeviZa(ent) {
+function slojeviZa(ent, sopstveni) {
   const s = { '0': SLOJEVI['0'], VIDLJIVE: SLOJEVI.VIDLJIVE, NEVIDLJIVE: SLOJEVI.NEVIDLJIVE };
   if (ent.some((e) => e.layer === 'OSE')) s.OSE = SLOJEVI.OSE;
   if (ent.some((e) => e.layer === 'KOTE')) s.KOTE = SLOJEVI.KOTE;
   if (ent.some((e) => e.layer === 'TEKST')) s.TEKST = SLOJEVI.TEKST;
   if (ent.some((e) => e.layer === 'SRAFURA')) s.SRAFURA = SLOJEVI.SRAFURA;
+  // F87: sopstveni slojevi iz Layer Manager-a (samo oni na kojima ima objekata), sa svojom bojom i tipom linije
+  for (const e of ent) if (e && e.layer && !s[e.layer] && sopstveni && sopstveni[e.layer]) s[e.layer] = { ...sopstveni[e.layer], name: e.layer };
   return s;
 }
 
@@ -7422,7 +8108,7 @@ function razlozenaSrafura(h) {
 /** Objekat za DXF: samo geometrija i sloj (kota: tacke definicije, vrsta, ugao, tekst i razmera kad nije 1, F78). */
 function uDxf(e) {
   if (e.type === 'DIMENSION') {
-    const k = e.kota, r = KOTA.razmeraKote(e), raz = r !== 1 ? { razmera: r } : {};
+    const k = e.kota, r = KOTA.razmeraKote(e), raz = { ...(r !== 1 ? { razmera: r } : {}), ...KOTA.poljeStila(k.stil) };   // F86: stil iz DIMSTYLE
     if (KOTA.jeRadijalna(k)) {
       return { type: 'DIMENSION', layer: e.layer, p1: e.p1, ...(e.p2 ? { p2: e.p2 } : {}), text: e.text || '',
         kota: { vrsta: k.vrsta, d15: k.d15, ...raz } };
@@ -7469,9 +8155,10 @@ function dxfCrteza(u) {
   if (u.razmeraZaglavlja > 1) zaglavlje.razmera = u.razmeraZaglavlja;
   return DXF.entitiesToDxf({
     entities: [...srafure, ...[...ent, ...kote, ...tekst].map(uDxf)],
-    layers: slojeviZa([...ent, ...kote, ...tekst, ...srafure]),
+    layers: slojeviZa([...ent, ...kote, ...tekst, ...srafure], u.slojevi),
     zaglavlje,
     jedinice: u.jedinice || RV.jedinicaVezbe(u.vezba),
+    ltscale: u.ltscale,   // F87: LTSCALE crteza (samo kad nije 1)
   });
 }
 
@@ -8872,6 +9559,10 @@ const ENDPOINT_URL = 'https://3esign.github.io/computing-studio-cartography/endp
 const KLJUC_PRIJAVE = 'cadlab.prijava';
 const KLJUC_POTVRDA = 'cadlab.potvrde';
 const KLJUC_REDA = 'cadlab.zaSlanje';
+/** F90: paketi iz reda koje je server odbio sa razlogom (npr. VEZBA_ZATVORENA). Ne brisu se bez traga: student ih vidi
+ *  u Predaji i moze da preuzme .cadpack za mejl. Najvise MAKS_ODBIJENIH, najnoviji ostaju. */
+const KLJUC_ODBIJENO = 'cadlab.odbijeno';
+const MAKS_ODBIJENIH = 5;
 
 /** QR tima: "T05-KOD", ".../#T05-KOD" ili "#t=T05&k=KOD" (isti oblici kao u Urbanom zurnalu). */
 function izvuciQr(sirovo) {
@@ -9004,6 +9695,16 @@ async function posaljiRed(fetchFn, api, token, stavke, naIshod) {
   return { prekid: null };
 }
 
+/** F90: zapamti paket koji je server odbio: odb = { kljuc: {tekst, vezba, vreme, odbijeno, kod, poruka} }. Vraca nov objekat. */
+function zadrziOdbijeno(odb, st, greska, sad = new Date().toISOString()) {
+  const novo = { ...(odb || {}) };
+  if (!st || !st.tekst) return novo;
+  novo[st.kljuc] = { tekst: st.tekst, vezba: st.vezba, vreme: st.vreme || '', odbijeno: sad, kod: (greska && greska.kod) || '', poruka: (greska && greska.message) || '' };
+  const kljucevi = Object.keys(novo).sort((a, b) => String(novo[b].odbijeno).localeCompare(String(novo[a].odbijeno)));
+  for (const k of kljucevi.slice(MAKS_ODBIJENIH)) delete novo[k];
+  return novo;
+}
+
 /** POST /api/cad/ulaz -> {tim, indeks, u_timu, token} */
 async function ulaz(fetchFn, api, { tim, kod, indeks }) {
   const r = await mreza(fetchFn, api + '/api/cad/ulaz', {
@@ -9033,10 +9734,11 @@ function tekstPotvrde(p) {
   const kad = isNaN(d) ? String(p.vreme || '') : `${dva(d.getDate())}.${dva(d.getMonth() + 1)}. u ${dva(d.getHours())}:${dva(d.getMinutes())}`;
   return `Primljeno: predaja br. ${p.broj} · ${p.vezba} · ${kad} · otisak ${String(p.sha256 || '').slice(0, 10)}` +
     (p.ponovljeno ? ' (isti crtež je već bio primljen)' : '') +
+    (p.kasno === true ? ' · primljeno posle roka' : '') +
     (p.u_timu === false ? ' · indeks nije na spisku tima, profesor će proveriti' : '');
 }
 
-module.exports = { ENDPOINT_URL, KLJUC_PRIJAVE, KLJUC_POTVRDA, KLJUC_REDA, ROK_MS, ROK_ADRESE_MS, izvuciQr, cistaAdresa, kljucIndeksa, kljucStudenta, istiStudent, indeksIzKljucaReda, stavkeStudenta, kljuceviStudenta, adresaServera, mreza, privremena, porukaCekanja, porukaIsteklePrijave, ulaz, posalji, posaljiRed, ja, tekstPotvrde };
+module.exports = { ENDPOINT_URL, KLJUC_PRIJAVE, KLJUC_POTVRDA, KLJUC_REDA, KLJUC_ODBIJENO, MAKS_ODBIJENIH, zadrziOdbijeno, ROK_MS, ROK_ADRESE_MS, izvuciQr, cistaAdresa, kljucIndeksa, kljucStudenta, istiStudent, indeksIzKljucaReda, stavkeStudenta, kljuceviStudenta, adresaServera, mreza, privremena, porukaCekanja, porukaIsteklePrijave, ulaz, posalji, posaljiRed, ja, tekstPotvrde };
 
 };
   g.cadlab = { require: function (id) { return load(id); } };

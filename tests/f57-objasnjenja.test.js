@@ -113,10 +113,13 @@ test('F57: osnova V10 su tačno dva pravougaonika koja se seku (trik iz objašnj
   }
 });
 
-test('F57: Studio prikazuje „O vežbi“ iznad crteža zadatka, a modul je u paketu', () => {
+test('F57/F85: Studio prikazuje „O vežbi“ ispod crteža zadatka, sklopljeno; modul je u paketu', () => {
   const html = procitaj('studio/index.html'), app = procitaj('studio/app.js');
   for (const id of ['oVezbi', 'oVezbiTelo']) assert.ok(html.includes(`id="${id}"`), id);
-  assert.ok(html.indexOf('id="oVezbi"') < html.indexOf('id="zadatakSvg"'), 'okvir je iznad crteža');
+  // F85 (ideja 16.12.2026): crtež zadatka se vidi bez skrolovanja na 1920×1080, pa je okvir ispod crteža i sklopljen
+  assert.ok(html.indexOf('id="zadatakSvg"') < html.indexOf('id="oVezbi"'), 'okvir je ispod crteža');
+  assert.ok(!/<details id="oVezbi"[^>]*\bopen\b/.test(html), 'okvir je podrazumevano sklopljen');
+  assert.match(app, /det\.open = otvoreneObj\(\)\.includes\(v\.id\);/);
   assert.ok(html.indexOf('id="zadatakSvg"') < html.indexOf('id="zadatakKoraci"'), 'koraci ostaju ispod crteža');
   assert.ok(MODULI.includes('katalog/objasnjenja.js'));
   assert.match(app, /R\('katalog\/objasnjenja\.js'\)/);

@@ -1,5 +1,5 @@
 {
- "izvor": "C:/Program Files/Autodesk/AutoCAD 2025/UserDataCache/en-US/Support/acad.cuix; MenuGroup.cui (ime makroa po komandi) i RibbonRoot.cui (natpis na traci); procitano 2026-12-08, sesija c1796496986655rajw/f51/acad/cuix-imena.cjs; F67 (2026-12-11): TEXT dopunjen istim citanjem istog acad.cuix (MenuGroup.cui makro ID_Text ^C^C_text = Single Line Text; RibbonRoot.cui dugme Single Line), sesija c1796496986655rajw/f67; F70 (2026-12-11): HATCH istim citanjem istog acad.cuix (MenuGroup.cui ID_Bhatch \"Hatch...\" i MM_0627 \"Hatch\", ^C^C_hatch; RibbonRoot.cui dugme Hatch -> ID_Bhatch), sesija c17969528738399tgi",
+ "izvor": "C:/Program Files/Autodesk/AutoCAD 2025/UserDataCache/en-US/Support/acad.cuix; MenuGroup.cui (ime makroa po komandi) i RibbonRoot.cui (natpis na traci); procitano 2026-12-08, sesija c1796496986655rajw/f51/acad/cuix-imena.cjs; F67 (2026-12-11): TEXT dopunjen istim citanjem istog acad.cuix (MenuGroup.cui makro ID_Text ^C^C_text = Single Line Text; RibbonRoot.cui dugme Single Line), sesija c1796496986655rajw/f67; F70 (2026-12-11): HATCH istim citanjem istog acad.cuix (MenuGroup.cui ID_Bhatch \"Hatch...\" i MM_0627 \"Hatch\", ^C^C_hatch; RibbonRoot.cui dugme Hatch -> ID_Bhatch), sesija c17969528738399tgi; F85-F88 (2026-12-17): PLINE, EXPLODE i DIMALIGNED istim citanjem istog acad.cuix (MenuGroup.cui ID_Pline ^C^C_pline = Polyline, ID_Explode ^C^C_explode = Explode, ID_Dimaligne ^C^C_dimaligned = Dimension, Aligned; RibbonRoot.cui dugmad Polyline, Explode, Aligned), sesija c17975203101524lny; F85 telefon (2026-12-17): REDO istim citanjem istog acad.cuix (MenuGroup.cui ID_Redo ^C^C_mredo 1 = Redo, CLICommand MREDO; AcceleratorRoot.cui CTRL+Y -> ID_Redo), sesija c17975203101524lny",
  "makro": {
   "U": [
    " UCS",
@@ -81,6 +81,18 @@
   "HATCH": [
    "Hatch",
    "Hatch..."
+  ],
+  "PLINE": [
+   "Polyline"
+  ],
+  "EXPLODE": [
+   "Explode"
+  ],
+  "DIMALIGNED": [
+   "Dimension, Aligned"
+  ],
+  "MREDO": [
+   "Redo"
   ]
  },
  "traka": {
@@ -104,6 +116,9 @@
   ],
   "HATCH": [
    "Hatch"
+  ],
+  "DIMALIGNED": [
+   "Aligned"
   ]
  }
 }

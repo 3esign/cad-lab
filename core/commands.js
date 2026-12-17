@@ -98,6 +98,7 @@ const trimGreska = (error) => ({ remove: [], replace: [], error });
 
 function trimObjekat(entities, target, pick) {
   if (target.type === 'CIRCLE' || target.type === 'ARC') return trimKruzni(entities, target, pick);
+  if (target.type === 'LWPOLYLINE') return trimPolilinija(entities, target, pick);
   const opseg = OPSEG_PRAVE[target.type];
   if (!opseg) return trimGreska('TRIM: u ovoj verziji podrzani su LINE, XLINE, RAY, CIRCLE i ARC');
   const { p1, p2 } = target;
@@ -323,7 +324,125 @@ const rotateEntities = (entities, center, angle) => entities.map((e) => preslika
 /** MOVE (dx, dy). */
 const moveEntities = (entities, dx, dy) => entities.map((e) => preslikaj(e, Afino.pomeraj(dx, dy)));
 
+/* ------------------------------------------------------ F87: POLILINIJA */
+
+/** Temena polilinije kao putanja: { tacke, duzine (pocetak svake stranice), ukupno }. Zatvorena dobija i zatvarajucu stranicu. */
+function putanja(e) {
+  const st = segmenti(e), poc = [];
+  let s = 0;
+  for (const [a, b] of st) { poc.push(s); s += V.dist(a, b); }
+  return { st, poc, ukupno: s };
+}
+/** Tacka na putanji za rastojanje s od pocetka (0..ukupno). */
+function naPutanji(P, s) {
+  for (let i = P.st.length - 1; i >= 0; i--) {
+    if (s >= P.poc[i] - 1e-12) {
+      const [a, b] = P.st[i], L = V.dist(a, b);
+      return L < 1e-12 ? { x: a.x, y: a.y } : tackaNaDuzi(a, b, Math.min(1, (s - P.poc[i]) / L));
+    }
+  }
+  return { x: P.st[0][0].x, y: P.st[0][0].y };
+}
+/** Temena izmedju rastojanja od i do (od < do, u granicama putanje), sa tackama reza na krajevima. */
+function deoPutanje(P, od, d) {
+  const out = [naPutanji(P, od)];
+  for (let i = 1; i < P.st.length; i++) if (P.poc[i] > od + 1e-9 && P.poc[i] < d - 1e-9) out.push({ ...P.st[i][0] });
+  out.push(naPutanji(P, d));
+  return out.map((p) => ({ x: p.x, y: p.y }));
+}
+
+/**
+ * TRIM polilinije kao u AutoCAD-u: polilinija je jedan objekat, pa se brise deo izmedju dva najbliza preseka oko klika
+ * duz cele polilinije (i preko temena). Otvorena bez preseka sa jedne strane brise se do svog kraja i daje jednu ili
+ * dve polilinije; zatvorena trazi bar dva preseka i postaje otvorena polilinija. Ivice su ostali objekti crteza
+ * (sama sebe polilinija ne sece). Granica: polilinija sa lukovima (bulge) se ne odseca.
+ */
+function trimPolilinija(entities, target, pick) {
+  if ((target.vertices || []).some((v) => v.bulge)) return trimGreska('TRIM: polilinija sa lukovima se ne odseca; razloži je (EXPLODE)');
+  const P = putanja(target);
+  if (!P.st.length || P.ukupno < 1e-9) return trimGreska('TRIM: polilinija nema dužinu');
+  const s = [];
+  for (const o of entities) {
+    if (o === target || o.type === 'TEXT' || o.type === 'HATCH') continue;
+    P.st.forEach(([a, b], i) => {
+      for (const p of intersectPair({ type: 'LINE', p1: a, p2: b }, o)) {
+        const t = parametarNaDuzi(p, a, b), v = P.poc[i] + t * V.dist(a, b);
+        if (!s.some((x) => Math.abs(x - v) < 1e-7)) s.push(v);
+      }
+    });
+  }
+  if (!s.length) return trimGreska('TRIM: nema preseka');
+  // rastojanje klika duz putanje: najbliza tacka na najblizoj stranici
+  let sk = 0, bd = Infinity;
+  P.st.forEach(([a, b], i) => {
+    const t = Math.max(0, Math.min(1, parametarNaDuzi(pick, a, b))), q = tackaNaDuzi(a, b, t), d = V.dist(q, pick);
+    if (d < bd) { bd = d; sk = P.poc[i] + t * V.dist(a, b); }
+  });
+  if (s.some((v) => Math.abs(v - sk) < EPS)) return trimGreska('TRIM: klik je bas na preseku');
+  const nov = (vertices, closed) => ({ ...cloneNew(target), vertices, closed });
+  const imaDuzinu = (od, d) => d - od > 1e-7;
+  if (!target.closed) {
+    const levo = Math.max(0, ...s.filter((v) => v < sk)), desno = Math.min(P.ukupno, ...s.filter((v) => v > sk));
+    const ostaje = [];
+    if (imaDuzinu(0, levo)) ostaje.push(nov(deoPutanje(P, 0, levo), false));
+    if (imaDuzinu(desno, P.ukupno)) ostaje.push(nov(deoPutanje(P, desno, P.ukupno), false));
+    return { remove: [target.id], replace: ostaje, error: null };
+  }
+  if (s.length < 2) return trimGreska('TRIM: zatvorena polilinija se odseca između dva preseka');
+  const red = [...s].sort((a, b) => a - b);
+  const pre = red.filter((v) => v < sk), posle = red.filter((v) => v > sk);
+  const levo = pre.length ? pre[pre.length - 1] : red[red.length - 1] - P.ukupno;   // preko pocetka putanje
+  const desno = posle.length ? posle[0] : red[0] + P.ukupno;
+  // ostaje deo od desno do levo + ukupno (oko cele putanje), kao jedna otvorena polilinija
+  const od = desno, d = levo + P.ukupno;
+  const tacke = [];
+  const dodaj = (a, b) => { for (const t of deoPutanje(P, a, b)) if (!tacke.length || V.dist(tacke[tacke.length - 1], t) > 1e-9) tacke.push(t); };
+  if (d <= P.ukupno + 1e-9) dodaj(od, d);
+  else if (od >= P.ukupno - 1e-9) dodaj(od - P.ukupno, d - P.ukupno);
+  else { dodaj(od, P.ukupno); dodaj(0, d - P.ukupno); }
+  return { remove: [target.id], replace: tacke.length > 1 ? [nov(tacke, false)] : [], error: null };
+}
+
+/**
+ * OFFSET polilinije kao u AutoCAD-u: jedna nova polilinija, stranice pomerene za dist (levo od smera temena),
+ * a uglovi spojeni produzetkom stranica (ostar ugao, bez luka). Zatvorena ostaje zatvorena. null kad offset ne postoji.
+ */
+function offsetPolilinija(e, dist) {
+  const vs = e.vertices || [], n = vs.length;
+  if (n < 2 || vs.some((v) => v.bulge)) return null;
+  const st = segmenti(e);
+  const pomerena = st.map(([a, b]) => {
+    const d = V.norm(V.sub(b, a)), nn = { x: -d.y * dist, y: d.x * dist };
+    return [V.add(a, nn), V.add(b, nn)];
+  });
+  const spoj = (A, B) => {
+    const h = lineLineIntersect(A[0], A[1], B[0], B[1]);
+    return h && h.point ? h.point : A[1];   // paralelne (nastavak iste prave): kraj prve
+  };
+  const out = [];
+  if (e.closed && n > 2) {
+    for (let i = 0; i < st.length; i++) out.push(spoj(pomerena[(i - 1 + st.length) % st.length], pomerena[i]));
+  } else {
+    out.push(pomerena[0][0]);
+    for (let i = 1; i < st.length; i++) out.push(spoj(pomerena[i - 1], pomerena[i]));
+    out.push(pomerena[st.length - 1][1]);
+  }
+  if (out.some((p) => !Number.isFinite(p.x) || !Number.isFinite(p.y))) return null;
+  return { ...cloneNew(e), vertices: out.map((p) => ({ x: p.x, y: p.y })), closed: !!(e.closed && n > 2) };
+}
+
+/** EXPLODE polilinije: svaka stranica postaje LINE sa slojem i pogledom polilinije (bez id). Ostali objekti: []. */
+function razloziPoliliniju(e) {
+  if (!e || e.type !== 'LWPOLYLINE') return [];
+  return segmenti(e).filter(([a, b]) => V.dist(a, b) > 1e-9).map(([a, b]) => {
+    const n = cloneNew(e);
+    delete n.vertices; delete n.closed;
+    return { ...n, type: 'LINE', p1: { x: a.x, y: a.y }, p2: { x: b.x, y: b.y } };
+  });
+}
+
 module.exports = {
+  offsetPolilinija, trimPolilinija, razloziPoliliniju,
   offsetEntity, trimAt, trimEntity, extendTo, filletTwoLines, chamferTwoLines, ugaoLinija, filletLinije, chamferLinije,
   mirrorEntities, arrayRect, arrayPolar, rotateEntities, moveEntities,
   intersectPair, arcSweep, angleOnArc,

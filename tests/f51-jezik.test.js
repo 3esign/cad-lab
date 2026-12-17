@@ -142,7 +142,7 @@ test('f51: engleske kljucne reci rade u komandama (MIRROR Y, ARRAY P), srpske i 
 test('f51: nazivi alata su iz acad.cuix AutoCAD-a 2025; pogledi i slojevi prate AutoCAD', () => {
   const ocisti = (s) => s.replace(/\.\.\.$/, '');
   for (const [k, [en, kuca]] of Object.entries(J.ALATI)) {
-    const kom = k === 'UNDO' ? 'U' : k;
+    const kom = k === 'UNDO' ? 'U' : k === 'REDO' ? 'MREDO' : k;   // Redo: ID_Redo ^C^C_mredo 1
     const izvor = [...(CUIX.makro[kom] || []), ...(CUIX.traka[kom] || [])].map(ocisti);
     assert.ok(izvor.includes(en), `${k}: „${en}“ nije u acad.cuix (${izvor.join(', ')})`);
     assert.ok(k === 'ZOOM' ? kuca === 'ZOOM E' : k === 'UNDO' ? kuca === 'U' : kuca === k, k);

@@ -7,7 +7,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2314181f'/%3E%3Cpath d='M7 25V11h10v6h8v8z' fill='none' stroke='%234fb3ff' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E">
 <meta name="theme-color" content="#14181f">
 <title>Uputstvo · cad-lab studio</title>
-<link rel="stylesheet" href="studio.css?v=7ad3dd4b34">
+<link rel="stylesheet" href="studio.css?v=f98566b6e4">
 <style>
   html, body { overflow: auto; height: auto; min-height: 100%; }
   body { display: block; }
@@ -193,6 +193,7 @@
   <table>
     <tr><th>Kucaš</th><th>Dugme</th><th>Šta radi</th></tr>
     <tr><td><code>L</code></td><td>Linija</td><td>Linija od tačke do tačke. <code>C</code> zatvara oblik do prve tačke.</td></tr>
+    <tr><td><code>PL</code></td><td>Polilinija</td><td>Više stranica kao jedan objekat. <code>C</code> zatvara, <code>U</code> skida poslednju stranicu, Enter završava.</td></tr>
     <tr><td><code>REC</code></td><td>Pravoug.</td><td>Pravougaonik iz dva suprotna ugla.</td></tr>
     <tr><td><code>C</code></td><td>Krug</td><td>Centar, pa poluprečnik. Za prečnik prvo <code>D</code>.</td></tr>
     <tr><td><code>A</code></td><td>Luk</td><td>Luk kroz tri tačke, ili iz centra.</td></tr>
@@ -201,16 +202,22 @@
     <tr><td><code>TR</code></td><td>Trim</td><td>Odseca deo linije do preseka.</td></tr>
     <tr><td><code>F</code> · <code>CHA</code></td><td>Zaobli · Zakosi</td><td>Zaobljen ili zakošen ugao dve linije.</td></tr>
     <tr><td><code>E</code></td><td>Briši</td><td>Briše objekat koji dodirneš, ili sve u prozoru.</td></tr>
+    <tr><td><code>X</code></td><td>Razloži</td><td>Razlaže izabranu poliliniju na zasebne linije.</td></tr>
     <tr><td><code>M</code> · <code>CO</code></td><td>Pomeri · Kopiraj</td><td>Pomera ili kopira izabrane objekte.</td></tr>
     <tr><td><code>MI</code> · <code>AR</code></td><td>Ogledalo · Niz</td><td>Preslikava oko ose ili pravi niz kopija.</td></tr>
     <tr><td><code>CM</code> · <code>CL</code></td><td>Centar · Osa</td><td>Ose kruga i osa između dve paralelne ivice, na sloju Ose.</td></tr>
     <tr><td><code>DLI</code> ili <code>DIM</code> · <code>DDI</code> · <code>DRA</code></td><td>Kota · Kota Ø · Kota R</td><td>Dužinska kota, kota prečnika i kota poluprečnika. U crtežu u cm (vikendica) broj i strelice kote su 10 puta veći, da se vide na listu 1:100.</td></tr>
+    <tr><td><code>DAL</code></td><td>Kota kosa</td><td>Kota kose ivice: meri stvarnu dužinu, kotna linija je paralelna ivici. Posle druge tačke otkucaj rastojanje od ivice (npr. <code>10</code>) i Enter.</td></tr>
+    <tr><td><code>D</code></td><td><i>samo kucanjem</i></td><td>DIMSTYLE: odmak pomoćne linije od objekta, prepust, razmak i visina teksta, strelica. Menja i kote koje su već nacrtane; <code>ISO</code> vraća ISO-25.</td></tr>
+    <tr><td><code>LA</code> · <code>LT</code> · <code>LTS</code></td><td><i>Svojstva</i> u panelu Slojevi</td><td>Slojevi kao u AutoCAD-u: nov sloj, boja, tip linije, uključi i zaključaj; tip linije tekućeg sloja; dužina crtica (LTSCALE). <a href="#slojevi-svoji">Kako →</a></td></tr>
     <tr><td><code>DT</code></td><td>Tekst</td><td>Red teksta na crtežu: tačka, visina, ugao, pa kucaš tekst. <a href="#tekst">Kako →</a></td></tr>
     <tr><td><code>H</code></td><td>Šrafura</td><td>Popuna zatvorene oblasti (Puna, ANSI31, ANSI37); klik unutra, ispisuje površinu u m². <a href="#srafura">Kako →</a></td></tr>
-    <tr><td><code>U</code></td><td>↶</td><td>Vraća jedan korak unazad.</td></tr>
+    <tr><td><code>U</code> · <kbd>Ctrl+Z</kbd></td><td>↶</td><td>Vraća jedan korak unazad (radi i dok je kursor u komandnoj liniji). <kbd>Ctrl+Y</kbd> (<code>REDO</code>) vraća poništeno.</td></tr>
     <tr><td><code>Z</code></td><td>Zum E</td><td>Ceo crtež na ekran.</td></tr>
   </table>
   </div>
+  <p><b>Desni klik mišem</b> (kratak, bez pomeranja): u komandi je Cancel (kao <kbd>Esc</kbd>), a bez komande ponavlja poslednji alat. Desni taster povučen, srednji taster ili Shift + levi pomeraju pogled.</p>
+  <p><b>Alati: učenje</b> (dugme gore): na traci su komande uvedene do nedelje ove vežbe, a nove imaju žutu tačku. <b>Alati: svi</b> daje celu traku. Kucati možeš svaku komandu. <b>Trening komandi</b> je vežba kucanja: piše radnja, a ti kucaš komandu ili alijas.</p>
   <p>Prvi put kreni od <a href="uputstva/Vezba_00_telefon.html">Vežbe 00</a>: korak po korak prolazi osnovne komande na jednoj pločici.</p>
   <p>Koraci svake vežbe su i u panelu <b>Zadatak</b>, ispod crteža: šta se kuca, šta treba da dobiješ i kako je isto u AutoCAD-u. Kvačica uz korak stiže sama kad je taj deo nacrtan.</p>
 
@@ -244,6 +251,16 @@
     <li><b>Ose</b>: ose valjaka i rupa (crta-tačka). Prelaze konturu 2–5 mm.</li>
   </ul>
   <p>Ako si nešto nacrtao na pogrešnom sloju ili pod pogrešnim pogledom, ne moraš da crtaš ponovo: <a href="#izbor">izaberi te objekte</a>, pa dodirni dugme pravog sloja ili pogleda.</p>
+
+  <h3 id="slojevi-svoji">Svoji slojevi i tipovi linija (LAYER, LINETYPE, LTSCALE)</h3>
+  <ul>
+    <li><code>LA</code> ili dugme <b>Svojstva</b> u panelu Slojevi otvara listu slojeva, kao Layer Properties Manager u AutoCAD-u.</li>
+    <li><b>Novi sloj</b>: ime, boja i tip linije (Continuous, Hidden, Center, Dashed). Nov sloj odmah postaje tekući.</li>
+    <li><b>On</b> isključuje sloj (ne vidi se i ne bira se), <b>Lock</b> ga zaključava (vidi se, ali se ne bira i ne menja).</li>
+    <li>Slojevi vežbe (Vidljive, Nevidljive, Ose) imaju zadat tip linije, jer po njima <b>Proveri</b> ocenjuje. Tvoj sloj se ocenjuje po tipu linije: Hidden i Dashed su nevidljive ivice, Center su ose, ostalo su vidljive ivice.</li>
+    <li><code>LTS</code> menja dužinu crtica u celom crtežu: u crtežu u mm je 1, u crtežu u cm 10.</li>
+    <li><b>Preuzmi DXF</b> nosi tvoje slojeve sa bojom i tipom linije. U predaji profesoru tvoj sloj ide pod sloj vežbe po tipu linije, a polilinija kao linije.</li>
+  </ul>
 
   <h2 id="provera">Proveri</h2>
   <ul>

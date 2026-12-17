@@ -77,7 +77,7 @@ test('f69: natpisi panela u tri jezika; panelAlata', () => {
 });
 
 test('f69: svako dugme trake ima sopstvenu ikonicu (SVG) i natpis u span.natpis', () => {
-  const dugmad = [...html.matchAll(/<button class="(?:alat|izbor)" data-(?:k|sloj)="[A-Z]+"[^>]*>([\s\S]*?)<\/button>/g)].filter((m) => /<svg/.test(m[1]) || !/^[↶↵]|Esc|Zum/.test(m[1]));
+  const dugmad = [...html.matchAll(/<button class="(?:alat|izbor)" data-(?:k|sloj)="[A-Z]+"[^>]*>([\s\S]*?)<\/button>/g)].filter((m) => /<svg/.test(m[1]) || !/^[↶↷↵]|Esc|Zum/.test(m[1]));
   const uPanelima = Object.values(J.PANELI).reduce((a, d) => a + (d.alati || d.slojevi).length, 0);
   assert.equal(dugmad.length, uPanelima);
   for (const m of dugmad) {

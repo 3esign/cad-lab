@@ -175,7 +175,7 @@ test('crtez bez kota: DXF ima samo blok zaglavlja (F20), bez blokova kota i bez 
   const dxf = C.sastavi({ indeks: IND, vezba: 'V01', ent, dnevnik: '', kreirano: KRE }).paket.delovi['crtez.dxf'];
   assert.deepEqual(Object.keys(blokovi(dxf)), ['ZAGLAVLJE'], 'bez kota nema *D blokova; ostaje samo zaglavlje');
   assert.ok(!/\$DIM|DIMENSION|KOTE/.test(dxf), 'bez promenljivih kota i bez sloja KOTE');
-  const L = { '0': { name: '0', color: 7, linetype: 'CONTINUOUS' }, VIDLJIVE: { name: 'VIDLJIVE', color: 7, linetype: 'CONTINUOUS' }, NEVIDLJIVE: { name: 'NEVIDLJIVE', color: 8, linetype: 'CONTINUOUS' } };
+  const L = { '0': { name: '0', color: 7, linetype: 'CONTINUOUS' }, VIDLJIVE: { name: 'VIDLJIVE', color: 7, linetype: 'CONTINUOUS' }, NEVIDLJIVE: { name: 'NEVIDLJIVE', color: 8, linetype: 'HIDDEN' } };   // F87: nevidljive su HIDDEN
   assert.equal(dxf, DXF.entitiesToDxf({ entities: ent.map((e) => ({ type: 'LINE', layer: e.layer, p1: e.p1, p2: e.p2 })), layers: L, zaglavlje: C.zaglavljePaketa(IND, 'V01') }));
 });
 

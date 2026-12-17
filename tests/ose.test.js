@@ -235,7 +235,12 @@ test('studio: dugme sloja Ose postoji, platno crta sloj OSE crta-tackom, ciljevi
   assert.match(html, /<button class="izbor" data-sloj="OSE"[^>]*>(?:<svg class="ik"[^>]*>(?:(?!<\/svg>)[\s\S])*<\/svg><span class="natpis">)?Ose(?:<\/span>)?<\/button>/);
   const app = fs.readFileSync(path.join(__dirname, '..', 'studio', 'app.js'), 'utf8');
   assert.match(app, /osa = e\.layer === 'OSE'/);
-  assert.match(app, /osa \? \[14 \* debljina, 3 \* debljina, 2 \* debljina, 3 \* debljina\]/);
+  // F87: crtice po tipu linije sloja (OSE = CENTER, crta-tacka) u merama crteza puta LTSCALE
+  assert.match(app, /ctx\.setLineDash\(pomocna \? \[\] : SLJ\.crticePx\(sl\.linetype, lts, V\.s\)\);/);
+  const SLJ = require('../studio/slojevi');
+  assert.equal(SLJ.OSNOVNI.OSE.linetype, 'CENTER');
+  assert.deepEqual([...SLJ.TIPOVI.CENTER.obrazac], DXF.TIPOVI_LINIJA.CENTER.obrazac);
+  assert.equal(SLJ.crticePx('CENTER', 1, 4).length, 4, 'crta, razmak, tacka, razmak');
   for (const id of NOVE) assert.match(vezba(id).cilj, /OSE/, id);
 });
 
@@ -327,18 +332,20 @@ test('DXF: obrazac CENTER je isti kao crta-tacka ose na listu zadatka (svg strok
   assert.deepEqual(m[1].trim().split(/\s+/).map(Number), DXF.TIPOVI_LINIJA.CENTER.obrazac.map(Math.abs));
 });
 
-test('predaja: DXF V13-V15 sa osama ima sloj OSE tipa CENTER; predaja bez osa i V01-V12 nemaju LTYPE tabelu', () => {
+test('predaja: DXF V13-V15 sa osama ima sloj OSE tipa CENTER; NEVIDLJIVE je HIDDEN u svakoj predaji (F87)', () => {
+  // F87 (ideja 16.12.2026): nevidljive ivice su u AutoCAD-u isprekidane (HIDDEN), pa svaka predaja ima LTYPE tabelu
+  const tipSloja = (z) => (z.ime === 'OSE' ? 'CENTER' : z.ime === 'NEVIDLJIVE' ? 'HIDDEN' : 'CONTINUOUS');
   for (const v of VEZBE) {
     const { S } = SA_VALJCIMA(v) ? kucajSaOsama(v.id, '2024/0123') : { S: { ent: [] } };
     const pk = PK.sastavi({ indeks: '2024/0123', vezba: v.id, ent: S.ent, dnevnik: '', kreirano: '2026-12-03T12:00:00.000Z' });
     const dxf = pk.paket.delovi['crtez.dxf'];
-    if (!SA_VALJCIMA(v)) { assert.equal(tabela(dxf, 'LTYPE'), null, v.id); continue; }
+    for (const z of tabela(dxf, 'LAYER').zapisi) assert.deepEqual(z.kod(6), [tipSloja(z)], v.id + ' ' + z.ime);
+    if (!SA_VALJCIMA(v)) { assert.deepEqual(tabela(dxf, 'LTYPE').zapisi.map((z) => z.ime), ['CONTINUOUS', 'HIDDEN'], v.id); continue; }
     const sloj = tabela(dxf, 'LAYER').zapisi.find((z) => z.ime === 'OSE');
     assert.deepEqual([sloj.kod(6), sloj.kod(62)], [['CENTER'], ['1']], v.id);
-    assert.deepEqual(tabela(dxf, 'LTYPE').zapisi.map((z) => z.ime), ['CONTINUOUS', 'CENTER'], v.id);
-    for (const z of tabela(dxf, 'LAYER').zapisi.filter((z) => z.ime !== 'OSE')) assert.deepEqual(z.kod(6), ['CONTINUOUS'], v.id);
+    assert.deepEqual(tabela(dxf, 'LTYPE').zapisi.map((z) => z.ime), ['CONTINUOUS', 'HIDDEN', 'CENTER'], v.id);
     const bez = PK.sastavi({ indeks: '2024/0123', vezba: v.id, ent: S.ent.filter((e) => e.layer !== 'OSE'), dnevnik: '', kreirano: '2026-12-03T12:00:00.000Z' });
-    assert.equal(tabela(bez.paket.delovi['crtez.dxf'], 'LTYPE'), null, v.id);
+    assert.deepEqual(tabela(bez.paket.delovi['crtez.dxf'], 'LTYPE').zapisi.map((z) => z.ime), ['CONTINUOUS', 'HIDDEN'], v.id);
     assert.ok(PK.proveri(pk.tekst).ispravan, v.id);
   }
 });

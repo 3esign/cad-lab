@@ -51,11 +51,13 @@ function entitiesToDxf(input) {
   out.push(P(9, '$INSUNITS'), P(70, INSUNITS[doc.jedinice] || INSUNITS.mm)); // 4 = millimeters, 5 = centimeters, 6 = meters
   out.push(P(9, '$EXTMIN'), P(10, 0.0), P(20, 0.0), P(30, 0.0));
   out.push(P(9, '$EXTMAX'), P(10, 0.0), P(20, 0.0), P(30, 0.0));
+  if (doc.ltscale) out.push(P(9, '$LTSCALE'), P(40, fmt(doc.ltscale)));   // F87: LTSCALE crteza (samo kad nije 1)
   const kote = doc.entities.filter(jeKotaZaDxf);
   // stil kota kao u studiju (ISO-25): AutoCAD ga koristi kad kotu ponovo sracuna (pomeranje tacke, DIMREGEN).
   // F78: velicine su vec pomnozene razmerom kota (crtez u cm: 25 umesto 2,5), pa i nova kota u AutoCAD-u ispadne ista.
   if (kote.length) {
-    const st = KOTA.stilZa(Math.max(...kote.map(KOTA.razmeraKote)));
+    // F86: stil kote sa najvecom razmerom (sa izmenama iz DIMSTYLE, ako ih ima)
+    const st = KOTA.stilKote(kote.reduce((m, e) => (KOTA.razmeraKote(e) > KOTA.razmeraKote(m) ? e : m), kote[0]));
     out.push(P(9, '$DIMASZ'), P(40, st.strelica), P(9, '$DIMTXT'), P(40, st.tekst), P(9, '$DIMEXO'), P(40, st.odmak),
       P(9, '$DIMEXE'), P(40, st.preko), P(9, '$DIMGAP'), P(40, st.razmak), P(9, '$DIMTAD'), P(70, 1),
       P(9, '$DIMTIH'), P(70, 0), P(9, '$DIMTOH'), P(70, 0), P(9, '$DIMZIN'), P(70, 8),
@@ -110,6 +112,9 @@ function entitiesToDxf(input) {
 const TIPOVI_LINIJA = {
   CONTINUOUS: { opis: 'Solid line', obrazac: [] },
   CENTER: { opis: 'Center ____ . ____ . ____', obrazac: [6, -1, 0.5, -1] },
+  // F87: nevidljive ivice (sloj NEVIDLJIVE) i sopstveni slojevi iz Layer Manager-a; obrazac kao na listu Štampe (studio/stampa.js CRTICE)
+  HIDDEN: { opis: 'Hidden __ __ __ __', obrazac: [3, -1.5] },
+  DASHED: { opis: 'Dashed __ __ __ __', obrazac: [6, -1.5] },
 };
 
 /** Tipovi linija koje slojevi koriste: CONTINUOUS prvi, ostali po redu pojavljivanja. Nepoznat tip je greska
@@ -597,7 +602,8 @@ function normalizeInput(input) {
     return { entities: input, layers };
   }
   if (input && Array.isArray(input.entities)) {
-    return { entities: input.entities, layers: input.layers || { '0': noviSloj('0') }, zaglavlje: input.zaglavlje || null, jedinice: input.jedinice || 'mm' };
+    return { entities: input.entities, layers: input.layers || { '0': noviSloj('0') }, zaglavlje: input.zaglavlje || null, jedinice: input.jedinice || 'mm',
+      ltscale: Number.isFinite(input.ltscale) && input.ltscale > 0 && input.ltscale !== 1 ? input.ltscale : null };
   }
   return { entities: [], layers: {} };
 }

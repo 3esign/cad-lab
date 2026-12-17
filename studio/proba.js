@@ -471,6 +471,76 @@
     ok('F44: paket u redu pripada studentu bez obzira na zapis indeksa; dugme „Celo uputstvo“ vodi na uputstvo.html',
       st44 === '91/26|V01' && SLp.kljuceviStudenta(red44, '091/26', 'V01').join() === '91/26|V01' && SLp.stavkeStudenta(red44, '91').length === 0 && !!link44 && link44.getAttribute('href') === 'uputstvo.html' && link44.textContent === 'Celo uputstvo',
       { st44, link: link44 && link44.getAttribute('href') });
+    // ---------------------------------------------------------------- F85-F88 (ideja 16.12.2026)
+    const R8 = window.cadlab.require, KOTA8 = R8('core/kota.js'), SLJ8 = R8('studio/slojevi.js'), DR8 = R8('studio/dril.js');
+    const html8 = document.body.innerHTML, unos8 = el('unos'), platno8 = el('platno');
+    ok('F85: crtež zadatka je iznad „O vežbi“, a „O vežbi“ je sklopljeno',
+      html8.indexOf('id="zadatakSvg"') < html8.indexOf('id="oVezbi"') && !el('oVezbi').open, { otvoreno: el('oVezbi').open });
+    const kljucaj = (cilj, key, o) => cilj.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...(o || {}) }));
+    S.ent = []; S.undo = []; S.redo = []; A.pokreni('LINE'); A.predaj('0,0'); A.predaj('@40,0'); A.predaj('');
+    unos8.value = ''; unos8.focus(); kljucaj(unos8, 'z', { ctrlKey: true });
+    const posleZ = S.ent.length; kljucaj(unos8, 'y', { ctrlKey: true });
+    const posleY = S.ent.length; kljucaj(document.body, 'z', { ctrlKey: true, shiftKey: false });
+    ok('F85: Ctrl+Z radi i kad je fokus u komandnoj liniji; Ctrl+Y (REDO) vraća', posleZ === 0 && posleY === 1 && S.ent.length === 0, { posleZ, posleY, kraj: S.ent.length });
+    const desni = () => {
+      const r = platno8.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+      for (const tip of ['pointerdown', 'pointerup']) platno8.dispatchEvent(new PointerEvent(tip, { bubbles: true, cancelable: true, pointerId: 7, pointerType: 'mouse', button: 2, buttons: tip === 'pointerdown' ? 2 : 0, clientX: x, clientY: y }));
+    };
+    A.pokreni('CIRCLE'); desni(); const posleCancel = S.kom; desni(); const ponovljena = S.kom && S.kom.ime; A.predaj('');
+    ok('F85: desni klik u komandi je Cancel, bez komande ponavlja poslednji alat', posleCancel === null && ponovljena === 'CIRCLE', { posleCancel: posleCancel && posleCancel.ime, ponovljena });
+    S.ent = []; A.predaj('DAL'); A.predaj('0,0'); A.predaj('30,40'); A.predaj('-10,10');
+    const dal8 = S.ent.find((e) => e.type === 'DIMENSION');
+    A.predaj('D'); A.predaj('O'); A.predaj('2'); A.predaj('');
+    const st8 = S.ent.find((e) => e.type === 'DIMENSION');
+    ok('F86: DIMALIGNED meri stvarnu dužinu kose ivice (30, 40 -> 50); DIMSTYLE odmak menja i nacrtanu kotu',
+      !!dal8 && dal8.kota.vrsta === 1 && KOTA8.tekstKote(dal8) === '50' && st8.kota.stil && st8.kota.stil.odmak === 2 && S.dimstil && S.dimstil.odmak === 2,
+      { tekst: dal8 && KOTA8.tekstKote(dal8), stil: st8 && st8.kota.stil });
+    A.predaj('D'); A.predaj('ISO'); A.predaj('');
+    S.ent = []; S.undo = [];
+    A.predaj('PL'); A.predaj('0,0'); A.predaj('@60,0'); A.predaj('@0,30'); A.predaj('@-60,0'); A.predaj('C');
+    const pl8 = S.ent[0];
+    A.predaj('L'); A.predaj('20,-10'); A.predaj('20,40'); A.predaj('');
+    A.predaj('TR'); A.tacka({ x: 10, y: 0 }, 'proba'); A.predaj('');
+    const tr8 = S.ent.find((e) => e.type === 'LWPOLYLINE');
+    A.izborKlik({ x: 40, y: 30 }); A.predaj('X');
+    const linija8 = S.ent.filter((e) => e.type === 'LINE').length;
+    ok('F87: PLINE (zatvorena), TRIM odseca poliliniju preko temena, EXPLODE je razlaže na linije',
+      pl8 && pl8.type === 'LWPOLYLINE' && pl8.closed && pl8.vertices.length === 4 && tr8 && !tr8.closed && !S.ent.some((e) => e.type === 'LWPOLYLINE') && linija8 === 4,
+      { tr: tr8 && tr8.vertices, linija: linija8, tipovi: S.ent.map((e) => e.type) });
+    A.slojevi.otvori(); el('noviSlojIme').value = 'zid probe'; el('noviSlojTip').value = 'HIDDEN'; el('noviSloj').click();
+    const tekuci8 = S.sloj; el('slojeviDlg').close();
+    S.ent = []; A.predaj('L'); A.predaj('0,0'); A.predaj('@25,0'); A.predaj('');
+    // preuzimanje se ne pokrece (headless pregledac bi cekao na fajl): samo tekst DXF-a iz istog puta
+    const klik8 = HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click = function () {};
+    let dxf8 = '';
+    try { dxf8 = A.preuzmiDxf().tekst; } finally { HTMLAnchorElement.prototype.click = klik8; }
+    const pr8 = A.predato();
+    ok('F87: Layer Manager: nov sloj HIDDEN je tekući; za ocenu je nevidljiva ivica; DXF nosi sloj sa HIDDEN',
+      tekuci8 === 'ZID PROBE' && S.ent[0].layer === 'ZID PROBE' && pr8[S.pogled].nevidljive.length === 1 && /\nZID PROBE\n70\n0\n62\n5\n6\nHIDDEN\n/.test(dxf8),
+      { tekuci8, nev: pr8[S.pogled].nevidljive.length });
+    SLJ8.izmeni(S, 'ZID PROBE', { lock: true }); A.predaj('E'); A.tacka({ x: 12, y: 0 }, 'proba'); A.predaj('');
+    ok('F87: zaključan sloj (Lock) se ne bira i ne briše', S.ent.length === 1, { n: S.ent.length });
+    SLJ8.izmeni(S, 'ZID PROBE', { lock: false }); S.ent = []; A.klikSloja('VIDLJIVE'); SLJ8.obrisi(S, 'ZID PROBE', S.ent); A.slojevi.osvezi();
+    const gore8 = document.body.classList.contains('traka-gore') && el('alati').nextElementSibling === document.querySelector('.radno');
+    const sirina8 = matchMedia('(min-width: 761px) and (min-height: 501px)').matches;
+    ok('F88: na računaru je traka alata gore (ispod zaglavlja), komandna linija i statusna traka dole', sirina8 ? gore8 : !gore8, { sirina8, gore8 });
+    const rez8 = A.alati.rezim(), dugme8 = (k) => document.querySelector(`#alati .alat[data-k="${k}"]`);
+    const u8 = A.alati.ucenje(), nivo8 = S.v && S.v.nivo;
+    const skriven8 = u8 ? [...document.querySelectorAll('#alati .alat[data-k]')].filter((b) => b.hidden).map((b) => b.dataset.k) : [];
+    (sirina8 ? el('trakaAlati') : el('btnAlati')).click(); const svi8 = A.alati.rezim() === 'svi' && [...document.querySelectorAll('#alati .alat[data-k]')].every((b) => !b.hidden);
+    (sirina8 ? el('trakaAlati') : el('btnAlati')).click();
+    ok('F88: Alati: učenje krije komande kasnijih nedelja (nivo 1: bez CIRCLE, sa PLINE označenom kao nova); Alati: svi pokazuje sve',
+      rez8 === 'ucenje' && svi8 && A.alati.rezim() === 'ucenje' && (!u8 || nivo8 !== 1 || (dugme8('CIRCLE').hidden && !dugme8('PLINE').hidden && dugme8('PLINE').classList.contains('novo'))),
+      { nivo8, skriven8 });
+    const q8 = DR8.krug(null, 3, () => 0.5);
+    (sirina8 ? el('trakaDril') : el('btnDril')).click();
+    const d8 = A.dril.stanje(), prvo8 = d8 && d8.pitanja[0];
+    el('drilUnos').value = prvo8 ? prvo8.zapis.split(' ')[0] : ''; el('drilForma').requestSubmit();
+    const dobro8 = el('drilOdgovor').classList.contains('ok');
+    el('drilDlg').close();
+    ok('F88: trening komandi postavlja pitanje (radnja) i prima alijas kao tačan odgovor', q8.length === 3 && !!prvo8 && !!prvo8.radnja && dobro8,
+      { prvo: prvo8 && prvo8.zapis, odgovor: el('drilOdgovor').textContent });
+    S.ent = []; S.undo = []; S.redo = [];
   } catch (e) { rez.greska = String(e && e.stack || e); }
   rez.prolazi = !rez.greska && rez.koraci.every((k) => k.ok);
   const pre = document.createElement('pre'); pre.id = 'proba-rezultat'; pre.textContent = JSON.stringify(rez); pre.hidden = true;

@@ -29,7 +29,7 @@ test('G1: svaka komanda koju komandna linija prepoznaje ima obradu u studiju', (
   const poruke = [];
   const S = { ent: [], undo: [], nextId: 1, kom: null };
   const M = K.motor(S, { zapisi() {}, poruka: (t) => poruke.push(t), sacuvaj() {}, zum() {}, tolerancija: () => 1 });
-  for (const t of ['POL', 'POLYGON', 'LA', 'LAYER']) M.predaj(t);   // komande kojih u studiju jos nema (MIRROR, XLINE, CIRCLE i ARC su dodati 03.12.2026)
+  for (const t of ['POL', 'POLYGON', 'RO', 'ROTATE']) M.predaj(t);   // komande kojih u studiju jos nema (MIRROR, XLINE, CIRCLE i ARC su dodati 03.12.2026; LAYER 17.12.2026, F87)
   assert.equal(S.kom, null);
   assert.equal(poruke.filter((t) => t.startsWith('Nepoznata komanda')).length, 4);
 });

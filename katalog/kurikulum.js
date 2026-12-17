@@ -17,34 +17,34 @@ const PSVT = require('./psvt');
 const STUDIO_PUT = Object.freeze({
   OSNAP: 'taster F3 ili dugme OSNAP',
   ORTHO: 'taster F8 ili dugme ORTHO',
-  LAYER: 'dugme sloja: Vidljive, Nevidljive, Ose',
-  LINETYPE: 'tip linije ide sa slojem: Nevidljive isprekidano, Ose crta-tacka',
+  LAYER: 'dugme sloja (Vidljive, Nevidljive, Ose) ili LA: Layer Manager sa sopstvenim slojevima (F87)',
+  LINETYPE: 'tip linije ide sa slojem: Nevidljive HIDDEN, Ose CENTER; LT menja tip sopstvenog sloja (F87)',
 });
 
 const NEDELJE = Object.freeze([
   {
     n: 1, tema: 'Prostor, preciznost i prve izmene',
     ishod: 'Student crta tacno po merama (koordinate, ORTHO, OSNAP), nevidljivu ivicu stavlja na njen sloj i cita tri pogleda kvadra.',
-    uvodi: ['LINE', 'RECTANG', 'ORTHO', 'OSNAP', 'ZOOM', 'ERASE', 'UNDO', 'OFFSET', 'TRIM', 'LAYER', 'LINETYPE'],
+    uvodi: ['LINE', 'PLINE', 'RECTANG', 'ORTHO', 'OSNAP', 'ZOOM', 'ERASE', 'UNDO', 'REDO', 'OFFSET', 'TRIM', 'LAYER', 'LINETYPE'],
     samoAutocad: ['UNITS', 'interfejs i radni prostor', 'cuvanje .dwg i izvoz .dxf'],
   },
   {
     n: 2, tema: 'Izmene i ponavljanje',
     ishod: 'Student gradi simetrican i ponovljen oblik izmenom postojecih linija umesto crtanja iz pocetka.',
-    uvodi: ['MOVE', 'COPY', 'MIRROR', 'ARRAY', 'FILLET', 'CHAMFER'],
+    uvodi: ['MOVE', 'COPY', 'MIRROR', 'ARRAY', 'FILLET', 'CHAMFER', 'EXPLODE'],
     samoAutocad: ['ROTATE', 'EXTEND'],
   },
   {
     n: 3, tema: 'Organizacija i citanje crteza',
     ishod: 'Student prenosi mere izmedju pogleda konstrukcionim linijama i razlikuje vidljivo od skrivenog u sva tri pogleda.',
-    uvodi: ['XLINE'],
-    samoAutocad: ['svojstva sloja (boja, debljina)', 'LTSCALE'],
+    uvodi: ['XLINE', 'LTSCALE'],
+    samoAutocad: ['svojstva objekta u Properties (boja, debljina po objektu)'],
   },
   {
     n: 4, tema: 'Anotacija',
     ishod: 'Student kotira i oznacava crtez tako da ga drugi moze izraditi bez pitanja.',
-    uvodi: ['DIMLINEAR', 'TEXT', 'HATCH'],
-    samoAutocad: ['DIMSTYLE', 'BLOCK', 'INSERT'],
+    uvodi: ['DIMLINEAR', 'DIMALIGNED', 'DIMSTYLE', 'TEXT', 'HATCH'],
+    samoAutocad: ['BLOCK', 'INSERT'],
   },
   {
     n: 5, tema: 'Kruzni oblici, list i predaja',

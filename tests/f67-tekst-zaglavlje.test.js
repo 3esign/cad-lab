@@ -118,7 +118,7 @@ test('f67 TEXT ne smeta drugim komandama: OFFSET ga odbija, TRIM ga preskace, og
   radi('L', '0,0', '100,0', '', 'L', '50,-20', '50,20', '');
   radi('DT', '60,1', '2', '', 'tekst uz liniju', '');
   radi('O', '5', [65, 2]);
-  assert.equal(poruke.at(-1), 'OFFSET radi sa linijama, krugovima i lukovima.');
+  assert.equal(poruke.at(-1), 'OFFSET radi sa linijama, polilinijama, krugovima i lukovima.');   // F87: i polilinija
   radi('');
   assert.equal(S.kom, null, 'OFFSET je zavrsen');
   const pre = S.ent.length;

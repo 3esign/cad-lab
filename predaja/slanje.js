@@ -15,6 +15,10 @@ const ENDPOINT_URL = 'https://3esign.github.io/computing-studio-cartography/endp
 const KLJUC_PRIJAVE = 'cadlab.prijava';
 const KLJUC_POTVRDA = 'cadlab.potvrde';
 const KLJUC_REDA = 'cadlab.zaSlanje';
+/** F90: paketi iz reda koje je server odbio sa razlogom (npr. VEZBA_ZATVORENA). Ne brisu se bez traga: student ih vidi
+ *  u Predaji i moze da preuzme .cadpack za mejl. Najvise MAKS_ODBIJENIH, najnoviji ostaju. */
+const KLJUC_ODBIJENO = 'cadlab.odbijeno';
+const MAKS_ODBIJENIH = 5;
 
 /** QR tima: "T05-KOD", ".../#T05-KOD" ili "#t=T05&k=KOD" (isti oblici kao u Urbanom zurnalu). */
 function izvuciQr(sirovo) {
@@ -147,6 +151,16 @@ async function posaljiRed(fetchFn, api, token, stavke, naIshod) {
   return { prekid: null };
 }
 
+/** F90: zapamti paket koji je server odbio: odb = { kljuc: {tekst, vezba, vreme, odbijeno, kod, poruka} }. Vraca nov objekat. */
+function zadrziOdbijeno(odb, st, greska, sad = new Date().toISOString()) {
+  const novo = { ...(odb || {}) };
+  if (!st || !st.tekst) return novo;
+  novo[st.kljuc] = { tekst: st.tekst, vezba: st.vezba, vreme: st.vreme || '', odbijeno: sad, kod: (greska && greska.kod) || '', poruka: (greska && greska.message) || '' };
+  const kljucevi = Object.keys(novo).sort((a, b) => String(novo[b].odbijeno).localeCompare(String(novo[a].odbijeno)));
+  for (const k of kljucevi.slice(MAKS_ODBIJENIH)) delete novo[k];
+  return novo;
+}
+
 /** POST /api/cad/ulaz -> {tim, indeks, u_timu, token} */
 async function ulaz(fetchFn, api, { tim, kod, indeks }) {
   const r = await mreza(fetchFn, api + '/api/cad/ulaz', {
@@ -176,7 +190,8 @@ function tekstPotvrde(p) {
   const kad = isNaN(d) ? String(p.vreme || '') : `${dva(d.getDate())}.${dva(d.getMonth() + 1)}. u ${dva(d.getHours())}:${dva(d.getMinutes())}`;
   return `Primljeno: predaja br. ${p.broj} · ${p.vezba} · ${kad} · otisak ${String(p.sha256 || '').slice(0, 10)}` +
     (p.ponovljeno ? ' (isti crtež je već bio primljen)' : '') +
+    (p.kasno === true ? ' · primljeno posle roka' : '') +
     (p.u_timu === false ? ' · indeks nije na spisku tima, profesor će proveriti' : '');
 }
 
-module.exports = { ENDPOINT_URL, KLJUC_PRIJAVE, KLJUC_POTVRDA, KLJUC_REDA, ROK_MS, ROK_ADRESE_MS, izvuciQr, cistaAdresa, kljucIndeksa, kljucStudenta, istiStudent, indeksIzKljucaReda, stavkeStudenta, kljuceviStudenta, adresaServera, mreza, privremena, porukaCekanja, porukaIsteklePrijave, ulaz, posalji, posaljiRed, ja, tekstPotvrde };
+module.exports = { ENDPOINT_URL, KLJUC_PRIJAVE, KLJUC_POTVRDA, KLJUC_REDA, KLJUC_ODBIJENO, MAKS_ODBIJENIH, zadrziOdbijeno, ROK_MS, ROK_ADRESE_MS, izvuciQr, cistaAdresa, kljucIndeksa, kljucStudenta, istiStudent, indeksIzKljucaReda, stavkeStudenta, kljuceviStudenta, adresaServera, mreza, privremena, porukaCekanja, porukaIsteklePrijave, ulaz, posalji, posaljiRed, ja, tekstPotvrde };

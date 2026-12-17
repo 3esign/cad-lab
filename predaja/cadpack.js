@@ -137,7 +137,7 @@ const ukratko = (k) => ({ poeni: k.poeni, kota: k.kota });
 const SLOJEVI = {
   '0': { name: '0', color: 7, linetype: 'CONTINUOUS', lineweight: 25 },
   VIDLJIVE: { name: 'VIDLJIVE', color: 7, linetype: 'CONTINUOUS', lineweight: 50 },
-  NEVIDLJIVE: { name: 'NEVIDLJIVE', color: 8, linetype: 'CONTINUOUS', lineweight: 25 },
+  NEVIDLJIVE: { name: 'NEVIDLJIVE', color: 8, linetype: 'HIDDEN', lineweight: 25 },   // F87: isprekidana u AutoCAD-u (DXF dobija LTYPE HIDDEN)
   OSE: { name: 'OSE', color: 1, linetype: 'CENTER', lineweight: 18 },   // crvena, crta-tacka (DXF dobija LTYPE tabelu sa CENTER)
   KOTE: { name: 'KOTE', color: 3, linetype: 'CONTINUOUS', lineweight: 18 },   // zelena, kao u tests/acad2025/kote.scr
   TEKST: { name: 'TEKST', color: 7, linetype: 'CONTINUOUS', lineweight: 25 },   // F67: TEXT (DT) iz studija
@@ -146,12 +146,14 @@ const SLOJEVI = {
 
 /** Slojevi DXF-a: 0, VIDLJIVE i NEVIDLJIVE uvek; OSE i KOTE samo kad crtez ima nesto na njima
  *  (predaja bez ose i bez kota ostaje bajt-ista). Sloj kote koji nije KOTE dobija podrazumevani stil (R12 to dozvoljava). */
-function slojeviZa(ent) {
+function slojeviZa(ent, sopstveni) {
   const s = { '0': SLOJEVI['0'], VIDLJIVE: SLOJEVI.VIDLJIVE, NEVIDLJIVE: SLOJEVI.NEVIDLJIVE };
   if (ent.some((e) => e.layer === 'OSE')) s.OSE = SLOJEVI.OSE;
   if (ent.some((e) => e.layer === 'KOTE')) s.KOTE = SLOJEVI.KOTE;
   if (ent.some((e) => e.layer === 'TEKST')) s.TEKST = SLOJEVI.TEKST;
   if (ent.some((e) => e.layer === 'SRAFURA')) s.SRAFURA = SLOJEVI.SRAFURA;
+  // F87: sopstveni slojevi iz Layer Manager-a (samo oni na kojima ima objekata), sa svojom bojom i tipom linije
+  for (const e of ent) if (e && e.layer && !s[e.layer] && sopstveni && sopstveni[e.layer]) s[e.layer] = { ...sopstveni[e.layer], name: e.layer };
   return s;
 }
 
@@ -173,7 +175,7 @@ function razlozenaSrafura(h) {
 /** Objekat za DXF: samo geometrija i sloj (kota: tacke definicije, vrsta, ugao, tekst i razmera kad nije 1, F78). */
 function uDxf(e) {
   if (e.type === 'DIMENSION') {
-    const k = e.kota, r = KOTA.razmeraKote(e), raz = r !== 1 ? { razmera: r } : {};
+    const k = e.kota, r = KOTA.razmeraKote(e), raz = { ...(r !== 1 ? { razmera: r } : {}), ...KOTA.poljeStila(k.stil) };   // F86: stil iz DIMSTYLE
     if (KOTA.jeRadijalna(k)) {
       return { type: 'DIMENSION', layer: e.layer, p1: e.p1, ...(e.p2 ? { p2: e.p2 } : {}), text: e.text || '',
         kota: { vrsta: k.vrsta, d15: k.d15, ...raz } };
@@ -220,9 +222,10 @@ function dxfCrteza(u) {
   if (u.razmeraZaglavlja > 1) zaglavlje.razmera = u.razmeraZaglavlja;
   return DXF.entitiesToDxf({
     entities: [...srafure, ...[...ent, ...kote, ...tekst].map(uDxf)],
-    layers: slojeviZa([...ent, ...kote, ...tekst, ...srafure]),
+    layers: slojeviZa([...ent, ...kote, ...tekst, ...srafure], u.slojevi),
     zaglavlje,
     jedinice: u.jedinice || RV.jedinicaVezbe(u.vezba),
+    ltscale: u.ltscale,   // F87: LTSCALE crteza (samo kad nije 1)
   });
 }
 

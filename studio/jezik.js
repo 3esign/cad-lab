@@ -32,6 +32,7 @@ const jezik = (j) => (JEZICI.includes(j) ? j : PODRAZUMEVANI);
 /** Dugmad alata: naziv u AutoCAD-u 2025 (acad.cuix) i ono sto se kuca (ispod srpskog natpisa u SR+EN). */
 const ALATI = Object.freeze({
   LINE: ['Line', 'LINE'],
+  PLINE: ['Polyline', 'PLINE'],
   XLINE: ['Construction Line', 'XLINE'],
   RECTANG: ['Rectangle', 'RECTANG'],
   CIRCLE: ['Circle', 'CIRCLE'],
@@ -43,16 +44,19 @@ const ALATI = Object.freeze({
   FILLET: ['Fillet', 'FILLET'],
   CHAMFER: ['Chamfer', 'CHAMFER'],
   DIMLINEAR: ['Linear', 'DIMLINEAR'],
+  DIMALIGNED: ['Aligned', 'DIMALIGNED'],
   DIMDIAMETER: ['Diameter', 'DIMDIAMETER'],
   DIMRADIUS: ['Radius', 'DIMRADIUS'],
   TEXT: ['Single Line Text', 'TEXT'],
   HATCH: ['Hatch', 'HATCH'],
   ERASE: ['Erase', 'ERASE'],
+  EXPLODE: ['Explode', 'EXPLODE'],
   MOVE: ['Move', 'MOVE'],
   COPY: ['Copy', 'COPY'],
   MIRROR: ['Mirror', 'MIRROR'],
   ARRAY: ['Array', 'ARRAY'],
   UNDO: ['Undo', 'U'],
+  REDO: ['Redo', 'REDO'],
   ZOOM: ['Zoom Extents', 'ZOOM E'],
 });
 /** Dugmad koja ostaju ista u svim polozajima (znak, ne rec). */
@@ -61,10 +65,14 @@ const BEZ_PREVODA = Object.freeze(['ENTER', 'ESC']);
 // Kratka nastavna pomoć ostaje na srpskom u sva tri prikaza trake.
 const OPISI_ALATA = Object.freeze({
   UNDO: 'Poništava poslednju izmenu crteža.',
+  REDO: 'Vraća ono što je U poništio (Ctrl+Y), dok ne nacrtaš nešto novo.',
   ZOOM: 'Prilagođava prikaz tako da ceo crtež stane u prozor.',
   ENTER: 'Potvrđuje unos ili završava trenutni korak.',
   ESC: 'Prekida aktivnu komandu.',
   LINE: 'Crta prave duži između tačaka koje redom izabereš.',
+  PLINE: 'Crta poliliniju: više stranica koje su jedan objekat, otvorena ili zatvorena.',
+  EXPLODE: 'Razlaže poliliniju na zasebne linije, da bi se svaka menjala posebno.',
+  DIMALIGNED: 'Kotira stvarnu dužinu kose ivice, sa kotnom linijom paralelnom ivici.',
   CIRCLE: 'Crta krug kada odrediš centar i poluprečnik.',
   ARC: 'Crta kružni luk kroz tri izabrane tačke.',
   RECTANG: 'Crta pravougaonik iz dva suprotna ugla.',
@@ -105,7 +113,13 @@ const OPISI_UI = Object.freeze({
   'tab:izmena': ['Modify · Izmena', 'Pomeri, kopiraj, ogledalo, trim, zaobli, zakosi, niz, briši i offset.'],
   'tab:napomene': ['Annotation · Napomene', 'Tekst i kote: linearna, poluprečnik i prečnik.'],
   'tab:ose': ['Centerlines · Osne linije', 'Oznaka centra kruga i osa između dve paralelne ivice.'],
-  'tab:slojevi': ['Layers · Slojevi', 'Sloj na kome crtaš: vidljive ivice, nevidljive ivice ili ose.'],
+  'tab:slojevi': ['Layers · Slojevi', 'Sloj na kome crtaš: vidljive ivice, nevidljive ivice, ose ili tvoj sloj (Layer Properties, LA).'],
+  btnSlojevi: ['Layer Properties (LA)', 'Lista slojeva kao u AutoCAD-u: nov sloj, boja, tip linije, debljina, uključi, zaključaj, LTSCALE.'],
+  tekuciSloj: ['Tekući sloj', 'Sloj na koji ide novo crtanje. Dok su objekti izabrani, izbor ih prebacuje na taj sloj.'],
+  btnAlati: ['Alati: Učenje ili Svi', 'Učenje: na traci su samo komande uvedene do ove vežbe, nove su označene. Svi: cela traka. Kucati se može svaka komanda.'],
+  trakaAlati: ['Učenje ili Svi alati', 'Učenje: na traci su samo komande uvedene do ove vežbe, nove imaju žutu tačku. Svi: cela traka. Kucati se može svaka komanda.'],
+  trakaDril: ['Trening komandi', 'Vežba kucanja: piše se radnja, a ti kucaš komandu ili alijas (L, PL, REC, O, TR...).'],
+  btnDril: ['Trening komandi', 'Vežba kucanja: piše se radnja, a ti kucaš komandu ili alijas (L, PL, REC, O, TR...).'],
 });
 
 const SLOJEVI = Object.freeze({ VIDLJIVE: 'Visible', NEVIDLJIVE: 'Hidden', OSE: 'Center' });
@@ -116,14 +130,14 @@ const POGLEDI = Object.freeze({ nacrt: 'Front', tlocrt: 'Top', bokocrt: 'Left' }
  * redosled iz acad.cuix (bez alata koje Studio nema). Dokaz: tests/acad2025/traka_2025.json.
  */
 const PANELI = Object.freeze({
-  crtanje: Object.freeze({ en: 'Draw', kartica: 'Home', alati: ['LINE', 'CIRCLE', 'ARC', 'RECTANG', 'HATCH', 'XLINE'] }),
-  izmena: Object.freeze({ en: 'Modify', kartica: 'Home', alati: ['MOVE', 'COPY', 'MIRROR', 'TRIM', 'FILLET', 'CHAMFER', 'ARRAY', 'ERASE', 'OFFSET'] }),
-  napomene: Object.freeze({ en: 'Annotation', kartica: 'Home', alati: ['TEXT', 'DIMLINEAR', 'DIMRADIUS', 'DIMDIAMETER'] }),
+  crtanje: Object.freeze({ en: 'Draw', kartica: 'Home', alati: ['LINE', 'PLINE', 'CIRCLE', 'ARC', 'RECTANG', 'HATCH', 'XLINE'] }),
+  izmena: Object.freeze({ en: 'Modify', kartica: 'Home', alati: ['MOVE', 'COPY', 'MIRROR', 'TRIM', 'FILLET', 'CHAMFER', 'ARRAY', 'ERASE', 'EXPLODE', 'OFFSET'] }),
+  napomene: Object.freeze({ en: 'Annotation', kartica: 'Home', alati: ['TEXT', 'DIMLINEAR', 'DIMALIGNED', 'DIMRADIUS', 'DIMDIAMETER'] }),
   ose: Object.freeze({ en: 'Centerlines', kartica: 'Annotate', alati: ['CENTERMARK', 'CENTERLINE'] }),
   slojevi: Object.freeze({ en: 'Layers', kartica: 'Home', slojevi: ['VIDLJIVE', 'NEVIDLJIVE', 'OSE'] }),
 });
 /** Dugmad van panela (uz komandnu liniju): Undo je u AutoCAD-u na traci za brz pristup, ostalo su tasteri. */
-const UPRAVLJANJE = Object.freeze(['UNDO', 'ZOOM', 'ENTER', 'ESC']);
+const UPRAVLJANJE = Object.freeze(['UNDO', 'REDO', 'ZOOM', 'ENTER', 'ESC']);
 /** Panel u kome je alat (data-k) ili null. */
 const panelAlata = (k) => Object.keys(PANELI).find((p) => (PANELI[p].alati || []).includes(k)) || null;
 
@@ -133,6 +147,8 @@ const panelAlata = (k) => Object.keys(PANELI).find((p) => (PANELI[p].alati || []
  */
 const OPCIJE = Object.freeze({
   LINE: { C: ['Close', 'C'], U: ['Undo', 'U'] },
+  PLINE: { C: ['Close', 'C'], U: ['Undo', 'U'] },
+  DIMALIGNED: { T: ['Text', 'T'] },
   CIRCLE: { '3P': ['3P', '3P'], '2P': ['2P', '2P'], D: ['Diameter', 'D'] },
   ARC: { C: ['Center', 'C'] },
   XLINE: { H: ['Hor', 'H'], V: ['Ver', 'V'], A: ['Ang', 'A'] },
@@ -219,7 +235,12 @@ const UPITI = [
   [/^Početak prve pomoćne linije\b/, () => 'Specify first extension line origin'],
   [/^Početak druge pomoćne linije$/, () => 'Specify second extension line origin'],
   [/^Tekst kote\b/, () => 'Enter dimension text'],
-  [/^Položaj kotne linije ili \[Tekst\/Hor\/Ver\]$/, (m, z) => 'Specify dimension line location' + z('')],
+  [/^Položaj kotne linije(?: \([^)]*\))? ili \[Tekst\/Hor\/Ver\]$/, (m, z) => 'Specify dimension line location' + z('')],
+  [/^Položaj kotne linije, paralelno sa ivicom\b/, (m, z) => 'Specify dimension line location' + z('')],   // F86: DIMALIGNED
+  // F87: PLINE, EXPLODE, LTSCALE
+  [/^Početna tačka$/, () => 'Specify start point'],
+  [/^Izaberi objekte$/, () => 'Select objects'],
+  [/^Faktor skale tipa linije <(.+)>$/, (m) => `Enter new linetype scale factor <${m[1]}>`],
   [/^Položaj kote ili \[Tekst\]$/, (m, z) => 'Specify dimension line location' + z('')],
   [/^Izaberi krug ili luk$/, () => 'Select arc or circle'],
   // ose

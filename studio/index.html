@@ -7,7 +7,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2314181f'/%3E%3Cpath d='M7 25V11h10v6h8v8z' fill='none' stroke='%234fb3ff' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E">
 <meta name="theme-color" content="#14181f">
 <title>cad-lab studio · tri projekcije</title>
-<link rel="stylesheet" href="studio.css?v=7ad3dd4b34">
+<link rel="stylesheet" href="studio.css?v=f98566b6e4">
 </head>
 <body class="studio">
 <noscript><p style="padding:16px">cad-lab studio radi samo sa uključenim JavaScript-om. Uključi ga u podešavanjima pregledača, pa osveži stranicu.</p></noscript>
@@ -27,6 +27,8 @@
     <button class="izbor" data-jezik="sren" aria-pressed="true" title="Engleski kao u AutoCAD-u, srpski ispod (za učenje)">SR+EN</button>
     <button class="izbor" data-jezik="en" aria-pressed="false" title="Samo engleski, kao u AutoCAD-u 2025">EN</button>
   </span>
+  <button id="btnAlati" class="dugme" type="button" aria-pressed="true" title="Učenje: na traci su komande uvedene do ove vežbe (nove su označene). Svi: cela traka.">Alati: učenje</button>
+  <button id="btnDril" class="dugme" type="button" title="Trening kucanja komandi i alijasa (L, PL, REC, O, TR...)">Trening komandi</button>
   <button id="btnKako" class="dugme" title="Kako se radi u Studiju i kako se upisuje indeks; unutra je i link na celo uputstvo">Uputstvo</button>
   <button id="btnUputstva" class="dugme" title="Besplatna studentska licenca za AutoCAD 2025 i Revit 2025 (FGM Beograd)">Autodesk 2025</button>
   <button id="btnStampa" class="dugme" title="PLOT: list A4 ili A3 u razmeri (1:1 do 1:100), crno, debljine linija po sloju. Ide na štampač ili u PDF.">Štampa</button>
@@ -60,16 +62,17 @@
       <div id="korakSadaNaslov" class="korak-sada-naslov"></div>
       <div id="korakSadaKako" class="korak-sada-kako"></div>
     </div>
-    <details id="oVezbi" class="panel-odeljak o-vezbi" open>
-      <summary>O vežbi: šta učiš i kako se radi</summary>
-      <div id="oVezbiTelo"></div>
-    </details>
-    <p id="zadatakCilj" class="cilj"></p>
-    <button id="vratiScenu" type="button" class="dugme malo vrati-scenu" hidden title="Vraća crtež kakav je bio na početku vežbe">Vrati početni crtež</button>
+    <!-- F85 (ideja 16.12.2026): crtež zadatka odmah ispod sledećeg koraka, vidljiv bez skrolovanja; „O vežbi“ je ispod i sklopljeno -->
     <div class="crtez-okvir">
       <div id="zadatakSvg" class="zadatak-svg" title="Klik: uvećan crtež preko celog ekrana"></div>
       <button id="uvecajCrtez" type="button" class="dugme malo uvecaj-dugme" title="Crtež preko celog ekrana: točkić ili dva prsta za zum, povlačenje za pomeranje">Uvećaj ⤢</button>
     </div>
+    <button id="vratiScenu" type="button" class="dugme malo vrati-scenu" hidden title="Vraća crtež kakav je bio na početku vežbe">Vrati početni crtež</button>
+    <p id="zadatakCilj" class="cilj"></p>
+    <details id="oVezbi" class="panel-odeljak o-vezbi">
+      <summary>O vežbi: šta učiš i kako se radi</summary>
+      <div id="oVezbiTelo"></div>
+    </details>
     <details id="zadatakKoraci" class="panel-odeljak" open>
       <summary>Koraci do kraja vežbe <span id="koraciBroj" class="koraci-broj" title="Urađeni koraci / koraci sa proverom"></span></summary>
       <p class="panel-sitno">Kvačica stiže sama kad je taj deo nacrtan. Dodir na naslov otvara ili sklapa opis.</p>
@@ -135,10 +138,11 @@
     <span id="upit" class="upit">Komanda:</span>
     <span id="upitSr" class="upit-sr" hidden></span>
     <span id="opcije" class="opcije"></span>
-    <input id="unos" class="unos" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" placeholder="L, XL, REC, C, A, O, TR, E, M, CO, MI, AR, U, Z · 10,20 · @30,0 · @25<90">
+    <input id="unos" class="unos" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" placeholder="L, PL, REC, C, O, TR, M, CO, DLI, DAL, LA, U · 10,20 · @30,0 · @25<90">
     <span class="upravljanje grupa" role="group" aria-label="Poništi, zum, Enter, Esc">
       <button id="btnTastatura" class="mobi-samo mobi-dugme" type="button" aria-label="Tastatura">⌨</button>
     <button class="alat" data-k="UNDO">↶</button>
+      <button class="alat" data-k="REDO">↷</button>
       <button class="alat" data-k="ZOOM">Zum E</button>
       <button class="alat enter" data-k="ENTER">↵</button>
       <button class="alat" data-k="ESC">Esc</button>
@@ -158,6 +162,7 @@
       <section class="panel-alata" data-panel="crtanje" role="group" aria-labelledby="panelCrtanje">
         <div class="panel-dugmad">
           <button class="alat" data-k="LINE"><svg class="ik" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 16 16 4"/><rect x="2" y="14" width="4" height="4"/><rect x="14" y="2" width="4" height="4"/></svg><span class="natpis">Linija</span></button>
+          <button class="alat" data-k="PLINE" title="PLINE (PL): polilinija, jedan objekat od više stranica; Zatvori (C), Poništi (U), Enter završava"><svg class="ik" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 16 7 6l6 7 4-9"/><circle class="p" cx="3" cy="16" r="1.4"/><circle class="p" cx="7" cy="6" r="1.4"/><circle class="p" cx="13" cy="13" r="1.4"/><circle class="p" cx="17" cy="4" r="1.4"/></svg><span class="natpis">Polilinija</span></button>
           <button class="alat" data-k="CIRCLE" title="CIRCLE (C): centar i poluprečnik; opcije Prečnik, 3T, 2T"><svg class="ik" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.5"/><path d="M10 10 15.3 4.7"/><circle class="p" cx="10" cy="10" r="1.3"/></svg><span class="natpis">Krug</span></button>
           <button class="alat" data-k="ARC" title="ARC (A): tri tačke ili Centar, početak, kraj"><svg class="ik" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 15A7 7 0 0 1 17 15"/><circle class="p" cx="3" cy="15" r="1.5"/><circle class="p" cx="10" cy="8" r="1.5"/><circle class="p" cx="17" cy="15" r="1.5"/></svg><span class="natpis">Luk</span></button>
           <button class="alat" data-k="RECTANG"><svg class="ik" viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="5" width="14" height="10"/><circle class="p" cx="3" cy="15" r="1.5"/><circle class="p" cx="17" cy="5" r="1.5"/></svg><span class="natpis">Pravoug.</span></button>
@@ -176,6 +181,7 @@
           <button class="alat" data-k="CHAMFER" title="CHAMFER (CHA): zakosi ugao dve linije; opcija Dužine"><svg class="ik" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 3v8l6 6h7"/></svg><span class="natpis">Zakosi</span></button>
           <button class="alat" data-k="ARRAY"><svg class="ik" viewBox="0 0 20 20" aria-hidden="true"><rect x="2" y="4" width="4" height="4"/><rect x="8" y="4" width="4" height="4"/><rect x="14" y="4" width="4" height="4"/><rect x="2" y="12" width="4" height="4"/><rect x="8" y="12" width="4" height="4"/><rect x="14" y="12" width="4" height="4"/></svg><span class="natpis">Niz</span></button>
           <button class="alat" data-k="ERASE"><svg class="ik" viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 12.5 10.5 5.5l5 5-7 7h-3zM7 9l5 5M8.5 17.5H17"/></svg><span class="natpis">Briši</span></button>
+          <button class="alat" data-k="EXPLODE" title="EXPLODE (X): izabrana polilinija postaje zasebne linije"><svg class="ik" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2v4M10 14v4M2 10h4M14 10h4M4.3 4.3l2.5 2.5M15.7 15.7l-2.5-2.5M15.7 4.3l-2.5 2.5M4.3 15.7l2.5-2.5"/><circle class="p" cx="10" cy="10" r="1.6"/></svg><span class="natpis">Razloži</span></button>
           <button class="alat" data-k="OFFSET"><svg class="ik" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 16a7 7 0 0 1 14 0"/><path class="tanko" d="M6.5 16a3.5 3.5 0 0 1 7 0"/></svg><span class="natpis">Offset</span></button>
         </div>
         <div class="panel-ime" id="panelIzmena" data-panel-ime="izmena">Izmena</div>
@@ -184,6 +190,7 @@
         <div class="panel-dugmad">
           <button class="alat" data-k="TEXT" title="TEXT (DT): početna tačka, visina, ugao, pa upiši red teksta; Enter = sledeći red, Enter u praznom redu završava"><svg class="ik" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 17 10 3l6 14M6.6 11.5h6.8"/></svg><span class="natpis">Tekst</span></button>
           <button class="alat" data-k="DIMLINEAR" title="DIMLINEAR (DLI): kota između dve tačke (OSNAP na teme ili ivicu), pa položaj kotne linije; opcije Hor, Ver, Tekst"><svg class="ik" viewBox="0 0 20 20" aria-hidden="true"><path class="tanko" d="M3 17V6M17 17V6"/><path d="M3 9h14"/><path class="p" d="M3 9l3-1.4v2.8zM17 9l-3-1.4v2.8z"/></svg><span class="natpis">Kota</span></button>
+          <button class="alat" data-k="DIMALIGNED" title="DIMALIGNED (DAL): kota paralelna sa kosom ivicom, meri stvarnu dužinu; položaj klikom ili rastojanjem (npr. 10)"><svg class="ik" viewBox="0 0 20 20" aria-hidden="true"><path class="tanko" d="M2.5 12.5 6 16M12.5 2.5 16 6"/><path d="M4.5 14.5 14.5 4.5"/><path class="p" d="M4.5 14.5l1-2.7 1.7 1.7zM14.5 4.5l-1 2.7-1.7-1.7z"/></svg><span class="natpis">Kota kosa</span></button>
           <button class="alat" data-k="DIMRADIUS" title="DIMRADIUS (DRA): izaberi krug ili luk, pa položaj kote; R i mera, opcija Tekst"><svg class="ik" viewBox="0 0 20 20" aria-hidden="true"><circle class="tanko" cx="9" cy="11" r="6.5"/><path d="M9 11 13.6 6.4"/><path class="p" d="M13.6 6.4 12.6 8.95 11.05 7.39z"/></svg><span class="natpis">Kota R</span></button>
           <button class="alat" data-k="DIMDIAMETER" title="DIMDIAMETER (DDI): izaberi krug ili luk, pa položaj kote; Ø i mera, opcija Tekst"><svg class="ik" viewBox="0 0 20 20" aria-hidden="true"><circle class="tanko" cx="10" cy="10" r="7"/><path d="M5.05 14.95 14.95 5.05"/><path class="p" d="M14.95 5.05 13.96 7.6 12.4 6.04zM5.05 14.95 6.04 12.4 7.6 13.96z"/></svg><span class="natpis">Kota Ø</span></button>
         </div>
@@ -198,11 +205,21 @@
       </section>
       <section class="panel-alata" data-panel="slojevi" role="group" aria-labelledby="panelSlojevi">
         <div class="panel-dugmad grupa" role="group" aria-label="Sloj">
+          <button id="btnSlojevi" class="sloj-svojstva" type="button" title="LAYER (LA): Layer Properties, slojevi kao u AutoCAD-u"><svg class="ik" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3 2 7l8 4 8-4zM2 10.5l8 4 8-4M2 14l8 4 8-4"/></svg><span class="natpis">Svojstva</span></button>
+          <label class="sloj-tekuci"><span class="sr">Tekući sloj</span><select id="tekuciSloj" aria-label="Tekući sloj" title="Tekući sloj: novo crtanje ide na njega"></select></label>
           <button class="izbor" data-sloj="VIDLJIVE" aria-pressed="true"><svg class="ik" viewBox="0 0 20 20" aria-hidden="true"><path class="debelo" d="M2 10h16"/></svg><span class="natpis">Vidljive</span></button>
           <button class="izbor" data-sloj="NEVIDLJIVE"><svg class="ik" viewBox="0 0 20 20" aria-hidden="true"><path d="M2 10h16" stroke-dasharray="3.2 2"/></svg><span class="natpis">Nevidljive</span></button>
           <button class="izbor" data-sloj="OSE" title="Ose valjaka i rupa: crta-tačka, prelaze konturu 2–5 mm"><svg class="ik" viewBox="0 0 20 20" aria-hidden="true"><path class="tanko" d="M1 10h18" stroke-dasharray="6 1.6 1.4 1.6"/></svg><span class="natpis">Ose</span></button>
         </div>
         <div class="panel-ime" id="panelSlojevi" data-panel-ime="slojevi">Slojevi</div>
+      </section>
+      <!-- F88: na racunaru je ucenje panel na kraju trake (zaglavlje ostaje u jednom redu); na telefonu su ista dugmad u meniju ☰ -->
+      <section class="panel-ucenje" role="group" aria-labelledby="panelUcenje">
+        <div class="panel-dugmad">
+          <button id="trakaAlati" class="sloj-svojstva" type="button" aria-pressed="true" title="Učenje: na traci su komande uvedene do ove vežbe (nove imaju žutu tačku). Svi: cela traka."><svg class="ik" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h4v4H3zM8 5h4v4H8zM13 5h4v4h-4zM3 11h4v4H3z"/><path class="tanko" d="M8 11h4v4H8zM13 11h4v4h-4z" stroke-dasharray="1.6 1.4"/></svg><span class="natpis">Učenje</span></button>
+          <button id="trakaDril" class="sloj-svojstva" type="button" title="Trening kucanja komandi i alijasa (L, PL, REC, O, TR...)"><svg class="ik" viewBox="0 0 20 20" aria-hidden="true"><rect x="2" y="5" width="16" height="10" rx="1.5"/><path d="M5 8h1M8 8h1M11 8h1M14 8h1M6 12h8"/></svg><span class="natpis">Trening</span></button>
+        </div>
+        <div class="panel-ime" id="panelUcenje">Učenje · Learn</div>
       </section>
     </div>
   </div>
@@ -226,6 +243,7 @@
   <h2>Predaja</h2>
   <div id="potvrdaPrijema" class="potvrda" role="status" aria-live="polite" hidden></div>
   <div id="cekaSlanje" class="potvrda ceka" role="status" aria-live="polite" hidden></div>
+  <div id="odbijenoSlanje" class="potvrda odbijeno" role="status" aria-live="polite" hidden></div>
   <p class="sitno"><b>Pošalji profesoru</b> šalje crtež (i u DXF-u za AutoCAD) sa dnevnikom poteza direktno profesoru; za to se jednom prijaviš QR kodom tima. <b>Preuzmi .cadpack</b> čuva isti paket kao fajl, kao rezerva za mejl.</p>
   <p id="slanjeInfo" class="sitno" aria-live="polite"></p>
   <p id="predajaInfo" class="sitno" aria-live="polite"></p>
@@ -347,6 +365,43 @@
   </div>
 </dialog>
 
+<dialog id="slojeviDlg" class="dlg slojevi-dlg" aria-labelledby="slojeviNaslov">
+  <h2 id="slojeviNaslov">Slojevi <span class="en-oznaka">LAYER · Layer Properties Manager</span></h2>
+  <p class="sitno">Kao u AutoCAD-u: tekući sloj, uključi i isključi (On), zaključaj (Lock), boja, tip linije i debljina. Slojevi vežbe (Vidljive, Nevidljive, Ose) imaju zadat tip linije, jer po njima <b>Proveri</b> ocenjuje. Tvoj sloj se ocenjuje po tipu linije: HIDDEN i DASHED su nevidljive ivice, CENTER su ose, ostalo vidljive.</p>
+  <div class="slojevi-okvir">
+    <table class="slojevi-tabela">
+      <thead><tr><th>Tekući</th><th>Ime · objekata</th><th>On</th><th>Lock</th><th>Boja</th><th>Tip linije</th><th>Debljina</th><th></th></tr></thead>
+      <tbody id="slojeviTelo"></tbody>
+    </table>
+  </div>
+  <div class="slojevi-novi">
+    <input id="noviSlojIme" maxlength="64" autocomplete="off" spellcheck="false" placeholder="ime novog sloja, npr. ZIDOVI" aria-label="Ime novog sloja">
+    <select id="noviSlojBoja" aria-label="Boja novog sloja"></select>
+    <select id="noviSlojTip" aria-label="Tip linije novog sloja"></select>
+    <button id="noviSloj" class="dugme naglasak" type="button">Novi sloj</button>
+  </div>
+  <div class="stampa-red"><label class="stampa-naziv" for="ltscale">LTSCALE</label><span><input id="ltscale" inputmode="decimal" size="6" autocomplete="off"> <span class="sitno">dužina crtica u celom crtežu (crtež u mm: 1, u cm: 10)</span></span></div>
+  <p id="slojeviPoruka" class="sitno slojevi-poruka" role="status" aria-live="polite"></p>
+  <div class="dlg-dugmad"><button id="zatvoriSlojeve" class="dugme" type="button">Zatvori</button></div>
+</dialog>
+
+<dialog id="drilDlg" class="dlg dril-dlg" aria-labelledby="drilNaslov">
+  <h2 id="drilNaslov">Trening komandi <span class="en-oznaka">Command line</span></h2>
+  <p class="sitno">U AutoCAD-u se najbrže radi kucanjem: alijas, pa Enter ili razmak. Piše radnja, a ti otkucaj komandu ili njen alijas (npr. <code>L</code> ili <code>LINE</code>). Krug ima 10 pitanja; u režimu Alati: učenje pitanja su iz komandi uvedenih do ove vežbe.</p>
+  <div class="dril-pitanje"><span id="drilBroj" class="dril-broj"></span><span id="drilRadnja" class="dril-radnja"></span></div>
+  <form id="drilForma" class="dril-forma" autocomplete="off">
+    <span class="upit">Komanda:</span>
+    <input id="drilUnos" class="unos" autocapitalize="characters" spellcheck="false" enterkeyhint="go" aria-label="Otkucaj komandu ili alijas">
+    <button class="dugme naglasak" type="submit">↵</button>
+  </form>
+  <p id="drilOdgovor" class="dril-odgovor" role="status" aria-live="polite"></p>
+  <p id="drilRezultat" class="sitno"></p>
+  <div class="dlg-dugmad">
+    <button id="drilNovi" class="dugme" type="button">Nov krug</button>
+    <button id="zatvoriDril" class="dugme" type="button">Zatvori</button>
+  </div>
+</dialog>
+
 <dialog id="kakoDlg" class="dlg">
   <h2>Uputstvo — kako se radi u Studiju</h2>
   <ol class="kako-lista">
@@ -401,7 +456,7 @@
 </dialog>
 
 <div id="listZaStampu" class="list-za-stampu" aria-hidden="true"></div>
-<script src="cadlab.bundle.js?v=7ad3dd4b34"></script>
-<script src="app.js?v=7ad3dd4b34"></script>
+<script src="cadlab.bundle.js?v=f98566b6e4"></script>
+<script src="app.js?v=f98566b6e4"></script>
 </body>
 </html>

@@ -22,17 +22,35 @@
  */
 
 const STIL = Object.freeze({ strelica: 2.5, tekst: 2.5, odmak: 0.625, preko: 1.25, razmak: 0.625 });
+/**
+ * F86: podesiv stil kote (DIMSTYLE). Promenljive AutoCAD-a: DIMASZ strelica, DIMTXT tekst, DIMEXO odmak pomocne linije
+ * od objekta, DIMEXE prepust preko kotne linije, DIMGAP razmak teksta od kotne linije. Kota cuva samo ono sto se
+ * razlikuje od ISO-25 (kota.stil), pa kota bez izmene ostaje bajt-ista u DXF-u i predaji.
+ */
+const PROMENLJIVE_STILA = Object.freeze({ strelica: 'DIMASZ', tekst: 'DIMTXT', odmak: 'DIMEXO', preko: 'DIMEXE', razmak: 'DIMGAP' });
+/** Ispravan deo stila: samo poznate velicine, svaka broj >= 0 (strelica i tekst > 0) i razlicita od ISO-25. */
+function ociscenStil(st) {
+  const o = {};
+  for (const ime of Object.keys(STIL)) {
+    const v = st && st[ime];
+    if (!Number.isFinite(v) || v < 0 || ((ime === 'strelica' || ime === 'tekst') && v <= 0)) continue;
+    if (Math.abs(v - STIL[ime]) > 1e-12) o[ime] = +v.toFixed(6);
+  }
+  return o;
+}
 /** Razmera kote (kota.razmera, kao DIMSCALE): broj > 0, inace 1. */
 const razmeraKote = (e) => { const r = e && e.kota && e.kota.razmera; return Number.isFinite(r) && r > 0 ? r : 1; };
-const STILOVI = new Map([[1, STIL]]);
-/** Stil ISO-25 pomnozen razmerom r (r = 1: sam STIL). */
-function stilZa(r) {
-  const k = Number.isFinite(r) && r > 0 ? r : 1;
-  if (!STILOVI.has(k)) STILOVI.set(k, Object.freeze(Object.fromEntries(Object.entries(STIL).map(([ime, v]) => [ime, +(v * k).toFixed(9)]))));
-  return STILOVI.get(k);
+const STILOVI = new Map([['1|{}', STIL]]);
+/** Stil ISO-25 (ili ISO-25 sa izmenama iz DIMSTYLE) pomnozen razmerom r (r = 1 bez izmena: sam STIL). */
+function stilZa(r, izmene) {
+  const k = Number.isFinite(r) && r > 0 ? r : 1, iz = ociscenStil(izmene), kljuc = k + '|' + JSON.stringify(iz);
+  if (!STILOVI.has(kljuc)) STILOVI.set(kljuc, Object.freeze(Object.fromEntries(Object.entries({ ...STIL, ...iz }).map(([ime, v]) => [ime, +(v * k).toFixed(9)]))));
+  return STILOVI.get(kljuc);
 }
 /** Stil kojim se crta ova kota. */
-const stilKote = (e) => stilZa(razmeraKote(e));
+const stilKote = (e) => stilZa(razmeraKote(e), e && e.kota && e.kota.stil);
+/** Polje stila za novu kotu: samo kad se razlikuje od ISO-25. */
+const poljeStila = (st) => { const o = ociscenStil(st); return Object.keys(o).length ? { stil: o } : {}; };
 /** Polje razmere za novu kotu: upisuje se samo kad nije 1, pa kota u mm crtezu ostaje ista kao pre F78. */
 const poljeRazmere = (r) => (Number.isFinite(r) && r > 0 && r !== 1 ? { razmera: r } : {});
 const HOR = 0, VER = Math.PI / 2;
@@ -72,10 +90,45 @@ function smerKote(a, b, mesto, smer) {
 }
 
 /** Nova linearna kota od tacaka a, b (pocetak pomocnih linija) sa kotnom linijom kroz tacku mesto; razmera kao DIMSCALE. */
-function linearna(a, b, mesto, smer, razmera) {
+function linearna(a, b, mesto, smer, razmera, stil) {
   const ugao = smerKote(a, b, mesto, smer);
   const p1 = ugao === HOR ? { x: b.x, y: mesto.y } : { x: mesto.x, y: b.y };
-  return { type: 'DIMENSION', p1, text: '', kota: { vrsta: 0, ugao, d13: { x: a.x, y: a.y }, d14: { x: b.x, y: b.y }, ...poljeRazmere(razmera) } };
+  return { type: 'DIMENSION', p1, text: '', kota: { vrsta: 0, ugao, d13: { x: a.x, y: a.y }, d14: { x: b.x, y: b.y }, ...poljeRazmere(razmera), ...poljeStila(stil) } };
+}
+
+/**
+ * F86: poravnata kota (DIMALIGNED, vrsta 1): kotna linija je paralelna sa duzi a-b, kroz tacku mesto.
+ * Kao u AutoCAD-u, tacka 10 (p1) je na kotnoj liniji naspram druge tacke (d14). null kad su a i b ista tacka.
+ */
+function poravnata(a, b, mesto, razmera, stil) {
+  const L = Math.hypot(b.x - a.x, b.y - a.y);
+  if (!(L > 1e-9)) return null;
+  const n = { x: -(b.y - a.y) / L, y: (b.x - a.x) / L }, d = (mesto.x - a.x) * n.x + (mesto.y - a.y) * n.y;
+  return { type: 'DIMENSION', p1: { x: b.x + n.x * d, y: b.y + n.y * d }, text: '',
+    kota: { vrsta: 1, d13: { x: a.x, y: a.y }, d14: { x: b.x, y: b.y }, ...poljeRazmere(razmera), ...poljeStila(stil) } };
+}
+
+/**
+ * F86: osnova za otkucano rastojanje kotne linije od objekta (DYN polje Rastojanje): tacka od koje se meri i
+ * jedinicni pravac ka kursoru. Linearna kota meri od krajnje tacke u tom pravcu (kotna linija ne sece objekat),
+ * poravnata od same duzi a-b. vrsta: 0 (smer: 'H' | 'V' | undefined) ili 1.
+ */
+function osnovaOdmaka(a, b, kursor, vrsta, smer) {
+  const k = kursor || { x: (a.x + b.x) / 2, y: Math.max(a.y, b.y) + 1 };
+  if (vrsta === 1) {
+    const L = Math.hypot(b.x - a.x, b.y - a.y);
+    if (!(L > 1e-9)) return null;
+    let n = { x: -(b.y - a.y) / L, y: (b.x - a.x) / L };
+    if ((k.x - a.x) * n.x + (k.y - a.y) * n.y < 0) n = { x: -n.x, y: -n.y };
+    return { p: { x: a.x, y: a.y }, n };
+  }
+  const ug = smerKote(a, b, k, smer);
+  if (ug === HOR) {
+    const gore = k.y >= (a.y + b.y) / 2;
+    return { p: { x: (a.x + b.x) / 2, y: gore ? Math.max(a.y, b.y) : Math.min(a.y, b.y) }, n: { x: 0, y: gore ? 1 : -1 } };
+  }
+  const desno = k.x >= (a.x + b.x) / 2;
+  return { p: { x: desno ? Math.max(a.x, b.x) : Math.min(a.x, b.x), y: (a.y + b.y) / 2 }, n: { x: desno ? 1 : -1, y: 0 } };
 }
 
 /**
@@ -83,7 +136,7 @@ function linearna(a, b, mesto, smer, razmera) {
  * sa tekstom u pravcu od centra ka tacki mesto (kao DIMDIAMETER/DIMRADIUS: izbor kruga, pa polozaj kote).
  * Na luku pravac ostaje na luku (blizi kraj), jer ocena trazi tacku 15 na samom luku.
  */
-function radijalna(krug, mesto, vrsta, razmera) {
+function radijalna(krug, mesto, vrsta, razmera, stil) {
   const c = krug.center, r = krug.r;
   let a = Math.hypot(mesto.x - c.x, mesto.y - c.y) > 1e-9 ? Math.atan2(mesto.y - c.y, mesto.x - c.x) : 0;
   if (krug.type === 'ARC') a = naLukUgao(krug, a);
@@ -91,9 +144,9 @@ function radijalna(krug, mesto, vrsta, razmera) {
   const d15 = { x: c.x + r * u.x, y: c.y + r * u.y };
   const p1 = vrsta === 3 ? { x: c.x - r * u.x, y: c.y - r * u.y } : { x: c.x, y: c.y };
   const d = Math.max(0, (mesto.x - c.x) * u.x + (mesto.y - c.y) * u.y);
-  const st = stilZa(razmera), tu = citljiv(a), h = st.razmak + st.tekst / 2;
+  const st = stilZa(razmera, stil), tu = citljiv(a), h = st.razmak + st.tekst / 2;
   const p2 = { x: c.x + u.x * d - Math.sin(tu) * h, y: c.y + u.y * d + Math.cos(tu) * h };
-  return { type: 'DIMENSION', p1, p2, text: '', kota: { vrsta, d15, ...poljeRazmere(razmera) } };
+  return { type: 'DIMENSION', p1, p2, text: '', kota: { vrsta, d15, ...poljeRazmere(razmera), ...poljeStila(stil) } };
 }
 
 /** Izmerena vrednost: projekcija d13 -> d14 na pravac kote (rotirana), rastojanje (poravnata), |10 -> 15| (Ø, R). */
@@ -199,4 +252,4 @@ function preslikajKotu(e, f) {
   return k;
 }
 
-module.exports = { STIL, stilZa, stilKote, razmeraKote, HOR, VER, ZNAK, smerKote, linearna, radijalna, jeRadijalna, ispravna, mera, format, tekstKote, crtez, preslikajKotu };
+module.exports = { STIL, PROMENLJIVE_STILA, ociscenStil, poljeStila, stilZa, stilKote, razmeraKote, HOR, VER, ZNAK, smerKote, linearna, poravnata, osnovaOdmaka, radijalna, jeRadijalna, ispravna, mera, format, tekstKote, crtez, preslikajKotu };
