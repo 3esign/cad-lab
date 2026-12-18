@@ -29,6 +29,7 @@ const KOTA = require('../core/kota');
 const OSE = require('../core/ose');
 const SR = require('../core/srafura');
 const SLJ = require('./slojevi');
+const PODL = require('./podloga');
 
 /** Kote idu na svoj sloj, kao DIMLAYER u AutoCAD-u: ne mesaju se sa konturom i ne ocenjuju se kao crtez. */
 const SLOJ_KOTA = 'KOTE';
@@ -904,6 +905,65 @@ const KOMANDE = {
     ortho: false,
   },
 
+  /**
+   * F91: Iz Zadatka 1 (Z1), samo u Zadatku 2 (V22). Tvoj crtez iz V21 se pokaze kao podloga (S.podloga, samo za
+   * gledanje), a okvir bira sta se kopira u ovaj crtez: nadesno Window (celi objekti), nalevo Crossing; Enter bez okvira
+   * kopira ceo crtez. Kopije idu na iste koordinate (kao Paste to Original Coordinates), izabrane su, pa ih M pomera.
+   * Crtez V21 se ne menja: podloga se samo cita. Jedan U vraca celu kopiju (i sloj koji je kopija napravila).
+   */
+  ZADATAK1: {
+    alijasi: ['Z1', 'IZ1'],
+    pocetak: (k, S) => { k.nema = !(S.v && S.v.podloga); k.prazna = !k.nema && !(S.podloga && S.podloga.length); if (!k.nema) S.podlogaVidi = true; },
+    upit(k) {
+      if (k.nema) return ['Z1 radi u Zadatku 2 (V22). Izaberi V22 u listi vežbi (↵ kraj)', []];
+      if (k.prazna) return ['U ovom pregledaču nema tvog crteža iz Zadatka 1 pod ovim indeksom (↵ kraj)', []];
+      return k.p1 ? ['Suprotan ugao okvira: nadesno Window (samo celi objekti), nalevo Crossing (i presečeni)', []]
+        : ['Iz Zadatka 1: prvi ugao okvira oko onoga što kopiraš, ili ↵ za ceo crtež', []];
+    },
+    tacka(k, p, c) {
+      if (k.nema || k.prazna) return c.poruka(k.nema ? 'Z1 radi u Zadatku 2 (V22).' : 'Nema crteža iz Zadatka 1 za ovaj indeks.');
+      if (!k.p1) { k.p1 = p; return undefined; }
+      const objekti = PODL.uOkviru(c.S.podloga, k.p1, p);
+      if (!objekti.length) { c.poruka('Okvir nije obuhvatio nijedan objekat iz Zadatka 1. Probaj opet (nalevo je Crossing).'); k.p1 = null; return undefined; }
+      kopirajIzPodloge(c, objekti, { okvir: [k.p1, p] });
+      return TIHO;
+    },
+    enter(k, c) {
+      if (k.nema || k.prazna) return false;
+      if (k.p1) { k.p1 = null; return true; }   // Enter na pola okvira: prvi ugao otpada
+      kopirajIzPodloge(c, c.S.podloga, { ceo: true });
+      c.S.kom = null;
+      return true;
+    },
+    ortho: false,
+    pregled: (k, kur) => (k.p1 ? uglovi(k.p1, kur) : []),
+  },
+
+  /**
+   * F91: LAYDEL kao u AutoCAD-u: brise sloj i sve objekte na njemu, posle potvrde (Da/Ne). Ne brise tekuci sloj, slojeve
+   * vezbe i napomena (VIDLJIVE, NEVIDLJIVE, OSE, KOTE, TEKST, SRAFURA) ni zakljucan sloj sa objektima. Jedan U vraca sve.
+   */
+  LAYDEL: {
+    alijasi: ['LAYDEL'],
+    upit: (k) => (k.sloj ? [`Obrisati sloj ${k.sloj} i objekata na njemu: ${k.n} [Da/Ne]`, [['Da', 'D'], ['Ne', 'N']]] : ['Ime sloja za brisanje (sa svim objektima na njemu)', []]),
+    tacka: (k, p, c) => c.poruka('LAYDEL: otkucaj ime sloja.'),
+    tekst(k, T, c) {
+      if (k.sloj) {
+        if (T === 'D' || T === 'DA' || T === 'Y' || T === 'YES') {
+          const r = c.obrisiSloj(k.sloj, true);
+          c.poruka(r.ok ? `Sloj ${k.sloj} je obrisan zajedno sa objektima: ${r.ids.length}. U ga vraća.` : r.greska);
+          return TIHO;
+        }
+        return T === 'N' || T === 'NE' || T === 'NO' ? KRAJ : (c.poruka('Odgovori Da ili Ne.'), true);
+      }
+      const ime = SLJ.kljucImena(T);
+      const r = SLJ.proveriBrisanje(c.S, ime, c.S.ent, { saObjektima: true });
+      if (!r.ok) { c.poruka(r.greska); return TIHO; }
+      k.sloj = ime; k.n = r.ids.length;
+      return true;
+    },
+  },
+
   ZOOM: {
     alijasi: ['Z'],
     upit: () => ['Zum', [['Sve', 'E'], ['Vežba', 'V']]],
@@ -1023,6 +1083,17 @@ function upisiPoliliniju(k, c, zatvori, izvor) {
   if (stara) { e = { ...stara, vertices, closed: !!zatvori }; c.S.ent = c.S.ent.map((x) => (x.id === stara.id ? e : x)); }
   else { e = { id: c.novId(), type: 'LWPOLYLINE', vertices, closed: !!zatvori, layer: c.S.sloj, pogled: c.S.pogled }; c.S.ent.push(e); k.id = e.id; }
   c.posle('polilinija', { id: e.id, temena: vertices.length, zatvorena: !!zatvori, sloj: e.layer, pogled: e.pogled, izvor });
+}
+
+/** F91: objekti podloge (V21) ulaze u crtez kao kopije na iste koordinate; jedan snimak za U (nosi i slojeve). */
+function kopirajIzPodloge(c, objekti, opis) {
+  c.snimak(true);
+  const r = PODL.kopiraj(c.S, objekti, c.S.podlogaSlojevi, c.novId);
+  c.S.ent.push(...r.ent);
+  c.S.izbor = r.ent.map((e) => e.id);
+  c.zabelezi('iz-zadatka1', { od: c.S.v.podloga, n: r.ent.length, ids: r.ent.map((e) => e.id), noviSlojevi: r.noviSlojevi, ...opis });
+  if (r.noviSlojevi.length && c.slojeviPromenjeni) c.slojeviPromenjeni();
+  c.poruka(`Iz Zadatka 1 kopirano objekata: ${r.ent.length}, na iste koordinate, izabrani su: pomeri ih sa M ili poništi sa U. Tvoj crtež iz Zadatka 1 se ne menja.`);
 }
 
 /** Cetiri stranice pravougaonika sa dijagonalom a-b. */
@@ -1228,8 +1299,18 @@ function komanda(tekst) {
  * S: { ent, undo, nextId, sloj, pogled, kursor, ortho, kom, poslednjaKom, poslednjiOffset, poslednjiRadijus, poslednjiRez }
  */
 function motor(S, spolja) {
+  /**
+   * Snimak za U i REDO: objekti i brojac oznaka. F91: snimak koji je pravila izmena slojeva (brisanje sloja, kopiranje sa
+   * novim slojem) nosi i definicije slojeva i tekuci sloj; samo takav snimak ih vraca, pa U posle obicnog crtanja ne
+   * dira slojeve (On/Off, Lock i boje se ne vracaju unazad).
+   */
+  const snimi = (sa) => JSON.stringify({ ent: S.ent, nextId: S.nextId, ...(sa ? { slojevi: S.slojevi || SLJ.prazno(), sloj: S.sloj } : {}) });
+  const vratiSnimak = (d) => {
+    S.ent = d.ent; S.nextId = d.nextId;
+    if (d.slojevi) { S.slojevi = SLJ.procitaj(d.slojevi); if (d.sloj) S.sloj = d.sloj; }
+  };
   /** F85: stanje pre U ide na REDO stek (Ctrl+Y ga vraca). */
-  const uRedo = () => (S.redo || (S.redo = [])).push(JSON.stringify({ ent: S.ent, nextId: S.nextId }));
+  const uRedo = (sa) => (S.redo || (S.redo = [])).push(snimi(sa));
   const c = {
     S,
     zapisi: spolja.zapisi,
@@ -1237,22 +1318,38 @@ function motor(S, spolja) {
     zum: spolja.zum,
     slojevi: spolja.slojevi,   // F87: Layer Manager (dijalog u Studiju)
     novId: () => 'S' + (S.nextId++),
-    snimak() {
-      S.undo.push(JSON.stringify({ ent: S.ent, nextId: S.nextId }));
+    slojeviPromenjeni: () => { if (spolja.slojeviPromenjeni) spolja.slojeviPromenjeni(); },
+    /**
+     * F91: brisanje sopstvenog sloja (Layer Properties > Delete) ili sloja sa objektima (LAYDEL, saObjektima): jedan
+     * snimak za U sa slojevima. Vraca { ok, ids } ili { greska, kod } (SLJ.proveriBrisanje), bez izmene kad je greska.
+     */
+    obrisiSloj(ime, saObjektima) {
+      const p = SLJ.proveriBrisanje(S, ime, S.ent, { saObjektima });
+      if (!p.ok) return p;
+      c.snimak(true);
+      SLJ.obrisi(S, ime, S.ent, { saObjektima });
+      if (p.ids.length) { const skup = new Set(p.ids); S.ent = S.ent.filter((e) => !skup.has(e.id)); S.izbor = (S.izbor || []).filter((id) => !skup.has(id)); }
+      c.zabelezi('sloj-obrisan', { ime, objekata: p.ids.length });
+      return p;
+    },
+    snimak(sa) {
+      S.undo.push(snimi(sa));
       if (S.undo.length > 200) S.undo.shift();
       S.redo = [];   // F85: nova izmena: ponisteno se vise ne vraca (kao REDO u AutoCAD-u)
     },
     ponisti() {
       if (!S.undo.length) return spolja.poruka('Nema šta da se poništi.');
-      const d = JSON.parse(S.undo.pop()); uRedo(); S.ent = d.ent; S.nextId = d.nextId;
+      const d = JSON.parse(S.undo.pop()); uRedo(!!d.slojevi); vratiSnimak(d);
+      if (d.slojevi && spolja.slojeviPromenjeni) spolja.slojeviPromenjeni();
       S.izbor = (S.izbor || []).filter((id) => nadji(S, id));
       spolja.sacuvaj(); spolja.zapisi('undo', { n: S.ent.length }); spolja.poruka('Poništeno. REDO (↷, Ctrl+Y) vraća.');
       return undefined;
     },
     ponovi() {
       if (!S.redo || !S.redo.length) return spolja.poruka('Nema šta da se vrati (REDO).');
-      S.undo.push(JSON.stringify({ ent: S.ent, nextId: S.nextId }));
-      const d = JSON.parse(S.redo.pop()); S.ent = d.ent; S.nextId = d.nextId;
+      const d = JSON.parse(S.redo.pop());
+      S.undo.push(snimi(!!d.slojevi)); vratiSnimak(d);
+      if (d.slojevi && spolja.slojeviPromenjeni) spolja.slojeviPromenjeni();
       S.izbor = (S.izbor || []).filter((id) => nadji(S, id));
       spolja.sacuvaj(); spolja.zapisi('redo', { n: S.ent.length }); spolja.poruka('Vraćeno (REDO).');
       return undefined;
@@ -1419,7 +1516,37 @@ function motor(S, spolja) {
   return {
     pokreni, tacka, predaj, prekini,
     ponisti: c.ponisti, ponovi: c.ponovi, snimak: c.snimak, posle: c.posle,
-    izborKlik, biraSada, pocniProzor, dodeli, najblizi: c.najblizi,
+    izborKlik, biraSada, pocniProzor, dodeli, najblizi: c.najblizi, obrisiSloj: c.obrisiSloj,
+    /**
+     * F92: Ctrl+C (COPYCLIP) bez komande: zapis ostave za izabrane objekte (PODL.zapisOstave) ili null kad nista nije
+     * izabrano. Crtez se ne menja; upis u skladiste radi pozivalac.
+     */
+    uOstavu() {
+      if (S.kom) return null;
+      const ids = zivIzbor();
+      if (!ids.length) return null;
+      const d = PODL.zapisOstave(S, ids);
+      spolja.zapisi('ostava-kopija', { n: d.ent.length });
+      return d;
+    },
+    /**
+     * F92: Ctrl+V: objekti iz ostave (PODL.citajOstavu) ulaze u crtez kao kopije na iste koordinate (kao Paste to Original
+     * Coordinates), sa novim oznakama; sopstveni sloj koji ne postoji se pravi. Jedan U vraca sve (i slojeve). U ravnoj
+     * vezbi sve ide u pogled nacrt, inace kopija zadrzava pogled iz kog je kopirana. Vraca broj ubacenih objekata.
+     */
+    izOstave(d) {
+      if (!d || !d.ent || !d.ent.length) { spolja.poruka('Ostava je prazna: u drugom prozoru izaberi objekte i pritisni Ctrl+C.'); return 0; }
+      if (S.kom) prekini();
+      c.snimak(true);
+      const r = PODL.kopiraj(S, d.ent, d.slojevi, c.novId);
+      if (!(S.v && S.v.ravna)) r.ent.forEach((e, i) => { e.pogled = d.ent[i].pogled || S.pogled || 'nacrt'; });
+      S.ent.push(...r.ent);
+      S.izbor = r.ent.map((e) => e.id);
+      c.zabelezi('ostava-ubaci', { od: d.od, n: r.ent.length, ids: S.izbor.slice(), noviSlojevi: r.noviSlojevi });
+      if (r.noviSlojevi.length) c.slojeviPromenjeni();
+      spolja.poruka(`Ubačeno objekata: ${r.ent.length}${d.od ? ' iz ' + d.od : ''}, na iste koordinate. Izabrani su: pomeri ih sa M ili poništi sa U.${d.od && d.od !== S.vezba ? ' Crtež ' + d.od + ' se ne menja.' : ''}`);
+      return r.ent.length;
+    },
     /** Oznake objekata koje bi okvir do kursora sada izabrao (zivo isticanje dok se okvir vuce). */
     uProzoruSada(kursor) {
       const pr = prozor(kursor);

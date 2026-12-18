@@ -18,6 +18,8 @@ const RADNJE = Object.freeze({
   DIMSTYLE: 'Podešava stil kota: odmak od objekta, prepust, razmak i visinu teksta.',
   ZOOM: 'Prikazuje ceo crtež u prozoru (opcija Extents).',
   UNDO: 'Poništava poslednju izmenu crteža.',
+  ZADATAK1: 'Zadatak 2: kopira u crtež izabrane objekte iz tvog crteža iz Zadatka 1 (okvirom).',
+  LAYDEL: 'Briše sloj i sve objekte na njemu (posle potvrde).',
 });
 /** Opis radnje za komandu (tekst pitanja). */
 const radnja = (ime) => RADNJE[ime] || J.OPISI_ALATA[ime] || null;

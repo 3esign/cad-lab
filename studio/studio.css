@@ -135,6 +135,14 @@ body.traka-gore .donje .prekidaci { order: 3; padding-top: 3px; border-top: 1px 
 .slojevi-novi { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0; }
 .slojevi-novi input, .slojevi-novi select, #ltscale { background: var(--poz); border: 1px solid var(--ivica); border-radius: 6px; color: var(--tekst); padding: 4px 6px; }
 .slojevi-poruka.greska { color: var(--lose); }
+/* F91: brisanje sloja sa objektima trazi potvrdu u dijalogu (kao upozorenje u AutoCAD-u); podloga Zadatka 2 */
+.sloj-svojstva .natpis-en { font-size: 9px; line-height: 1.05; opacity: .72; font-weight: 400; }
+.slojevi-potvrda { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 6px 0; padding: 6px 8px; border: 1px solid var(--lose); border-radius: 6px; }
+.slojevi-potvrda[hidden] { display: none; }
+.podloga-red { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0 10px 8px; }
+.podloga-red[hidden] { display: none; }
+.dugme.malo[aria-pressed="true"] { outline: 2px solid #d9a5ff; }
+.podloga-red .dugme:not(.naglasak) { background: #fff; color: #1a1a1a; border-color: #b9b9ae; }   /* F92: svetao panel Zadatak: tamno dugme sa tamnim tekstom se nije videlo */
 /* F88: trening komandi */
 .dril-pitanje { display: flex; gap: 10px; align-items: baseline; margin: 10px 0 6px; }
 .dril-broj { color: var(--tiho); font-size: 13px; white-space: nowrap; }
@@ -472,8 +480,14 @@ a.dugme { text-decoration: none; display: inline-flex; align-items: center; colo
 .zag-napomena { margin: -2px 0 4px; }
 .stampa-staje { margin: 4px 0 0; color: var(--dobro); font-size: 13px; }
 .stampa-staje.lose { color: var(--lose); font-weight: 600; }
-.stampa-pregled-okvir { background: #3a4150; border-radius: 8px; padding: 10px; display: flex; justify-content: center; }
-.stampa-pregled svg { display: block; width: 100%; height: auto; box-shadow: 0 2px 10px rgba(0,0,0,.45); }
+/* F91: pregled kao Layout u AutoCAD-u 2025: siva podloga #8a8a8a, beo list sa senkom 3 px dole desno */
+.stampa-pregled-okvir { background: #8a8a8a; border-radius: 8px; padding: 10px; display: flex; justify-content: center; }
+.stampa-pregled svg { display: block; width: 100%; height: auto; box-shadow: 3px 3px 0 #757575; }
+.stampa-kvacica { white-space: nowrap; margin-right: 8px; display: inline-flex; align-items: center; gap: 5px; }
+.stampa-red .stampa-kvacica input { width: 16px; height: 16px; min-height: 0; padding: 0; margin: 0; flex: none; }
+.stampa-pomak { white-space: nowrap; margin-right: 6px; }
+.stampa-red .stampa-pomak input { width: 4.5em; min-height: 28px; padding: 2px 6px; }
+.stampa-red .stampa-pomak input:disabled, #stampaRazmera:disabled { opacity: .45; }
 .stampa-pregled { width: min(100%, 300px); }
 .stampa-pregled.polozeno { width: 100%; }
 .stampa-upozorenje { color: var(--zuto); font-size: 13px; border-left: 3px solid var(--zuto); padding: 4px 8px; margin: 12px 0; }

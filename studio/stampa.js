@@ -39,6 +39,8 @@ const OKVIR = Object.freeze({ levo: 20, desno: 10, gore: 10, dole: 10 });
 const TRAKA = 10, RAZMAK = 5;
 /** Kontrolna duz na listu, mm papira. */
 const KONTROLNA = 50;
+/** F91: granica oblasti stampe u pregledu (mm od ivice papira): okvir lista (10 i 20 mm) je unutar nje na svakom stampacu. */
+const OBLAST_STAMPE = 5;
 /** Razmere u listi (kao AutoCAD-ova lista, bez 1:4 i 1:8 kojih nema u ISO 5455). */
 const RAZMERE = Object.freeze([1, 2, 5, 10, 20, 50, 100]);
 const MM_PO_JEDINICI = Object.freeze({ mm: 1, cm: 10, m: 1000 });
@@ -117,6 +119,24 @@ function staje(ob, jedinica, n, orijentacija, saZaglavljem, format) {
   return poljaCrteza(orijentacija, saZaglavljem, format).some((q) => staneU(ob, k, q));
 }
 
+/**
+ * F91: Plot scale > Fit to paper (kao u AutoCAD-u): razmera 1:n u kojoj crtez (Extents) popunjava najveci deo lista
+ * koji mu pripada. n nije iz liste (npr. 1:137,42), zaokruzen navise na 0,01 da crtez sigurno staje.
+ * null kad je crtez prazan ili nema velicinu.
+ */
+function uklopi(ob, jedinica, orijentacija, saZaglavljem, format) {
+  if (!ob || !(ob.sirina > 0 || ob.visina > 0)) return null;
+  let kMax = 0;
+  for (const q of poljaCrteza(orijentacija, saZaglavljem, format)) {
+    const kx = ob.sirina > 0 ? (q.x1 - q.x0) / ob.sirina : Infinity, ky = ob.visina > 0 ? (q.y1 - q.y0) / ob.visina : Infinity;
+    kMax = Math.max(kMax, Math.min(kx, ky));
+  }
+  if (!(kMax > 0) || !Number.isFinite(kMax)) return null;
+  return Math.ceil(((MM_PO_JEDINICI[jedinica] || 1) / kMax) * 100 - 1e-9) / 100;
+}
+/** Razmera za natpis: 1:100 ili 1:137,42 (decimalni zarez). */
+const tekstRazmere = (n) => '1:' + String(+(+n).toFixed(2)).replace('.', ',');
+
 /** Najkrupnija razmera iz liste koja staje na list date orijentacije (null: ne staje ni u 1:100). */
 function najvecaRazmera(ob, jedinica, orijentacija, saZaglavljem, format) {
   return RAZMERE.find((n) => staje(ob, jedinica, n, orijentacija, saZaglavljem, format)) || null;
@@ -147,6 +167,8 @@ function stilStrane(orijentacija, format) {
  *   zaglavlje: polja zaglavlja ({polja:[{natpis, vrednost}]}, npr. core/dxf.js zaglavljeGeometrija sa platna) ili true
  *   za prazna polja; false/izostavljeno: list bez zaglavlja. Na listu se crta u svojoj stalnoj velicini (ZAGLAVLJE),
  *   ne u velicini sa platna, uz polje RAZMERA. oznaka: npr. "V20".
+ *   F91: pomak {x, y} (mm papira): Plot offset bez Center the plot; fit: razmera je iz Fit to paper (natpis);
+ *   pregled: granica oblasti stampe (samo u dijalogu, ne na papiru).
  * @returns {{svg:string, sirina:number, visina:number, staje:boolean, k:number, prazan:boolean, zaglavlje:object|null,
  *   mera:{sirina:number, visina:number}|null}}
  */
@@ -160,16 +182,23 @@ function list(o) {
   const polja = !o.zaglavlje ? null : [
     ...((o.zaglavlje.polja && o.zaglavlje.polja.length) ? o.zaglavlje.polja.map((p) => ({ natpis: p.natpis || p.oznaka || '', vrednost: p.vrednost || '' }))
       : POLJA_LISTA.map((natpis) => ({ natpis, vrednost: '' }))),
-    { natpis: 'RAZMERA', vrednost: '1:' + n },
+    { natpis: 'RAZMERA', vrednost: tekstRazmere(n) },
   ];
   const saZaglavljem = !!polja, ob = obuhvat(ent), k = mmNaPapiru(jedinica, n);
   // deo lista za crtez: prvi u koji crtez staje (iznad zaglavlja, pa levo od njega); ako ne staje nigde, prvi
   const kandidati = poljaCrteza(orijentacija, saZaglavljem, format);
   const polje = (ob && kandidati.find((q) => staneU(ob, k, q))) || kandidati[0];
-  // Center the plot: sredina obuhvata pada u sredinu polja crteza
-  const cx = ob ? (ob.minx + ob.maxx) / 2 : 0, cy = ob ? (ob.miny + ob.maxy) / 2 : 0;
-  const px = (polje.x0 + polje.x1) / 2, py = (polje.y0 + polje.y1) / 2;
-  const X = (x) => px + (x - cx) * k, Y = (y) => py - (y - cy) * k;
+  // Center the plot: sredina obuhvata pada u sredinu polja crteza. F91: bez centriranja Plot offset X, Y (mm papira)
+  // pomera donji levi ugao crteza od donjeg levog ugla polja crteza (u AutoCAD-u od ugla oblasti stampe)
+  const pomak = o.pomak && Number.isFinite(+o.pomak.x) && Number.isFinite(+o.pomak.y) ? { x: +o.pomak.x, y: +o.pomak.y } : null;
+  let X, Y;
+  if (pomak && ob) {
+    X = (x) => polje.x0 + pomak.x + (x - ob.minx) * k; Y = (y) => polje.y1 - pomak.y - (y - ob.miny) * k;
+  } else {
+    const cx = ob ? (ob.minx + ob.maxx) / 2 : 0, cy = ob ? (ob.miny + ob.maxy) / 2 : 0;
+    const px = (polje.x0 + polje.x1) / 2, py = (polje.y0 + polje.y1) / 2;
+    X = (x) => px + (x - cx) * k; Y = (y) => py - (y - cy) * k;
+  }
   const T = (p) => `${fmt(X(p.x))} ${fmt(Y(p.y))}`;
   const out = [];
   const sloj = (e) => (e.type === 'DIMENSION' ? 'KOTE' : DEBLJINE[e.layer] ? e.layer : 'VIDLJIVE');
@@ -231,7 +260,7 @@ function list(o) {
   const fx0 = OKVIR.levo, fy0 = OKVIR.gore, fx1 = papir.sirina - OKVIR.desno, fy1 = papir.visina - OKVIR.dole, ty = fy1 - TRAKA;
   const okvir = [`<rect class="okvir-lista" x="${fx0}" y="${fy0}" width="${fx1 - fx0}" height="${fy1 - fy0}" stroke-width="${DEBLJINE.OKVIR}"/>`,
     `<path d="M${fx0} ${ty} H${fx1}" stroke-width="${DEBLJINE.TRAKA}"/>`];
-  const opis = `${format} · Razmera 1:${n} · crtež u ${jedinica}${o.oznaka ? ' · ' + o.oznaka : ''}`;
+  const opis = `${format} · Razmera ${tekstRazmere(n)}${o.fit ? ' (Fit to paper)' : ''} · crtež u ${jedinica}${o.oznaka ? ' · ' + o.oznaka : ''}`;
   okvir.push(tekst(fx0 + 3, fy1 - 3.8, opis, 2.5, 0, 'start'));
   const kx1 = fx1 - 5, kx0 = kx1 - KONTROLNA, ky = fy1 - 4;
   const kockice = [];
@@ -264,8 +293,11 @@ function list(o) {
     + `<rect width="${papir.sirina}" height="${papir.visina}" fill="#fff"/>`
     + `<defs><clipPath id="poljeLista"><rect x="${fx0}" y="${fy0}" width="${fx1 - fx0}" height="${ty - fy0}"/></clipPath></defs>`
     + `<g fill="none" stroke="#000" stroke-linecap="butt" stroke-linejoin="miter">`
-    + `<g clip-path="url(#poljeLista)">${out.join('')}</g>${okvir.join('')}</g></svg>`;
-  return { svg, format, sirina: papir.sirina, visina: papir.visina, staje: staje(ob, jedinica, n, orijentacija, saZaglavljem, format), k, prazan: !ob, zaglavlje,
+    + `<g clip-path="url(#poljeLista)">${out.join('')}</g>${okvir.join('')}</g>`
+    // F91: samo u pregledu dijaloga, kao Layout u AutoCAD-u: isprekidana granica oblasti stampe (OBLAST_STAMPE od ivice)
+    + (o.pregled ? `<rect class="oblast-stampe" x="${OBLAST_STAMPE}" y="${OBLAST_STAMPE}" width="${papir.sirina - 2 * OBLAST_STAMPE}" height="${papir.visina - 2 * OBLAST_STAMPE}" fill="none" stroke="#6a6a6a" stroke-width="0.35" stroke-dasharray="2 1.5"/>` : '')
+    + '</svg>';
+  return { svg, format, sirina: papir.sirina, visina: papir.visina, staje: staje(ob, jedinica, n, orijentacija, saZaglavljem, format), k, n, pomak, prazan: !ob, zaglavlje,
     mera: ob ? { sirina: ob.sirina * k, visina: ob.visina * k } : null };
 }
 
@@ -275,4 +307,4 @@ function tekst(x, y, s, visina, ugao, sidro, klasa) {
   return `<text${klasa ? ` class="${klasa}"` : ''} x="${fmt(x)}" y="${fmt(y)}" font-family="${FONT}" font-size="${fmt(visina)}" text-anchor="${sidro}" fill="#000" stroke="none"${rot}>${bezXml(s)}</text>`;
 }
 
-module.exports = { PAPIR, FORMATI, formatLista, papirZa, OKVIR, TRAKA, RAZMAK, KONTROLNA, RAZMERE, MM_PO_JEDINICI, DEBLJINE, CRTICE, ZAGLAVLJE, mmNaPapiru, jedinicaPoMm, poljeCrteza, poljaCrteza, mestoZaglavlja, zaStampu, obuhvat, staje, najvecaRazmera, predlog, stilStrane, list };
+module.exports = { PAPIR, FORMATI, formatLista, papirZa, OKVIR, TRAKA, RAZMAK, KONTROLNA, OBLAST_STAMPE, RAZMERE, uklopi, tekstRazmere, MM_PO_JEDINICI, DEBLJINE, CRTICE, ZAGLAVLJE, mmNaPapiru, jedinicaPoMm, poljeCrteza, poljaCrteza, mestoZaglavlja, zaStampu, obuhvat, staje, najvecaRazmera, predlog, stilStrane, list };

@@ -42,6 +42,25 @@ const ZADACI = Object.freeze([
     komande: KOMANDE, prikaz: [-100, -700, 2800, 1300],
     poruka: 'Zadatak 1 · Vikendica, tri varijante: crtaš u cm, list A3 u 1:100, predaja do 14.12. u ponoć. Rad pregleda profesor; automatske ocene nema.',
   }),
+  /**
+   * F91: Zadatak 2. F92 (nalog 18.12.2026, Semirov odgovor studentkinji): "Radi se kao novi zadatak, tj. koristite gotovu
+   * osnovu iz prvog zadatka i nastavljate - na jednom A3 listu treba da se nadju osnove, preseci, izgledi"; pitanje je bilo
+   * "dva izgleda i dva preseka". List A3 je zadat; razmera 1:100 je preuzeta iz Zadatka 1 (pretpostavka, nije izgovorena).
+   * Rok nije zadat. Student gleda i kopira iz svog rada iz Zadatka 1 (V21), koji se pri tome nikad ne menja: Z1 (podloga)
+   * ili Zadatak 1 u drugom prozoru pa Ctrl+C / Ctrl+V. Jedinica je cm kao u Zadatku 1, da kopije staju bez preracunavanja.
+   */
+  Object.freeze({
+    id: 'V22', naziv: 'Zadatak 2 · Osnova iz Zadatka 1: osnova, 2 preseka i 2 izgleda na A3', slobodan: true, predaja: true, ravna: true,
+    jedinica: 'cm', razmeraZaglavlja: 10, nivo: 1, podloga: 'V21', list: 'A3', razmeraLista: 100,
+    cilj: 'Zadatak 2 radi se kao novi zadatak: uzmi gotovu osnovu iz Zadatka 1 (jednu od tri) i nastavi. Na jednom listu A3 u razmeri 1:100 treba da budu osnova, dva preseka i dva izgleda. '
+      + 'Osnovu ne crtaš ponovo, nego je kopiraš iz svog rada iz Zadatka 1, na jedan od dva načina: '
+      + '(1) dugme „Iz Zadatka 1“ (komanda Z1) pokaže tvoj crtež iz V21 kao podlogu, okvirom izabereš osnovu i ona se kopira u ovaj crtež; '
+      + '(2) dugme „Zadatak 1 u novom prozoru“ otvori V21 u drugom prozoru, pored ovog: tamo izabereš osnovu okvirom i pritisneš Ctrl+C, pa ovde Ctrl+V. '
+      + 'Kopija ide na iste koordinate, a crtež iz Zadatka 1 se pri tome ne menja. Crtaš u cm (zid od 8 m kucaš kao 800). '
+      + 'Predaja: Pošalji profesoru (crtež iz Studija) ili Predaj fajl iz svog CAD-a (PDF, DWG ili DXF). U Studiju: Štampa → A3 (bira se sama za ovaj zadatak).',
+    komande: KOMANDE, prikaz: [-100, -700, 2800, 1300],
+    poruka: 'Zadatak 2: osnova iz Zadatka 1, dva preseka i dva izgleda na jednom A3 u 1:100. Osnovu kopiraš dugmetom „Iz Zadatka 1“ ili iz Zadatka 1 u drugom prozoru (Ctrl+C, pa ovde Ctrl+V). Rok nije određen. Rad pregleda profesor; automatske ocene nema.',
+  }),
 ]);
 
 const nadjiSlobodan = (id) => [...SLOBODNI, ...ZADACI].find((v) => v.id === String(id || '').toUpperCase()) || null;

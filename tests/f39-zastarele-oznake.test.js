@@ -46,7 +46,7 @@ test('f39 motor: svaki snimak za U ima svoj upis crteza (posle), a upis i U idu 
   const snimaka = (kom.match(/\bc\.snimak\(\)/g) || []).length, upisa = (kom.match(/\bc\.posle\(/g) || []).length;
   assert.ok(snimaka > 0 && snimaka === upisa, `c.snimak() ${snimaka} = c.posle( ${upisa}`);
   assert.ok(kom.includes('posle(opis, podaci) { spolja.sacuvaj(); spolja.zapisi(opis, podaci); }'));
-  assert.match(kom, /ponisti\(\) \{[\s\S]{0,260}spolja\.sacuvaj\(\);/);
+  assert.match(kom, /ponisti\(\) \{[\s\S]{0,420}spolja\.sacuvaj\(\);/);
 });
 
 test('f39 zicanje: Studio brise oznake na izmenu crteza, kartica dobija obavestenje, samoproba to proverava', () => {

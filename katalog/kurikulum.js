@@ -25,13 +25,13 @@ const NEDELJE = Object.freeze([
   {
     n: 1, tema: 'Prostor, preciznost i prve izmene',
     ishod: 'Student crta tacno po merama (koordinate, ORTHO, OSNAP), nevidljivu ivicu stavlja na njen sloj i cita tri pogleda kvadra.',
-    uvodi: ['LINE', 'PLINE', 'RECTANG', 'ORTHO', 'OSNAP', 'ZOOM', 'ERASE', 'UNDO', 'REDO', 'OFFSET', 'TRIM', 'LAYER', 'LINETYPE'],
+    uvodi: ['LINE', 'PLINE', 'RECTANG', 'ORTHO', 'OSNAP', 'ZOOM', 'ERASE', 'UNDO', 'REDO', 'OFFSET', 'TRIM', 'LAYER', 'LAYDEL', 'LINETYPE'],
     samoAutocad: ['UNITS', 'interfejs i radni prostor', 'cuvanje .dwg i izvoz .dxf'],
   },
   {
     n: 2, tema: 'Izmene i ponavljanje',
     ishod: 'Student gradi simetrican i ponovljen oblik izmenom postojecih linija umesto crtanja iz pocetka.',
-    uvodi: ['MOVE', 'COPY', 'MIRROR', 'ARRAY', 'FILLET', 'CHAMFER', 'EXPLODE'],
+    uvodi: ['MOVE', 'COPY', 'MIRROR', 'ARRAY', 'FILLET', 'CHAMFER', 'EXPLODE', 'ZADATAK1'],
     samoAutocad: ['ROTATE', 'EXTEND'],
   },
   {

@@ -22,9 +22,11 @@ test('prazan crtez + izabran fajl: Pošalji profesoru salje fajl (posaljiPrilog)
   assert.ok(p.indexOf('SL.posalji(') > iPrazan, 'prazan crtez se i dalje nikad ne salje kao crtez');
 });
 
-test('V21 propisuje 1:100; ostale vezbe nemaju propisanu razmeru lista', () => {
+// F92 (nalog 18.12.2026): Zadatak 2 (V22) je na istom A3 u 1:100 kao Zadatak 1, pa i on propisuje razmeru.
+test('V21 i V22 propisuju 1:100; ostale vezbe nemaju propisanu razmeru lista', () => {
   assert.equal(nadjiSlobodan('V21').razmeraLista, 100);
-  assert.deepEqual([...SLOBODNI, ...ZADACI].filter((v) => v.razmeraLista).map((v) => v.id), ['V21']);
+  assert.equal(nadjiSlobodan('V22').razmeraLista, 100);
+  assert.deepEqual([...SLOBODNI, ...ZADACI].filter((v) => v.razmeraLista).map((v) => v.id), ['V21', 'V22']);
 });
 
 test('kompaktne osnove (cm): opsti predlog daje 1:50, a 1:100 staje na A3 (kao 4 od 33 predatih V21)', () => {

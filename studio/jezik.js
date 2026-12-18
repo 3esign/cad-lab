@@ -114,7 +114,7 @@ const OPISI_UI = Object.freeze({
   'tab:napomene': ['Annotation · Napomene', 'Tekst i kote: linearna, poluprečnik i prečnik.'],
   'tab:ose': ['Centerlines · Osne linije', 'Oznaka centra kruga i osa između dve paralelne ivice.'],
   'tab:slojevi': ['Layers · Slojevi', 'Sloj na kome crtaš: vidljive ivice, nevidljive ivice, ose ili tvoj sloj (Layer Properties, LA).'],
-  btnSlojevi: ['Layer Properties (LA)', 'Lista slojeva kao u AutoCAD-u: nov sloj, boja, tip linije, debljina, uključi, zaključaj, LTSCALE.'],
+  btnSlojevi: ['Layer Properties · Svojstva lejera (LA)', 'Lista slojeva kao u AutoCAD-u: nov sloj, brisanje sloja, boja, tip linije, debljina, uključi, zaključaj, LTSCALE.'],
   tekuciSloj: ['Tekući sloj', 'Sloj na koji ide novo crtanje. Dok su objekti izabrani, izbor ih prebacuje na taj sloj.'],
   btnAlati: ['Alati: Učenje ili Svi', 'Učenje: na traci su samo komande uvedene do ove vežbe, nove su označene. Svi: cela traka. Kucati se može svaka komanda.'],
   trakaAlati: ['Učenje ili Svi alati', 'Učenje: na traci su samo komande uvedene do ove vežbe, nove imaju žutu tačku. Svi: cela traka. Kucati se može svaka komanda.'],

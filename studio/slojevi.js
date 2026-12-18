@@ -92,15 +92,28 @@ function izmeni(S, ime, d) {
   }
   return { sloj: sloj(S, ime) };
 }
-/** Brisanje sopstvenog sloja bez objekata (kao PURGE/Delete Layer u AutoCAD-u). */
-function obrisi(S, ime, ent) {
-  if (OSNOVNI[ime]) return { greska: `${ime} je sloj vežbe i ne briše se.` };
-  if (!sl(S).korisnicki[ime]) return { greska: `Nema sloja ${ime}.` };
-  if (S.sloj === ime) return { greska: `${ime} je tekući sloj: prvo izaberi drugi.` };
-  const n = (ent || []).filter((e) => e && e.layer === ime).length;
-  if (n) return { greska: `Na sloju ${ime} ima objekata: ${n}. Prebaci ih ili obriši, pa obriši sloj.` };
+/**
+ * F91: da li se sloj sme obrisati (Layer Properties > Delete i LAYDEL u AutoCAD-u). Ne briše se: sloj vežbe i
+ * napomena (VIDLJIVE, NEVIDLJIVE, OSE, KOTE, TEKST, SRAFURA: po njima Studio ocenjuje i bira sloj), tekući sloj, sloj
+ * koji ne postoji, zaključan sloj sa objektima. Sloj sa objektima se briše samo uz saObjektima (LAYDEL: briše i objekte).
+ * Vraca { ok: true, ids } (ids = objekti sloja) ili { greska, kod, objekata? }; S i ent se ne menjaju.
+ */
+function proveriBrisanje(S, ime, ent, opc) {
+  const o = opc || {};
+  if (OSNOVNI[ime]) return { kod: 'ZASTICEN', greska: `${ime} je sloj ${OSNOVNI[ime].vezba ? 'vežbe' : 'napomena'} i ne briše se (Layer 0 i slojevi koje Studio sam koristi se ne brišu, kao u AutoCAD-u).` };
+  if (!sl(S).korisnicki[ime]) return { kod: 'NEMA', greska: `Nema sloja ${ime}.` };
+  if (S.sloj === ime) return { kod: 'TEKUCI', greska: `${ime} je tekući sloj (Current): prvo izaberi drugi sloj kao tekući.` };
+  const ids = (ent || []).filter((e) => e && e.layer === ime).map((e) => e.id);
+  if (ids.length && sl(S).stanje[ime] && sl(S).stanje[ime].lock) return { kod: 'ZAKLJUCAN', greska: `Sloj ${ime} je zaključan (Lock) i ima objekata: ${ids.length}. Otključaj ga, pa ga obriši.`, objekata: ids.length };
+  if (ids.length && !o.saObjektima) return { kod: 'IMA_OBJEKATA', greska: `Na sloju ${ime} ima objekata: ${ids.length}. Prebaci ih ili obriši, pa obriši sloj.`, objekata: ids.length };
+  return { ok: true, ids };
+}
+/** Brisanje sopstvenog sloja (kao PURGE/Delete Layer u AutoCAD-u); uz saObjektima i objekata sloja (LAYDEL): ids ih navodi, brise ih pozivalac. */
+function obrisi(S, ime, ent, opc) {
+  const p = proveriBrisanje(S, ime, ent, opc);
+  if (!p.ok) return p;
   delete sl(S).korisnicki[ime]; delete sl(S).stanje[ime];
-  return { ok: true };
+  return p;
 }
 
 /** Sloj vezbe po kome se objekat sa sopstvenog sloja ocenjuje (tip linije sloja, kao predaja/acad.js). */
@@ -133,4 +146,4 @@ function crticePx(tip, lts, pxPoMm) {
   return t.obrazac.map((x) => Math.max(Math.abs(x) * k, x === 0 || Math.abs(x) * k < 1.2 ? 1.2 : 0));
 }
 
-module.exports = { TIPOVI, BOJE, DEBLJINE, OSNOVNI, prazno, procitaj, ispravnoIme, kljucImena, sloj, svi, vidljiv, zakljucan, novi, izmeni, obrisi, slojZaOcenu, razlozi, zaOcenu, zaDxf, ltscale, crticePx };
+module.exports = { TIPOVI, BOJE, DEBLJINE, OSNOVNI, prazno, procitaj, ispravnoIme, kljucImena, sloj, svi, vidljiv, zakljucan, novi, izmeni, proveriBrisanje, obrisi, slojZaOcenu, razlozi, zaOcenu, zaDxf, ltscale, crticePx };
