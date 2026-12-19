@@ -7,7 +7,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2314181f'/%3E%3Cpath d='M7 25V11h10v6h8v8z' fill='none' stroke='%234fb3ff' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E">
 <meta name="theme-color" content="#14181f">
 <title>Ulaz · cad-lab studio</title>
-<link rel="stylesheet" href="studio.css?v=5d404bcae6">
+<link rel="stylesheet" href="studio.css?v=ef6c5a46bc">
 <style>
   html, body { overflow: auto; height: auto; min-height: 100%; }
   body { display: block; }
@@ -40,6 +40,10 @@
   .zadatak1 h2 { color: var(--zuto); }
   .zadatak1 ul, .zadatak1 ol { margin: 6px 0 0; padding-left: 22px; font-size: 14px; }
   .zadatak1 li { margin: 0 0 5px; }
+  .zadatak2 { border-color: var(--dobro); }
+  .zadatak2 h2 { color: var(--dobro); }
+  .zadatak2 ul, .zadatak2 ol { margin: 6px 0 0; padding-left: 22px; font-size: 14px; }
+  .zadatak2 li { margin: 0 0 5px; }
 </style>
 </head>
 <body>
@@ -51,6 +55,20 @@
     <a id="btnUputstvo" class="dugme" href="uputstvo.html">Uputstvo: kako se koristi Studio</a>
     <a id="btnLekcije" class="dugme" href="lekcije.html">Lekcije: jedinice, razmera, štampa</a>
   </div>
+
+  <!-- F96: Zadatak 2 (V22) -->
+  <section id="zadatak2" class="karta zadatak2" aria-labelledby="zadatak2Naslov">
+    <h2 id="zadatak2Naslov">Zadatak 2 · Osnova, dva preseka i dva izgleda</h2>
+    <ul>
+      <li>Jedna od tri osnove iz Zadatka 1, dva preseka i dva izgleda, jedan pored drugog na listu A3 u razmeri 1:100. Rok javlja profesor.</li>
+      <li>Osnovu ne crtaš ponovo: u Zadatku 2 dugme <b>Iz Zadatka 1</b> je kopira na iste koordinate.</li>
+      <li>Zadatak 1 je na drugom uređaju? Upiši isti indeks, pa <b>Vrati sa servera</b> (ako si ga poslao iz Studija) ili <b>Vrati iz .cadpack</b>.</li>
+      <li>Predaja: <b>Predaja → Pošalji profesoru</b>, ili fajl iz AutoCAD-a (DWG, DXF, PDF): <b>Predaja → Fajl iz svog CAD-a</b>.</li>
+    </ul>
+    <div class="red">
+      <a id="z2Otvori" class="dugme naglasak" href="./?vezba=V22">Otvori Zadatak 2 u Studiju</a>
+    </div>
+  </section>
 
   <section id="zadatak1" class="karta zadatak1" aria-labelledby="zadatak1Naslov">
     <h2 id="zadatak1Naslov">Zadatak 1 · Vikendica: tri osnove</h2>
@@ -128,7 +146,7 @@
 
   <p class="sitno">Šta se šalje: tim, indeks i, kad klikneš „Pošalji profesoru“, tvoj crtež sa dnevnikom poteza. Ništa se ne šalje dok ne klikneš. QR kod tima se ne čuva: u ovom pregledaču ostaje samo znak prijave, pa se na zajedničkom računaru posle rada odjavi.</p>
 </main>
-<script src="cadlab.bundle.js?v=5d404bcae6"></script>
-<script src="ulaz.js?v=5d404bcae6"></script>
+<script src="cadlab.bundle.js?v=ef6c5a46bc"></script>
+<script src="ulaz.js?v=ef6c5a46bc"></script>
 </body>
 </html>

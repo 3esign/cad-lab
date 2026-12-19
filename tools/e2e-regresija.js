@@ -29,7 +29,7 @@ if (!EDGE) { console.error('Nema Edge/Chrome; postavi CADLAB_BROWSER'); process.
 const STUDIO = pathToFileURL(path.join(PROJEKAT, 'studio', 'index.html')).href;
 
 // ---------------------------------------------------------------- staticke brane
-const DIJALOZI = ['dnevnik', 'dril', 'kako', 'psvt', 'server', 'slojevi', 'stampa', 'uputstva', 'uvecanje', 'zaglavlje', 'zadatak1'];
+const DIJALOZI = ['dnevnik', 'dril', 'kako', 'psvt', 'server', 'slojevi', 'stampa', 'uputstva', 'uvecanje', 'zaglavlje', 'zadatak1', 'zadatak2'];
 const staticki = [];
 const sok = (ime, tvrdnja, dokaz) => staticki.push({ ime, ok: !!tvrdnja, dokaz: String(dokaz).slice(0, 220) });
 {
@@ -45,11 +45,11 @@ const sok = (ime, tvrdnja, dokaz) => staticki.push({ ime, ok: !!tvrdnja, dokaz: 
   const guard = gi >= 0 ? appJs.slice(gi, gi + 1500) : '';
   const pokriveni = DIJALOZI.filter((d) => guard.includes(`$('${d}Dlg').open`));
   const genericka = guard.includes('dialog[open]');
-  sok('SB2 (P2) cuvar pokriva svih 11 dijaloga (ili dialog[open])', genericka || pokriveni.length === DIJALOZI.length,
-    genericka ? 'genericka grana dialog[open]' : 'cuvar pokriva ' + pokriveni.length + '/11: ' + pokriveni.join(','));
+  sok('SB2 (P2) cuvar pokriva svih 12 dijaloga (ili dialog[open])', genericka || pokriveni.length === DIJALOZI.length,
+    genericka ? 'genericka grana dialog[open]' : 'cuvar pokriva ' + pokriveni.length + '/12: ' + pokriveni.join(','));
 
   const br = (indexHtml.match(/<dialog\b/g) || []).length;
-  sok('SB3 (kontrola) index.html ima 11 statickih <dialog>', br === 11, 'nadjeno ' + br);
+  sok('SB3 (kontrola) index.html ima 12 statickih <dialog> (F96: + zadatak2)', br === 12, 'nadjeno ' + br);
 }
 
 // ---------------------------------------------------------------- wrapper (3 scenarija u jednom Edge procesu)
@@ -151,6 +151,7 @@ const WRAP_JS = `
         ['psvt',      'btnPsvt',       'zatvoriPsvt'],
         ['uputstva',  'btnUputstva',   'zatvoriUputstva'],
         ['zadatak1',  'btnZadatak1',   'zatvoriZadatak1'],
+        ['zadatak2',  'btnZadatak2',   'zatvoriZadatak2'],
         ['server',    'podlogaServer', 'zatvoriServer'],
       ];
 

@@ -86,11 +86,11 @@ test('K13-5/6/7 (N62+N63+P1): touch 8 px prag za pomereno + mrtva pinch gesta be
   assert.ok(app.includes('if (ev.type === \'pointerup\' && bio && !bioPovucen)'), 'kraj() proverava !bioPovucen');
 });
 
-test('K13-8 (P2): keydown cuvar pokriva svih 11 dijaloga putem dialog[open]', () => {
+test('K13-8 (P2): keydown cuvar pokriva svih 12 dijaloga (F96: + zadatak2) putem dialog[open]', () => {
   const app = procitaj('studio/app.js');
   const html = procitaj('studio/index.html');
   const br = (html.match(/<dialog\b/g) || []).length;
-  assert.equal(br, 11, 'kontrola broja statickih <dialog> elemenata u studio/index.html');
+  assert.equal(br, 12, 'kontrola broja statickih <dialog> elemenata u studio/index.html');
   const i0 = app.indexOf("document.addEventListener('keydown'");
   const i = app.indexOf("document.addEventListener('keydown'", i0 + 1);
   assert.ok(i > 0);

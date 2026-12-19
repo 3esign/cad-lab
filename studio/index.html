@@ -7,7 +7,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2314181f'/%3E%3Cpath d='M7 25V11h10v6h8v8z' fill='none' stroke='%234fb3ff' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E">
 <meta name="theme-color" content="#14181f">
 <title>cad-lab studio · tri projekcije</title>
-<link rel="stylesheet" href="studio.css?v=5d404bcae6">
+<link rel="stylesheet" href="studio.css?v=ef6c5a46bc">
 </head>
 <body class="studio">
 <noscript><p style="padding:16px">cad-lab studio radi samo sa uključenim JavaScript-om. Uključi ga u podešavanjima pregledača, pa osveži stranicu.</p></noscript>
@@ -17,6 +17,7 @@
   <strong class="logo">cad-lab</strong>
   <label class="polje" title="Broj/godina, npr. 125/26. Od indeksa zavise mere zadatka.">Indeks <input id="indeks" value="primer" autocomplete="off" spellcheck="false" size="10" placeholder="125/26"></label>
   <button id="btnZadatak1" class="dugme zadatak1" title="Zadatak 1 · Vikendica, tri osnove: rok ponedeljak 14.12.2026. u ponoć. Šta se crta i kako se predaje.">Zadatak 1</button>
+  <button id="btnZadatak2" class="dugme zadatak2" title="Zadatak 2 · osnova iz Zadatka 1, dva preseka i dva izgleda na A3 u 1:100. Šta se crta, kako se kopira iz Zadatka 1 i kako se predaje.">Zadatak 2</button>
   <label class="polje polje-vezba">Vežba <select id="vezba"></select></label>
   <button id="mobiIndeks" class="mobi-samo mobi-indeks" type="button">Indeks: primer</button>
   <button id="btnZadatak" class="dugme" aria-pressed="true">Zadatak</button>
@@ -391,6 +392,31 @@
   </div>
 </dialog>
 
+<!-- F96: jasno dugme Zadatak 2 (V22): sta se crta, kopiranje iz Zadatka 1, vracanje izgubljenog Zadatka 1, predaja -->
+<dialog id="zadatak2Dlg" class="dlg" aria-labelledby="zadatak2Naslov">
+  <h2 id="zadatak2Naslov">Zadatak 2 · Osnova, dva preseka i dva izgleda</h2>
+  <p class="zadatak2-rok"><b>Rok javlja profesor.</b> Radi se na osnovi iz tvog Zadatka 1.</p>
+  <ul class="kako-lista">
+    <li><b>Šta crtaš:</b> uzmi jednu od tri osnove iz Zadatka 1 i na jednom listu A3 u razmeri 1:100 nacrtaj osnovu, dva preseka i dva izgleda.</li>
+    <li><b>Prikazi se ne biraju posebno:</b> kao u AutoCAD-u, osnovu, preseke i izglede crtaš jedan pored drugog na istom listu.</li>
+    <li><b>Osnovu ne crtaš ponovo:</b> u panelu Zadatak klikni <b>Iz Zadatka 1</b>, okvirom izaberi osnovu i ona se kopira na iste koordinate. Drugi način: <b>Zadatak 1 u novom prozoru</b>, tamo Ctrl+C, pa ovde Ctrl+V. Zadatak 1 se pri tome ne menja.</li>
+    <li><b>Zadatak 1 nije na ovom uređaju</b> (drugi računar, tuđi laptop)? Upiši isti indeks kao u Zadatku 1. Ako si ga poslao iz Studija: <b>Vrati sa servera</b> i prijava QR kodom tima. Ako imaš njegov paket: <b>Vrati iz .cadpack</b>.</li>
+  </ul>
+  <h3>Kako se predaje</h3>
+  <ol class="kako-lista">
+    <li><b>Prijavi se QR kodom svog tima</b> i upiši indeks (dugme <b>Prijava</b>). Bez prijave predaja ne stiže profesoru.</li>
+    <li><b>Crtaš u Studiju:</b> klikni <b>Crtaj Zadatak 2</b>. Crta se u centimetrima: zid od 8 m kucaš kao <code>800</code>. Kad završiš: <b>Predaja → Pošalji profesoru</b> i sačekaj „✓ Primljeno“.</li>
+    <li><b>Crtaš u AutoCAD-u:</b> sačuvaj rad kao DWG, DXF ili PDF. Klikni <b>Predaj fajl iz AutoCAD-a</b>, pa u delu <b>Fajl iz svog CAD-a</b> izaberi fajl i klikni <b>Pošalji fajl profesoru</b>.</li>
+    <li>Možeš slati više puta; važi poslednja predaja. Rad pregleda profesor; dugme Proveri ovaj zadatak ne ocenjuje.</li>
+  </ol>
+  <div class="dlg-dugmad">
+    <button id="z2Crtaj" class="dugme naglasak">Crtaj Zadatak 2</button>
+    <button id="z2Fajl" class="dugme">Predaj fajl iz AutoCAD-a</button>
+    <a id="z2Prijava" class="dugme" href="ulaz.html?vezba=V22">Prijava QR kodom</a>
+    <button id="zatvoriZadatak2" class="dugme">Zatvori</button>
+  </div>
+</dialog>
+
 <dialog id="slojeviDlg" class="dlg slojevi-dlg" aria-labelledby="slojeviNaslov">
   <h2 id="slojeviNaslov">Layer Properties · Svojstva lejera <span class="en-oznaka">LAYER (LA)</span></h2>
   <p class="sitno">Kao u AutoCAD-u: tekući sloj (Current), uključi i isključi (On), zaključaj (Lock), boja, tip linije i debljina; <b>Delete · Obriši</b> briše tvoj sloj (<code>LAYDEL</code> iz komandne linije briše i objekte na njemu; <b>U</b> vraća). Slojevi vežbe (Vidljive, Nevidljive, Ose) imaju zadat tip linije, jer po njima <b>Proveri</b> ocenjuje, pa se ne brišu, kao ni tekući sloj. Tvoj sloj se ocenjuje po tipu linije: HIDDEN i DASHED su nevidljive ivice, CENTER su ose, ostalo vidljive.</p>
@@ -487,7 +513,7 @@
 </dialog>
 
 <div id="listZaStampu" class="list-za-stampu" aria-hidden="true"></div>
-<script src="cadlab.bundle.js?v=5d404bcae6"></script>
-<script src="app.js?v=5d404bcae6"></script>
+<script src="cadlab.bundle.js?v=ef6c5a46bc"></script>
+<script src="app.js?v=ef6c5a46bc"></script>
 </body>
 </html>

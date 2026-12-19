@@ -1838,6 +1838,15 @@
   $('z1Crtaj').onclick = () => { naZadatak1(); $('zadatak1Dlg').close(); };
   $('z1Fajl').onclick = () => { naZadatak1(); $('zadatak1Dlg').close(); $('btnDnevnik').click(); };
   $('zatvoriZadatak1').onclick = () => $('zadatak1Dlg').close();
+  // F96: Zadatak 2 (V22): isto kao Zadatak 1, jasno dugme na traci umesto samo izbora vezbe
+  const naZadatak2 = () => { if (S.vezba !== 'V22') { selV.value = 'V22'; selV.dispatchEvent(new Event('change')); } };
+  $('btnZadatak2').onclick = () => {
+    $('z2Prijava').href = 'ulaz.html?' + (S.indeks && S.indeks !== 'primer' ? 'indeks=' + encodeURIComponent(S.indeks.trim()) + '&' : '') + 'vezba=V22';
+    $('zadatak2Dlg').showModal();
+  };
+  $('z2Crtaj').onclick = () => { naZadatak2(); $('zadatak2Dlg').close(); };
+  $('z2Fajl').onclick = () => { naZadatak2(); $('zadatak2Dlg').close(); $('btnDnevnik').click(); };
+  $('zatvoriZadatak2').onclick = () => $('zadatak2Dlg').close();
   $('zatvoriKako').onclick = () => $('kakoDlg').close();
   $('btnUputstva').onclick = () => $('uputstvaDlg').showModal();
   $('zatvoriUputstva').onclick = () => $('uputstvaDlg').close();
