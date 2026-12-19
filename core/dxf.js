@@ -315,15 +315,22 @@ function zaglavljeZa(z, entities) {
 
 /** Donji levi ugao zaglavlja: 15 mm ispod najnize tacke crteza, poravnato sa levom ivicom (prazan crtez: 0, -visina). */
 function ispodCrteza(entities, h, razmak = 15) {
-  const xs = [], ys = [];
-  const dodaj = (p, r = 0) => { if (p && Number.isFinite(p.x) && Number.isFinite(p.y)) { xs.push(p.x - r); ys.push(p.y - r); } };
+  let minX = Infinity, minY = Infinity;
+  const dodaj = (p, r = 0) => {
+    if (!p) return;
+    const x = p.x - r, y = p.y - r;
+    if (Number.isFinite(x) && Number.isFinite(y)) {
+      if (x < minX) minX = x;
+      if (y < minY) minY = y;
+    }
+  };
   for (const e of entities || []) {
     if (e.center) dodaj(e.center, e.r || 0);
     for (const k of ['p1', 'p2']) dodaj(e[k]);
     for (const v of e.vertices || []) dodaj(v);
     if (e.kota) for (const k of ['d13', 'd14', 'd15']) dodaj(e.kota[k]);
   }
-  return xs.length ? { x: Math.min(...xs), y: Math.min(...ys) - razmak - h } : { x: 0, y: -h };
+  return Number.isFinite(minX) ? { x: minX, y: minY - razmak - h } : { x: 0, y: -h };
 }
 
 function toText(pairs) {

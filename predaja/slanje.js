@@ -183,6 +183,29 @@ async function ja(fetchFn, api, token) {
   return odgovor(r);
 }
 
+/** F94: GET /api/cad/paket/<broj> -> tekst SOPSTVENOG .cadpack paketa (vracanje crteza u Studio sa servera).
+ *  Tudji ili nepostojeci broj: greska NEMA_PAKETA; istekla prijava: NEVAZECA_PRIJAVA. */
+async function paket(fetchFn, api, token, broj) {
+  const r = await mreza(fetchFn, api + '/api/cad/paket/' + encodeURIComponent(String(broj)), { headers: { Authorization: 'Bearer ' + token } });
+  if (r.ok) return r.text();
+  return odgovor(r);
+}
+
+/** F94: predaje sa /api/cad/ja koje mogu da se vrate u Studio za vezbu (ili sve kad vezba nije data), najnovije prve. */
+function paketiZaVracanje(predaje, vezba) {
+  return (Array.isArray(predaje) ? predaje : [])
+    .filter((p) => p && Number.isInteger(p.broj) && (!vezba || p.vezba === vezba))
+    .sort((a, b) => String(b.vreme || '').localeCompare(String(a.vreme || '')) || b.broj - a.broj);
+}
+
+/** F94: kratak opis predaje u spisku „Moji radovi sa servera“: „V21 · br. 269 · 14.12. u 21:25“. */
+function opisPredaje(p) {
+  const d = new Date(p.vreme);
+  const dva = (n) => String(n).padStart(2, '0');
+  const kad = isNaN(d) ? String(p.vreme || '') : `${dva(d.getDate())}.${dva(d.getMonth() + 1)}. u ${dva(d.getHours())}:${dva(d.getMinutes())}`;
+  return `${p.vezba} · br. ${p.broj} · ${kad}` + (p.kasno === true ? ' · posle roka' : '');
+}
+
 /** Kratak tekst potvrde za studenta. */
 function tekstPotvrde(p) {
   const d = new Date(p.vreme);
@@ -194,4 +217,4 @@ function tekstPotvrde(p) {
     (p.u_timu === false ? ' · indeks nije na spisku tima, profesor će proveriti' : '');
 }
 
-module.exports = { ENDPOINT_URL, KLJUC_PRIJAVE, KLJUC_POTVRDA, KLJUC_REDA, KLJUC_ODBIJENO, MAKS_ODBIJENIH, zadrziOdbijeno, ROK_MS, ROK_ADRESE_MS, izvuciQr, cistaAdresa, kljucIndeksa, kljucStudenta, istiStudent, indeksIzKljucaReda, stavkeStudenta, kljuceviStudenta, adresaServera, mreza, privremena, porukaCekanja, porukaIsteklePrijave, ulaz, posalji, posaljiRed, ja, tekstPotvrde };
+module.exports = { ENDPOINT_URL, KLJUC_PRIJAVE, KLJUC_POTVRDA, KLJUC_REDA, KLJUC_ODBIJENO, MAKS_ODBIJENIH, zadrziOdbijeno, ROK_MS, ROK_ADRESE_MS, izvuciQr, cistaAdresa, kljucIndeksa, kljucStudenta, istiStudent, indeksIzKljucaReda, stavkeStudenta, kljuceviStudenta, adresaServera, mreza, privremena, porukaCekanja, porukaIsteklePrijave, ulaz, posalji, posaljiRed, ja, paket, paketiZaVracanje, opisPredaje, tekstPotvrde };

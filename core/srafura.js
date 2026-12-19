@@ -271,7 +271,14 @@ function linijeUzorka(h) {
     const nazad = (z) => ({ x: z.x * c - z.y * s, y: z.x * s + z.y * c });
     const ivice = iviceOd((h.petlje || []).map((pe) => pe.map(rot)));
     if (!ivice.length) continue;
-    const ys = ivice.flat().map((z) => z.y), y0 = Math.min(...ys), y1 = Math.max(...ys), d = fam.razmak * skala;
+    let y0 = Infinity, y1 = -Infinity;
+    for (const [a, b] of ivice) {
+      if (a.y < y0) y0 = a.y;
+      if (a.y > y1) y1 = a.y;
+      if (b.y < y0) y0 = b.y;
+      if (b.y > y1) y1 = b.y;
+    }
+    const d = fam.razmak * skala;
     const k0 = Math.ceil(y0 / d), k1 = Math.floor(y1 / d);
     if (k1 - k0 > MAX_LINIJA) return { duzi: [], greska: `Uzorak je pregust (${k1 - k0} linija): povećaj skalu.` };
     for (let k = k0; k <= k1; k++) {

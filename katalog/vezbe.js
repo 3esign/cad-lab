@@ -24,7 +24,7 @@ const VEZBE = [
   },
   {
     id: 'V03', nivo: 1, naziv: 'Stepenik pozadi',
-    cilj: 'Prva nevidljiva ivica: sloj NEVIDLJIVE sa tipom linije HIDDEN u prednjem izgledu.',
+    cilj: 'Prva nevidljiva ivica u prednjem izgledu: sloj NEVIDLJIVE sa tipom linije HIDDEN.',
     komande: ['LAYER', 'LINETYPE', 'LINE'],
     parametri: { a: [40, 80, 5], b: [15, 30, 5], c: [15, 30, 5], d: [10, 25, 5], e: [10, 25, 5] },
     telo: { dx: ['a'], dy: ['b', 'c'], dz: ['d', 'e'], slojevi: [['#', '#'], ['#', '.']] },

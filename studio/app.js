@@ -165,7 +165,9 @@
     $('podlogaPrikazi').setAttribute('aria-pressed', S.podlogaVidi ? 'true' : 'false');
     $('podlogaStanje').textContent = S.podloga && S.podloga.length
       ? `Crtež iz Zadatka 1: ${S.podloga.length} objekata (samo gledanje).`
-      : 'Nema crteža iz Zadatka 1 pod ovim indeksom u ovom pregledaču. Otvori Zadatak 1 (V21) pod istim indeksom.';
+      : 'Nema crteža iz Zadatka 1 pod ovim indeksom u ovom pregledaču. Otvori Zadatak 1 (V21) pod istim indeksom ili ga vrati: „Vrati sa servera“ (crtež koji si poslao profesoru) ili iz svog .cadpack paketa.';
+    $('podlogaPaket').hidden = !!(S.podloga && S.podloga.length);   // F93: crtez Zadatka 1 nestao iz pregledaca
+    $('podlogaServer').hidden = $('podlogaPaket').hidden;            // F94: ili ga vrati sa servera (svoja predaja)
   }
   function postaviPodlogu(vidi) {
     if (!(S.v && S.v.podloga)) return;
@@ -193,6 +195,77 @@
     return w;
   }
   $('podlogaProzor').addEventListener('click', otvoriPodloguUProzoru);
+  /**
+   * F93: Otvori .cadpack — crtez iz paketa nazad u Studio, kao OPEN u AutoCAD-u (studio/otvori-paket.js). Za studenta
+   * koji je izgubio crtez u pregledacu (drugi racunar, obrisano skladiste): paket preuzet dugmetom „Preuzmi .cadpack“ ili
+   * dobijen od profesora. Crtez ide pod indeks i vezbu iz paketa. Paket Zadatka 1 otvoren u Zadatku 2 postaje podloga
+   * (Iz Zadatka 1, Ctrl+C / Ctrl+V); paket ovog zadatka zamenjuje crtez (U vraca); paket druge vezbe otvara tu vezbu.
+   * Postojeci crtez se zamenjuje tek posle potvrde i cuva se kao rezerva. Dnevnik dobija red „paket-otvoren“ (profesor vidi).
+   */
+  const OP = R('studio/otvori-paket.js');
+  const KLJUC_REZERVE = 'cadlab.rezerva';
+  function procitajSacuvan(k) { try { const d = JSON.parse(localStorage.getItem(k) || 'null'); return d && Array.isArray(d.ent) ? d : null; } catch (_) { return null; } }
+  function otvoriPaket(tekst, imeFajla) {
+    const r = OP.crtezIzPaketa(tekst);
+    if (r.greska) { poruka(r.greska); return null; }
+    const v = SVE.find((x) => x.id === r.vezba);
+    if (!v) { poruka(`Paket je za vežbu ${r.vezba}, a nje nema u ovom Studiju.`); return null; }
+    if (!r.indeks) { poruka('U paketu nema broja indeksa.'); return null; }
+    const primer = !S.indeks.trim() || S.indeks.trim().toLowerCase() === 'primer';
+    const drugiIndeks = !SL.istiStudent(r.indeks, S.indeks);
+    if (drugiIndeks && !primer && !confirm(`Paket je za indeks ${r.indeks}, a u Studiju je upisan ${S.indeks.trim()}. Otvoriti crtež pod indeksom ${r.indeks}?`)) return null;
+    const ki = P.kljucIndeksa(r.indeks), kCrtez = `cadlab.crtez.${ki}.${v.id}`, kDnevnik = `cadlab.dnevnik.${ki}.${v.id}`;
+    const ovde = v.id === S.vezba;   // paket ovog zadatka: zamena crteza u ovom prozoru (U vraca)
+    const postojeci = ovde && !drugiIndeks ? { ent: S.ent } : procitajSacuvan(kCrtez);
+    if (postojeci && postojeci.ent.length && !confirm(`U ovom pregledaču već postoji tvoj crtež ${v.id} (${postojeci.ent.length} objekata). Zameniti ga crtežom iz paketa (${r.ent.length} objekata)?`)) return null;
+    if (postojeci && postojeci.ent.length) upisi(`${KLJUC_REZERVE}.${ki}.${v.id}`, localStorage.getItem(kCrtez) || JSON.stringify(postojeci));
+    let n = 0;
+    const ent = r.ent.map((e) => ({ ...e, id: 'S' + (++n) }));
+    const opis = OP.opis(r);
+    const zapis = { fajl: String(imeFajla || '').slice(-120), vezba: v.id, indeks: r.indeks, kreirano: r.kreirano, manifest_sha256: r.manifestSha, ispravan: r.ispravan,
+      objekata: ent.length, srafura: r.broj.srafura, ...(r.broj.srafuraTrake ? { srafuraTrake: r.broj.srafuraTrake } : {}), ...(r.broj.preskoceno ? { preskoceno: r.broj.preskoceno } : {}) };
+    const bezDnevnika = !(localStorage.getItem(kDnevnik) || '').trim();
+    if (bezDnevnika && r.dnevnik) upisi(kDnevnik, skratiDnevnik(r.dnevnik.endsWith('\n') ? r.dnevnik : r.dnevnik + '\n'));   // dokaz rada iz paketa ide dalje
+    if (drugiIndeks) { S.indeks = r.indeks; inIndeks.value = r.indeks; }
+    const upozorenje = r.ispravan ? '' : ' Pažnja: paket ne prolazi proveru (menjan je posle preuzimanja), pa to piše i u dnevniku.';
+    const trake = r.broj.srafuraTrake ? ` Šrafura bez granice u crtežu (zid pomeren posle šrafiranja): ${r.broj.srafuraTrake}. Izgled je isti, ali površina nije izračunata.` : '';
+    if (ovde) {
+      if (drugiIndeks) ucitajVezbu();
+      M.snimak(true);
+      S.ent = ent; S.nextId = n + 1; if (r.ime) S.ime = r.ime; S.izbor = [];
+      M.posle('paket-otvoren', zapis);
+      osveziSlojeve(); ocistiProveru(); zumSve(); osveziPrijavu(); osvezi();
+      poruka(`Otvoren paket ${v.id}: ${opis}.${postojeci && postojeci.ent.length ? ' Prethodni crtež vraća U.' : ''}${trake}${upozorenje}`);
+      return { r, vezba: v.id };
+    }
+    const d = { ent, nextId: n + 1, ime: r.ime || (postojeci && postojeci.ime) || '' };
+    if (!upisi(kCrtez, JSON.stringify(d))) { poruka('Crtež nije upisan: skladište pregledača je puno.'); return null; }
+    const red = JSON.stringify({ t: new Date().toISOString(), sid: SESIJA, indeks: r.indeks, vezba: v.id, ev: 'paket-otvoren', ...zapis });
+    upisi(kDnevnik, skratiDnevnik((localStorage.getItem(kDnevnik) || '') + red + '\n'));
+    if (S.v && S.v.podloga === v.id) {   // Zadatak 1 u prozoru Zadatka 2: podloga se odmah vidi
+      if (drugiIndeks) ucitajVezbu(); else ucitajPodlogu();
+      S.podlogaVidi = S.podloga.length > 0; osveziPodlogaRed(); zumSve(); osveziPrijavu(); osvezi();
+      zapisi('paket-otvoren', { ...zapis, kao: 'podloga' });
+      poruka(`${v.id} je vraćen iz paketa: ${opis}. Sad „Iz Zadatka 1“ ili „Zadatak 1 u novom prozoru“, pa Ctrl+C / Ctrl+V.${trake}${upozorenje}`);
+      return { r, vezba: v.id };
+    }
+    selV.value = v.id; S.vezba = v.id; ucitajVezbu(); osveziPrijavu(); zumSve(); osvezi();
+    poruka(`Otvoren paket ${v.id}: ${opis}.${trake}${upozorenje}`);
+    return { r, vezba: v.id };
+  }
+  function izaberiPaket() { const f = $('paketFajl'); f.value = ''; f.click(); }
+  $('paketFajl').addEventListener('change', () => {
+    const fajl = $('paketFajl').files && $('paketFajl').files[0];
+    if (!fajl) return;
+    if (fajl.size > OP.NAJVECI_PAKET) { poruka('Fajl je prevelik za .cadpack.'); return; }
+    poruka(`Otvaram „${fajl.name}“…`);
+    const rd = new FileReader();
+    rd.onload = () => { if ($('dnevnikDlg').open) dlg.close(); otvoriPaket(String(rd.result || ''), fajl.name); };
+    rd.onerror = () => poruka('Fajl nije pročitan.');
+    rd.readAsText(fajl);
+  });
+  $('otvoriPaket').addEventListener('click', izaberiPaket);
+  $('podlogaPaket').addEventListener('click', izaberiPaket);
   /**
    * F92: drugi prozor istog pregledaca je promenio skladiste. Crtez Zadatka 1 (podloga) se odmah ponovo cita, da Z1 i
    * podloga u Zadatku 2 prate izmene iz prozora Zadatka 1. Isti zadatak otvoren u dva prozora: upozorenje, jer poslednji
@@ -1031,7 +1104,7 @@
 
   // ------------------------------------------------------------ mis i dodir (pointer events)
   const prsti = new Map();
-  let pinch = null, drzanje = null, pomereno = false, pan = null, vuca = null;
+  let pinch = null, drzanje = null, pomereno = false, dodirStart = null, pan = null, vuca = null;
   const tackaEkrana = (ev) => { const r = platno.getBoundingClientRect(); return { x: ev.clientX - r.left, y: ev.clientY - r.top }; };
 
   platno.addEventListener('pointerdown', (ev) => {
@@ -1041,12 +1114,13 @@
     S.dodir = ev.pointerType === 'touch';
     if (ev.pointerType === 'touch') {
       if (prsti.size === 2) {      // dva prsta: pan + pinch, prekida postavljanje tacke
-        clearTimeout(drzanje); S.lupa = null;
+        clearTimeout(drzanje); S.lupa = null; dodirStart = null; pomereno = false;
         const [a, b] = [...prsti.values()];
         pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), m: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, s: S.view.s, vx: S.view.vx, vy: S.view.vy };
         crtaj(); return;
       }
-      pomereno = false; azurirajKursor(q);
+      if (prsti.size > 2 || pinch) { clearTimeout(drzanje); S.lupa = null; dodirStart = null; pinch = { mrtvo: true }; return; }
+      pomereno = false; dodirStart = q; azurirajKursor(q);
       drzanje = setTimeout(() => { S.lupa = { ...q }; crtaj(); }, 180);
       return;
     }
@@ -1059,17 +1133,27 @@
   platno.addEventListener('pointermove', (ev) => {
     const q = tackaEkrana(ev);
     if (prsti.has(ev.pointerId)) prsti.set(ev.pointerId, q);
-    if (pinch && prsti.size >= 2) {
-      const [a, b] = [...prsti.values()];
-      const d = Math.hypot(a.x - b.x, a.y - b.y), m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-      const s = Math.min(200, Math.max(0.05, pinch.s * d / Math.max(pinch.d, 1)));
-      // tacka sveta pod pocetnim centrom ostaje pod trenutnim centrom
-      const w0 = { x: pinch.vx + (pinch.m.x - W() / 2) / pinch.s, y: pinch.vy - (pinch.m.y - H() / 2) / pinch.s };
-      S.view.s = s; S.view.vx = w0.x - (m.x - W() / 2) / s; S.view.vy = w0.y + (m.y - H() / 2) / s;
-      crtaj(); return;
+    if (pinch) {
+      if (!pinch.mrtvo && prsti.size >= 2) {
+        const [a, b] = [...prsti.values()];
+        const d = Math.hypot(a.x - b.x, a.y - b.y), m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+        const s = Math.min(200, Math.max(0.05, pinch.s * d / Math.max(pinch.d, 1)));
+        // tacka sveta pod pocetnim centrom ostaje pod trenutnim centrom
+        const w0 = { x: pinch.vx + (pinch.m.x - W() / 2) / pinch.s, y: pinch.vy - (pinch.m.y - H() / 2) / pinch.s };
+        S.view.s = s; S.view.vx = w0.x - (m.x - W() / 2) / s; S.view.vy = w0.y + (m.y - H() / 2) / s;
+        crtaj();
+      }
+      return;
     }
     if (pan) { S.view.vx = pan.vx - (q.x - pan.q.x) / S.view.s; S.view.vy = pan.vy + (q.y - pan.q.y) / S.view.s; crtaj(); return; }
-    if (ev.pointerType === 'touch') { pomereno = true; if (S.lupa) S.lupa = { ...q }; }
+    if (ev.pointerType === 'touch') {
+      // K13 N62 (obrazac mobi.js:457): prag 8 px razdvaja dodir (tap) od prevlacenja bez lupe
+      if (!pomereno && dodirStart && Math.hypot(q.x - dodirStart.x, q.y - dodirStart.y) >= 8) {
+        pomereno = true;
+        if (!S.lupa) clearTimeout(drzanje);
+      }
+      if (S.lupa) S.lupa = { ...q };
+    }
     else if (vuca && !vuca.okvir && prsti.has(ev.pointerId) && Math.hypot(q.x - vuca.q.x, q.y - vuca.q.y) > 6) {
       // okvir pocinje samo kad se sada bira, kad pod mestom pritiska nema objekta i kad okvir vec ne ceka drugi klik
       if (M.biraSada() && !M.prozor(vuca.p) && !M.najblizi(vuca.p) && M.pocniProzor(vuca.p)) { vuca.okvir = true; osveziUpit(); }
@@ -1081,8 +1165,15 @@
     const bio = prsti.get(ev.pointerId); prsti.delete(ev.pointerId);
     if (ev.pointerType === 'touch') {
       clearTimeout(drzanje);
-      if (pinch) { if (prsti.size < 2) pinch = null; if (!prsti.size) { S.lupa = null; S.imaKursor = false; crtaj(); } return; }
-      if (ev.type === 'pointerup' && bio) {
+      // K13 P1 (obrazac mobi.js:472): posle pinch-a preostali prst prelazi u mrtvu gestu dok svi prsti ne sidju
+      if (pinch) {
+        if (!prsti.size) { pinch = null; dodirStart = null; pomereno = false; S.lupa = null; S.imaKursor = false; crtaj(); }
+        else pinch = { mrtvo: true };
+        return;
+      }
+      const bioPovucen = pomereno && !S.lupa;
+      dodirStart = null; pomereno = false;
+      if (ev.type === 'pointerup' && bio && !bioPovucen) {
         if (S.kom) tacka(tackaKursora(), S.lupa ? 'dodir-lupa' : 'dodir');
         else if (poljeZaglavljaNa(tackaEkrana(ev))) otvoriUredjivac();   // F23: dodir na polje IME zaglavlja
         else if (!S.prozorIzbora && zaglavljeNa(tackaEkrana(ev))) otvoriZaglavlje(zaglavljeNa(tackaEkrana(ev)).oznaka);   // F67: INDEKS ili VEZBA
@@ -1186,6 +1277,7 @@
     if ($('stampaDlg').open) return;   // F65: Esc u dijalogu Štampa A4 zatvara samo dijalog, komanda ostaje
     if ($('zaglavljeDlg').open) return;   // F67: isto za Uredi zaglavlje (Enter i razmak pripadaju dugmadima dijaloga)
     if ($('slojeviDlg').open || $('drilDlg').open) return;   // F87/F88: Layer Manager i trening komandi imaju svoja polja
+    if (document.querySelector('dialog[open]')) return;   // K13 P2 (obrazac mobi.js:843): svi otvoreni dijalozi (kako, psvt, uputstva, zadatak1, server...)
     if (ev.key === 'F8') { ev.preventDefault(); prekidac('ortho'); return; }
     if (ev.key === 'F3') { ev.preventDefault(); prekidac('osnap'); return; }
     if (ev.key === 'F12') { ev.preventDefault(); prekidac('dyn'); return; }
@@ -1760,20 +1852,31 @@
   // ------------------------------------------------------------ predaja .cadpack
   // crtez.json + crtez.dxf + dnevnik.jsonl + manifest (SHA-256 svakog dela); profesor proverava sa tools/cadpack-proveri.js
   function paket() {
-    if (S.v && S.v.predaja) {   // F70: zadatak bez automatske ocene (V21)
-      zapisi('predaja', { bez_ocene: true, entiteta: S.ent.length });
-      return PK.sastavi({ indeks: S.indeks, vezba: S.vezba, ime: S.ime, ent: zaOcenu(), dnevnik: localStorage.getItem(kljuc('dnevnik')) || '', sesija: SESIJA });
-    }
-    const r = G.oceni(S.ocekivano, predato());
-    zapisi('predaja', { poeni: r.poeni, tacno: r.tacno, entiteta: S.ent.length });
-    return PK.sastavi({ indeks: S.indeks, vezba: S.vezba, ime: S.ime, ent: zaOcenu(), dnevnik: localStorage.getItem(kljuc('dnevnik')) || '', sesija: SESIJA, nedelja0: nedelja0ZaPaket() });
+    const bezOcene = !!(S.v && S.v.predaja);
+    const podaci = bezOcene
+      ? { bez_ocene: true, entiteta: S.ent.length }
+      : (() => { const r = G.oceni(S.ocekivano, predato()); return { poeni: r.poeni, tacno: r.tacno, entiteta: S.ent.length }; })();
+    const k = kljuc('dnevnik');
+    const red = JSON.stringify({ t: new Date().toISOString(), sid: SESIJA, indeks: S.indeks, vezba: S.vezba, ev: 'predaja', ...podaci });
+    const dnevnik = skratiDnevnik((localStorage.getItem(k) || '') + red + '\n');
+    const p = bezOcene
+      ? PK.sastavi({ indeks: S.indeks, vezba: S.vezba, ime: S.ime, ent: zaOcenu(), dnevnik, sesija: SESIJA })
+      : PK.sastavi({ indeks: S.indeks, vezba: S.vezba, ime: S.ime, ent: zaOcenu(), dnevnik, sesija: SESIJA, nedelja0: nedelja0ZaPaket() });
+    // K13 N57: zapis predaje ide u dnevnik tek kad sastavi() uspe (nema laznog traga posle greske)
+    upisi(k, dnevnik);
+    return p;
   }
   const SLOBODAN_SE_NE_PREDAJE = 'Slobodan crtež se ne šalje profesoru i nema ocenu. Za papir: Štampa. Za AutoCAD: Preuzmi DXF.';
   const ZADATAK_BEZ_OCENE = 'Ovaj zadatak nema automatsku ocenu: rad pregleda profesor. Pošalji crtež iz Studija ili, ispod, fajl iz svog CAD-a.';
   $('predajPaket').onclick = () => {
     if (S.v && S.v.slobodan) { if (!S.v.predaja) { $('predajaInfo').textContent = SLOBODAN_SE_NE_PREDAJE; return; } }   // F70: V21 se predaje
     if (!S.indeks.trim() || S.indeks.trim().toLowerCase() === 'primer') { poruka('Pre predaje upiši svoj broj indeksa gore levo.'); dlg.close(); inIndeks.focus(); return; }
-    const p = paket();
+    let p;
+    try { p = paket(); } catch (e) {
+      zapisi('predaja-greska', { razlog: String((e && e.message) || e).slice(0, 160) });
+      $('predajaInfo').textContent = 'Paket nije sastavljen: ' + ((e && e.message) || 'neočekivana greška');
+      osveziDnevnik(); return;
+    }
     osveziDnevnik();
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([p.tekst], { type: 'application/json' }));
     a.download = p.ime; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
@@ -1787,6 +1890,70 @@
   const citajJson = (k, pod) => { try { return JSON.parse(localStorage.getItem(k) || 'null') || pod; } catch { return pod; } };
   const prijavaStudija = () => { const p = citajJson(SL.KLJUC_PRIJAVE, null); return p && p.token && p.indeks ? p : null; };
   const adresaPredaje = () => SL.adresaServera(fetchStudija, { api: q.get('api') || '', lokalno: LOKALNO });
+  /**
+   * F94: Moji radovi sa servera. Student vraca SVOJ poslat crtez sa servera (GET /api/cad/paket/<broj>, isti token kao
+   * predaja: QR tima + indeks), bez fajla od profesora: drugi racunar, obrisano skladiste. Crtez se otvara istim putem kao
+   * „Otvori .cadpack“ (otvoriPaket: potvrda pre zamene, rezerva, dnevnik). Zadatak 2 nudi Zadatak 1; Predaja sve zadatke.
+   */
+  let serverVezba = '';
+  const brojCrteza = (n) => n + (n % 10 === 1 && n % 100 !== 11 ? ' crtež' : ' crteža');
+  function serverPoruka(tekst, lose, saPrijavom) {
+    const el = $('serverInfo');
+    el.className = 'sitno' + (lose ? ' lose' : '');
+    el.textContent = tekst;
+    if (saPrijavom) {
+      const ind = S.indeks.trim().toLowerCase() === 'primer' ? '' : S.indeks.trim();
+      const a = document.createElement('a'); a.href = 'ulaz.html?indeks=' + encodeURIComponent(ind) + '&vezba=' + S.vezba; a.textContent = ' Prijava QR kodom tima →';
+      el.appendChild(a);
+    }
+  }
+  async function otvoriServerDlg(vezba) {
+    serverVezba = vezba || '';
+    const d = $('serverDlg'), lista = $('serverLista');
+    lista.textContent = ''; $('serverSve').hidden = true;
+    if (!d.open) d.showModal();
+    const p = prijavaStudija();
+    if (!p) { serverPoruka('Prvo se prijavi QR kodom svog tima (isti kao za predaju), pa ponovo klikni ovo dugme.', true, true); return; }
+    serverPoruka(`Učitavam tvoje predaje (${p.tim} · ${p.indeks})…`);
+    let j;
+    try { j = await SL.ja(fetchStudija, await adresaPredaje(), p.token); } catch (e) {
+      if (e.kod === 'NEVAZECA_PRIJAVA') { localStorage.removeItem(SL.KLJUC_PRIJAVE); osveziPrijavu(); serverPoruka('Prijava je istekla. Prijavi se ponovo QR kodom tima, pa ponovo klikni ovo dugme.', true, true); return; }
+      serverPoruka(e.message || 'Server nije dostupan.', true); return;
+    }
+    const sve = SL.paketiZaVracanje(j.predaje), izbor = SL.paketiZaVracanje(j.predaje, serverVezba);
+    $('serverSve').hidden = !serverVezba || izbor.length === sve.length;
+    if (!izbor.length) {
+      serverPoruka(`Na serveru nema tvojih predaja${serverVezba ? ' za ' + serverVezba : ''} (${j.tim} · ${j.indeks}). Prijavi se pod indeksom pod kojim si predao crtež.`, true, true);
+      return;
+    }
+    serverPoruka(`${j.tim} · ${j.indeks}: ${brojCrteza(izbor.length)}${serverVezba ? ' za ' + serverVezba : ''}, najnoviji prvi. „Otvori“ vraća taj crtež.`);
+    for (const pr of izbor) {
+      const li = document.createElement('li');
+      const t = document.createElement('span'); t.textContent = SL.opisPredaje(pr);
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'dugme malo'; b.textContent = 'Otvori';
+      b.addEventListener('click', () => vratiSaServera(pr));
+      li.append(t, ' ', b); lista.appendChild(li);
+    }
+  }
+  async function vratiSaServera(pr) {
+    const p = prijavaStudija();
+    if (!p) { otvoriServerDlg(serverVezba); return; }
+    const dugmad = [...$('serverLista').querySelectorAll('button')];
+    dugmad.forEach((b) => { b.disabled = true; });
+    serverPoruka(`Preuzimam ${SL.opisPredaje(pr)}…`);
+    let tekst;
+    try { tekst = await SL.paket(fetchStudija, await adresaPredaje(), p.token, pr.broj); } catch (e) {
+      dugmad.forEach((b) => { b.disabled = false; });
+      serverPoruka(e.message || 'Crtež nije preuzet.', true, e.kod === 'NEVAZECA_PRIJAVA'); return;
+    }
+    $('serverDlg').close();
+    if (dlg.open) dlg.close();
+    otvoriPaket(tekst, `${pr.vezba}-predaja-${pr.broj}.cadpack`);
+  }
+  $('saServera').addEventListener('click', () => otvoriServerDlg(''));
+  $('podlogaServer').addEventListener('click', () => otvoriServerDlg((S.v && S.v.podloga) || ''));
+  $('serverSve').addEventListener('click', () => otvoriServerDlg(''));
+  $('zatvoriServer').addEventListener('click', () => $('serverDlg').close());
   function slanjeInfo(tekst, vrsta, saLinkom) {
     const el = $('slanjeInfo');
     el.className = 'sitno' + (vrsta ? ' ' + vrsta : '');
@@ -1982,10 +2149,11 @@
       return;
     }
     ponovoPotvrdjeno = false;
-    const p = paket();
     saljem = true; $('posaljiProfesoru').disabled = true;
     slanjeInfo('Šaljem…', '');
+    let p = null;
     try {
+      p = paket();
       if (redUToku) await redUToku;   // stariji paket iz reda ne sme da stigne serveru posle ovog
       const pt = await SL.posalji(fetchStudija, await adresaPredaje(), pr.token, p.tekst);
       upisiPotvrdu(pt, potpis); for (const k of SL.kljuceviStudenta(citajJson(SL.KLJUC_REDA, {}), pr.indeks, S.vezba)) izReda(k); osveziRed();
@@ -1993,7 +2161,11 @@
       slanjeInfo('', ''); prikaziPotvrdu(pt);
       poruka(`Predaja br. ${pt.broj} je primljena.`);
     } catch (e) {
-      if (e.kod === 'NEVAZECA_PRIJAVA') {
+      if (!p) {
+        // K13 N44: greska pri sastavljanju paketa (pre mreze) ne sme otici u privremena() / uRed(pr, null)
+        zapisi('predaja-greska', { razlog: String((e && e.message) || e).slice(0, 160) });
+        slanjeInfo('Paket nije sastavljen: ' + ((e && e.message) || 'neočekivana greška'), 'lose');
+      } else if (e.kod === 'NEVAZECA_PRIJAVA') {
         // F43: prijava je istekla usred rucnog slanja: paket ide u red (kao kod smetnje veze) i salje se sam posle ponovne prijave
         const cuva = uRed(pr, p, potpis);
         zapisi('ceka-slanje', { razlog: e.kod, sacuvano: !!cuva });

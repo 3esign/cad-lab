@@ -55,7 +55,7 @@ function tacka(tekst, ctx = {}) {
 
 /** Broj (npr. rastojanje za OFFSET) ili null. */
 function broj(tekst) {
-  const m = reD.exec(String(tekst || '').trim());
+  const m = reD.exec(String(tekst || '').trim().replace(/\s+/g, ''));
   return m ? +m[1] : null;
 }
 

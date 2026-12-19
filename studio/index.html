@@ -7,7 +7,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2314181f'/%3E%3Cpath d='M7 25V11h10v6h8v8z' fill='none' stroke='%234fb3ff' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E">
 <meta name="theme-color" content="#14181f">
 <title>cad-lab studio · tri projekcije</title>
-<link rel="stylesheet" href="studio.css?v=e2ec163c9e">
+<link rel="stylesheet" href="studio.css?v=5d404bcae6">
 </head>
 <body class="studio">
 <noscript><p style="padding:16px">cad-lab studio radi samo sa uključenim JavaScript-om. Uključi ga u podešavanjima pregledača, pa osveži stranicu.</p></noscript>
@@ -74,6 +74,8 @@
       <button id="podlogaPrikazi" class="dugme malo" type="button" aria-pressed="false" title="Pokaže ili sakrije tvoj crtež iz Zadatka 1 (V21) kao ljubičastu podlogu. Samo za gledanje: ne bira se, ne štampa se i ne šalje se.">Podloga · Underlay</button>
       <button id="podlogaKopiraj" class="dugme malo naglasak" type="button" title="Z1: okvirom biraš šta iz Zadatka 1 kopiraš u ovaj crtež (nadesno Window, nalevo Crossing; Enter = ceo crtež). Kopije idu na iste koordinate. Zadatak 1 se ne menja.">Iz Zadatka 1 · From Task 1</button>
       <button id="podlogaProzor" class="dugme malo" type="button" title="Otvori tvoj Zadatak 1 (V21) u drugom prozoru, pored ovog. Tamo izaberi osnovu okvirom i pritisni Ctrl+C, pa ovde Ctrl+V: kopija ide na iste koordinate. Zadatak 1 se ne menja.">Zadatak 1 u novom prozoru · Open Task 1</button>
+      <button id="podlogaPaket" class="dugme malo" type="button" hidden title="Crtež Zadatka 1 nije u ovom pregledaču (drugi računar, obrisano skladište)? Izaberi svoj .cadpack paket Zadatka 1 (preuzet u Predaji ili dobijen od profesora): crtež se vraća i odmah može da se kopira.">Vrati iz .cadpack · Open .cadpack</button>
+      <button id="podlogaServer" class="dugme malo naglasak" type="button" hidden title="Crtež Zadatka 1 nije u ovom pregledaču? Prijavi se QR kodom tima i izaberi svoj Zadatak 1 koji si poslao profesoru: crtež se vraća sa servera i odmah može da se kopira.">Vrati sa servera · From server</button>
       <span id="podlogaStanje" class="sitno"></span>
     </div>
     <details id="oVezbi" class="panel-odeljak o-vezbi">
@@ -246,6 +248,18 @@
   <div id="uvecanjeProzor" class="uvecanje-prozor"><div id="uvecanjeSlika" class="uvecanje-slika"></div></div>
 </dialog>
 
+<!-- F94: crtež koji je student poslao profesoru vraća se sa servera u pregledač (drugi računar, obrisano skladište) -->
+<dialog id="serverDlg" class="dlg">
+  <h2>Moji radovi sa servera</h2>
+  <p class="sitno">Ovde su crteži koje si poslao profesoru dugmetom „Pošalji profesoru“. Izaberi jedan i on se vraća u ovaj pregledač, pod tvoj indeks i njegov zadatak. Ako tu već imaš crtež, Studio prvo pita, a stari čuva kao rezervu.</p>
+  <p id="serverInfo" class="sitno" role="status" aria-live="polite"></p>
+  <ol id="serverLista" class="server-lista"></ol>
+  <div class="dlg-dugmad">
+    <button id="serverSve" class="dugme" type="button" hidden>Prikaži sve zadatke</button>
+    <button id="zatvoriServer" class="dugme" type="button">Zatvori</button>
+  </div>
+</dialog>
+
 <dialog id="dnevnikDlg" class="dlg">
   <h2>Predaja</h2>
   <div id="potvrdaPrijema" class="potvrda" role="status" aria-live="polite" hidden></div>
@@ -265,6 +279,9 @@
     <button id="posaljiProfesoru" class="dugme naglasak">Pošalji profesoru</button>
     <button id="predajPaket" class="dugme">Preuzmi .cadpack</button>
     <button id="preuzmiDxf" class="dugme" title="Crtež kao DXF: otvara se u AutoCAD-u (OPEN, tip fajla DXF), sa slojevima i zaglavljem">Preuzmi DXF</button>
+    <button id="otvoriPaket" class="dugme" title="Vrati svoj crtež iz .cadpack paketa (preuzet ovde ili dobijen od profesora), kao OPEN u AutoCAD-u. Crtež ide pod indeks i vežbu iz paketa; postojeći se menja tek posle potvrde.">Otvori .cadpack</button>
+    <input type="file" id="paketFajl" accept=".cadpack,application/json" hidden>
+    <button id="saServera" class="dugme" title="Spisak crteža koje si poslao profesoru, sa servera. Izabrani crtež se vraća u ovaj pregledač, kao Otvori .cadpack. Treba prijava QR kodom tima.">Moji radovi sa servera</button>
     <button id="naTelefon" class="dugme">Na telefon</button>
     <button id="izvozDnevnika" class="dugme">Izvezi .jsonl</button>
     <button id="obrisiCrtez" class="dugme">Novi crtež</button>
@@ -470,7 +487,7 @@
 </dialog>
 
 <div id="listZaStampu" class="list-za-stampu" aria-hidden="true"></div>
-<script src="cadlab.bundle.js?v=e2ec163c9e"></script>
-<script src="app.js?v=e2ec163c9e"></script>
+<script src="cadlab.bundle.js?v=5d404bcae6"></script>
+<script src="app.js?v=5d404bcae6"></script>
 </body>
 </html>

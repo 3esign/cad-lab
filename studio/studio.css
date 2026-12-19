@@ -141,6 +141,8 @@ body.traka-gore .donje .prekidaci { order: 3; padding-top: 3px; border-top: 1px 
 .slojevi-potvrda[hidden] { display: none; }
 .podloga-red { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0 10px 8px; }
 .podloga-red[hidden] { display: none; }
+.server-lista { margin: 6px 0 12px; padding-left: 22px; }   /* F94: Moji radovi sa servera */
+.server-lista li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 4px 0; border-bottom: 1px solid var(--ivica); }
 .dugme.malo[aria-pressed="true"] { outline: 2px solid #d9a5ff; }
 .podloga-red .dugme:not(.naglasak) { background: #fff; color: #1a1a1a; border-color: #b9b9ae; }   /* F92: svetao panel Zadatak: tamno dugme sa tamnim tekstom se nije videlo */
 /* F88: trening komandi */
