@@ -48,6 +48,8 @@ const MM_PO_JEDINICI = Object.freeze({ mm: 1, cm: 10, m: 1000 });
 const DEBLJINE = Object.freeze({ VIDLJIVE: 0.5, NEVIDLJIVE: 0.25, OSE: 0.25, KOTE: 0.18, SRAFURA: 0.18, ZAGLAVLJE: 0.25, OKVIR: 0.5, TRAKA: 0.35 });
 /** Crtice na papiru (mm): nevidljive crtkano, ose crta-tacka. Iste su u svakoj razmeri (kao LTSCALE = N u AutoCAD-u). */
 const CRTICE = Object.freeze({ NEVIDLJIVE: [3, 1.5], OSE: [8, 1.5, 0.5, 1.5] });
+/** F98: obrasci tipova linija (mm papira, dasharray) za izmenjen osnovni sloj; isti kao CRTICE za HIDDEN i CENTER. */
+const OBRASCI = Object.freeze({ CONTINUOUS: [], HIDDEN: [3, 1.5], CENTER: [8, 1.5, 0.5, 1.5], DASHED: [6, 1.5] });
 const FONT = 'Arial, Helvetica, sans-serif';
 /** Zaglavlje lista (F66), mm papira, isto u svakoj razmeri: sirina i kolone kao blok ZAGLAVLJE (core/dxf.js ZAG). */
 const ZAGLAVLJE = Object.freeze({ sirina: 90, red: 6, tekst: 2.5, kolona: 22, uvlaka: 1.5 });
@@ -202,7 +204,11 @@ function list(o) {
   const T = (p) => `${fmt(X(p.x))} ${fmt(Y(p.y))}`;
   const out = [];
   const sloj = (e) => (e.type === 'DIMENSION' ? 'KOTE' : DEBLJINE[e.layer] ? e.layer : 'VIDLJIVE');
-  const crtica = (s) => (CRTICE[s] ? ` stroke-dasharray="${CRTICE[s].join(' ')}"` : '');
+  // F98: izmenjen osnovni sloj (pun CAD) nosi svoju debljinu (stoti delovi mm) i tip linije (obrazac u mm papira)
+  const stil = o.slojevi || {};
+  const crteSloja = (s) => (stil[s] && stil[s].linetype ? (OBRASCI[stil[s].linetype] || []) : CRTICE[s]);
+  const debljinaSloja = (s) => (stil[s] && stil[s].lineweight ? stil[s].lineweight / 100 : DEBLJINE[s]);
+  const crtica = (s) => { const c = crteSloja(s); return c && c.length ? ` stroke-dasharray="${c.join(' ')}"` : ''; };
 
   // --- srafure (HATCH) ispod linija: puna popuna crna (even-odd, ostrva ostaju bela), uzorak tankim linijama
   const srafure = ent.filter((e) => e.type === 'HATCH' && e.petlje && e.petlje.length);
@@ -222,7 +228,7 @@ function list(o) {
   for (const s of ['VIDLJIVE', 'NEVIDLJIVE', 'OSE']) {
     const grupa = ent.filter((e) => e.type !== 'DIMENSION' && e.type !== 'TEXT' && sloj(e) === s);   // F67: tekst ide posebno (ne njegov okvir)
     if (!grupa.length) continue;
-    out.push(`<g class="sloj-${s.toLowerCase()}" stroke-width="${DEBLJINE[s]}"${crtica(s)}>`);
+    out.push(`<g class="sloj-${s.toLowerCase()}" stroke-width="${debljinaSloja(s)}"${crtica(s)}>`);
     for (const e of grupa) {
       if (e.type === 'LINE') out.push(`<path d="M${T(e.p1)} L${T(e.p2)}"/>`);
       else if (e.type === 'CIRCLE') out.push(`<circle cx="${fmt(X(e.center.x))}" cy="${fmt(Y(e.center.y))}" r="${fmt(e.r * k)}"/>`);

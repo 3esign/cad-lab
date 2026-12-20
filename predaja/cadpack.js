@@ -154,6 +154,8 @@ function slojeviZa(ent, sopstveni) {
   if (ent.some((e) => e.layer === 'SRAFURA')) s.SRAFURA = SLOJEVI.SRAFURA;
   // F87: sopstveni slojevi iz Layer Manager-a (samo oni na kojima ima objekata), sa svojom bojom i tipom linije
   for (const e of ent) if (e && e.layer && !s[e.layer] && sopstveni && sopstveni[e.layer]) s[e.layer] = { ...sopstveni[e.layer], name: e.layer };
+  // F98: pun CAD menja boju, tip i debljinu osnovnih slojeva (VIDLJIVE...); bez izmene DXF ostaje bajt-isti
+  for (const k of Object.keys(s)) if (k !== '0' && SLOJEVI[k] && sopstveni && sopstveni[k]) s[k] = { ...SLOJEVI[k], ...sopstveni[k], name: k };
   return s;
 }
 

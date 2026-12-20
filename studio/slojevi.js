@@ -34,7 +34,15 @@ const OSNOVNI = Object.freeze({
   SRAFURA: Object.freeze({ name: 'SRAFURA', color: 8, linetype: 'CONTINUOUS', lineweight: 18, sr: 'Šrafura' }),
 });
 
-const prazno = () => ({ korisnicki: {}, stanje: {} });
+const prazno = () => ({ korisnicki: {}, stanje: {}, osnovni: {} });
+/** F98: dozvoljena svojstva za osnovni sloj (boja, tip, debljina); ostalo se odbacuje. */
+function svojstvaOsnovnog(d) {
+  const o = {};
+  if (d && BOJE[d.color]) o.color = +d.color;
+  if (d && TIPOVI[d.linetype]) o.linetype = d.linetype;
+  if (d && DEBLJINE.includes(d.lineweight)) o.lineweight = d.lineweight;
+  return o;
+}
 /** Ispravno stanje slojeva iz sacuvanog crteza (stari crtez nema polje: prazno). */
 function procitaj(x) {
   const o = prazno();
@@ -44,9 +52,10 @@ function procitaj(x) {
     o.korisnicki[k] = { name: k, color: BOJE[d.color] ? +d.color : 7, linetype: TIPOVI[d.linetype] ? d.linetype : 'CONTINUOUS', lineweight: DEBLJINE.includes(d.lineweight) ? d.lineweight : 25 };
   }
   for (const [k, d] of Object.entries(x.stanje || {})) if (d && (OSNOVNI[k] || o.korisnicki[k])) o.stanje[k] = { on: d.on !== false, lock: !!d.lock };
+  for (const [k, d] of Object.entries(x.osnovni || {})) { const v = OSNOVNI[k] && svojstvaOsnovnog(d); if (v && Object.keys(v).length) o.osnovni[k] = v; }
   return o;
 }
-const sl = (S) => (S.slojevi && S.slojevi.korisnicki ? S.slojevi : (S.slojevi = prazno()));
+const sl = (S) => { if (!(S.slojevi && S.slojevi.korisnicki)) S.slojevi = prazno(); if (!S.slojevi.osnovni) S.slojevi.osnovni = {}; return S.slojevi; };
 
 /** Ime sloja kao u AutoCAD-u: do 255 znakova, bez < > / \ " : ; ? * | , = `. Studio ga cuva velikim slovima. */
 const ZABRANJENO = /[<>/\\":;?*|,=`]/;
@@ -56,8 +65,9 @@ const kljucImena = (ime) => String(ime || '').trim().toUpperCase();
 /** Definicija sloja (osnovni, sopstveni ili nepoznat: beo, pun) sa stanjem on/lock. */
 function sloj(S, ime) {
   const s = sl(S), d = OSNOVNI[ime] || s.korisnicki[ime] || { name: ime, color: 7, linetype: 'CONTINUOUS', lineweight: 25 };
-  const st = s.stanje[ime] || {};
-  return { ...d, on: st.on !== false, lock: !!st.lock, zasticen: !!OSNOVNI[ime] };
+  const st = s.stanje[ime] || {}, iz = OSNOVNI[ime] && s.osnovni[ime];
+  // F98: osnovni sloj sa izmenjenom bojom, tipom ili debljinom (pun CAD) i dalje je zasticen od brisanja i preimenovanja
+  return { ...d, ...(iz || {}), on: st.on !== false, lock: !!st.lock, zasticen: !!OSNOVNI[ime], izmenjen: !!(iz && Object.keys(iz).length) };
 }
 /** Svi slojevi za Layer Manager: slojevi vezbe, napomena, pa sopstveni po imenu. */
 function svi(S) {
@@ -75,12 +85,23 @@ function novi(S, ime, d) {
   sl(S).korisnicki[k] = { name: k, color: BOJE[o.color] ? +o.color : 7, linetype: TIPOVI[o.linetype] ? o.linetype : 'CONTINUOUS', lineweight: DEBLJINE.includes(o.lineweight) ? o.lineweight : 25 };
   return { sloj: sloj(S, k) };
 }
-/** Izmena sopstvenog sloja (boja, tip linije, debljina) ili stanja bilo kog sloja (on, lock). Vraca { sloj } ili { greska }. */
-function izmeni(S, ime, d) {
+/**
+ * Izmena sopstvenog sloja (boja, tip linije, debljina) ili stanja bilo kog sloja (on, lock). Vraca { sloj } ili { greska }.
+ * F98: uz opc.osnovniUredivi (pun CAD, slobodan crtez bez predaje i ocene) menjaju se i boja, tip i debljina osnovnog sloja.
+ */
+function izmeni(S, ime, d, opc) {
   const s = sl(S);
   if (!OSNOVNI[ime] && !s.korisnicki[ime]) return { greska: `Nema sloja ${ime}.` };
   const svojstva = ['color', 'linetype', 'lineweight'].filter((x) => d[x] != null);
-  if (svojstva.length && OSNOVNI[ime]) return { greska: `${ime} je sloj vežbe: boja i tip linije su zadati (po njima se ocenjuje). Napravi svoj sloj (Novi).` };
+  if (svojstva.length && OSNOVNI[ime] && !(opc && opc.osnovniUredivi)) return { greska: `${ime} je sloj vežbe: boja i tip linije su zadati (po njima se ocenjuje). Napravi svoj sloj (Novi).` };
+  if (svojstva.length && OSNOVNI[ime]) {
+    const v = svojstvaOsnovnog(d);
+    if (Object.keys(v).length !== svojstva.length) return { greska: 'Nepoznata boja, tip linije ili debljina.' };
+    const n = { ...(s.osnovni[ime] || {}), ...v };
+    for (const x of Object.keys(n)) if (n[x] === OSNOVNI[ime][x]) delete n[x];   // vraceno na zadato: bez izmene
+    if (Object.keys(n).length) s.osnovni[ime] = n; else delete s.osnovni[ime];
+    d = { on: d.on, lock: d.lock };
+  }
   if (d.color != null) { if (!BOJE[d.color]) return { greska: 'Boja je broj 1 do 8 (ACI).' }; s.korisnicki[ime].color = +d.color; }
   if (d.linetype != null) { if (!TIPOVI[d.linetype]) return { greska: `Nepoznat tip linije ${d.linetype}.` }; s.korisnicki[ime].linetype = d.linetype; }
   if (d.lineweight != null) { if (!DEBLJINE.includes(d.lineweight)) return { greska: 'Nepoznata debljina.' }; s.korisnicki[ime].lineweight = d.lineweight; }
@@ -128,8 +149,13 @@ const razlozi = (ent) => (ent || []).flatMap((e) => (e && e.type === 'LWPOLYLINE
 function zaOcenu(S, ent) {
   return razlozi(ent).map((e) => (e && ['LINE', 'CIRCLE', 'ARC'].includes(e.type) && !OSNOVNI[e.layer] && e.layer ? { ...e, layer: slojZaOcenu(S, e.layer) } : e));
 }
-/** Definicije sopstvenih slojeva za DXF (ime -> {name, color, linetype, lineweight}). */
-const zaDxf = (S) => Object.fromEntries(Object.entries(sl(S).korisnicki).map(([k, d]) => [k, { ...d }]));
+/** Definicije sopstvenih slojeva za DXF (ime -> {name, color, linetype, lineweight}); F98: i izmenjeni osnovni slojevi. */
+const zaDxf = (S) => Object.fromEntries([
+  ...Object.entries(sl(S).korisnicki).map(([k, d]) => [k, { ...d }]),
+  ...Object.keys(sl(S).osnovni).map((k) => { const x = sloj(S, k); return [k, { name: k, color: x.color, linetype: x.linetype, lineweight: x.lineweight }]; }),
+]);
+/** F98: izgled osnovnih slojeva na listu Štampe kad su izmenjeni (ime -> { linetype, lineweight }). */
+const zaStampu = (S) => Object.fromEntries(Object.keys(sl(S).osnovni).map((k) => { const x = sloj(S, k); return [k, { linetype: x.linetype, lineweight: x.lineweight }]; }));
 
 /** LTSCALE: zadat broj ili razmera napomena crteza (crtez u cm: 10, kao sto se u AutoCAD-u postavlja za 1:100). */
 const ltscale = (S, razmeraNapomena) => (Number.isFinite(S.ltscale) && S.ltscale > 0 ? S.ltscale : razmeraNapomena || 1);
@@ -146,4 +172,4 @@ function crticePx(tip, lts, pxPoMm) {
   return t.obrazac.map((x) => Math.max(Math.abs(x) * k, x === 0 || Math.abs(x) * k < 1.2 ? 1.2 : 0));
 }
 
-module.exports = { TIPOVI, BOJE, DEBLJINE, OSNOVNI, prazno, procitaj, ispravnoIme, kljucImena, sloj, svi, vidljiv, zakljucan, novi, izmeni, proveriBrisanje, obrisi, slojZaOcenu, razlozi, zaOcenu, zaDxf, ltscale, crticePx };
+module.exports = { TIPOVI, BOJE, DEBLJINE, OSNOVNI, prazno, procitaj, ispravnoIme, kljucImena, sloj, svi, vidljiv, zakljucan, novi, izmeni, proveriBrisanje, obrisi, slojZaOcenu, razlozi, zaOcenu, zaDxf, zaStampu, ltscale, crticePx };

@@ -126,7 +126,8 @@
   const PRACENI = new Set(['prozor', 'izbor', 'komanda', 'brisanje']);
   function sacuvajCrtez() {
     // F86/F87: slojevi, LTSCALE i stil kota idu uz crtez samo kad postoje (stari zapis ostaje isti)
-    const sl = S.slojevi && (Object.keys(S.slojevi.korisnicki || {}).length || Object.keys(S.slojevi.stanje || {}).length) ? { slojevi: S.slojevi } : {};
+    // F98: i izmenjeni osnovni slojevi punog CAD-a (S.slojevi.osnovni); crtez bez izmena ostaje isti zapis
+    const sl = S.slojevi && (Object.keys(S.slojevi.korisnicki || {}).length || Object.keys(S.slojevi.stanje || {}).length || Object.keys(S.slojevi.osnovni || {}).length) ? { slojevi: S.slojevi } : {};
     upisi(kljuc('crtez'), JSON.stringify({ ent: S.ent, nextId: S.nextId, ime: S.ime, ...(S.v && S.v.pocetak ? { pracenje: S.pracenje } : {}), ...sl,
       ...(S.ltscale ? { ltscale: S.ltscale } : {}), ...(S.dimstil ? { dimstil: S.dimstil } : {}) }));
   }
@@ -287,6 +288,8 @@
   });
 
   // ------------------------------------------------------------ vezba
+  /** F97/F98: pun CAD = slobodan crtez bez predaje i ocene (SLOBODNO, SLOBODNO-CM). */
+  const punCad = (v) => !!(v && v.slobodan && !v.predaja);
   function ucitajVezbu() {
     const v = SVE.find((x) => x.id === S.vezba) || VEZBE[0];
     S.v = v; S.vezba = v.id;
@@ -311,6 +314,15 @@
     if (v.uputstvo) { const a = document.createElement('a'); a.href = v.uputstvo; a.target = '_blank'; a.rel = 'noopener'; a.textContent = ' Koraci vežbe →'; $('zadatakCilj').appendChild(a); }
     // F65: slobodan crtez nema crtez zadatka ni korake
     document.querySelector('.crtez-okvir').style.display = v.slobodan ? 'none' : '';
+    // F97: pun CAD (slobodan crtez bez predaje) nema ocenu: Proveri se skriva, na telefonu je na njegovom mestu Stampa
+    const bioPun = document.body.classList.contains('crtez-slobodan'), pun = punCad(v);
+    document.body.classList.toggle('crtez-slobodan', pun);
+    // F98: pun CAD je samo platno: bocni panel zadatka se zatvara (dugme Zadatak ga otvara), a pri povratku u vezbu
+    // na racunaru se ponovo otvara; dugmad slojeva vezbe (Vidljive, Nevidljive, Ose) su skrivena (CSS), sloj se bira listom
+    if (pun !== bioPun && (pun || !matchMedia(MALI_EKRAN).matches)) {
+      $('zadatak').hidden = pun; $('rucicaPanela').hidden = pun; $('btnZadatak').setAttribute('aria-pressed', String(!pun));
+      requestAnimationFrame(() => { osveziPlatno(); crtaj(); });
+    }
     $('zadatakKoraci').hidden = !!v.slobodan;
     if (v.slobodan) $('korakSada').hidden = true;
     $('zadatakSvg').innerHTML = v.slobodan ? '' : v.ravna ? RV.svgRavne(v) : SVG.listZadatka(v, S.telo, { indeks: S.indeks });
@@ -574,8 +586,8 @@
       if (e.type === 'TEXT') { crtajTekst(e, V, E, duzi); continue; }
       if (e.type === 'HATCH') { crtajSrafuru(e, E, duzi, debljina); continue; }
       const sl = SLJ.sloj(S, e.layer), nev = e.layer === 'NEVIDLJIVE', osa = e.layer === 'OSE', pomocna = DOC.beskonacan(e);
-      ctx.strokeStyle = pomocna ? '#6f7d94' : osa ? '#ff6b6b' : nev ? '#ffd166' : !sl.zasticen ? SLJ.BOJE[sl.color][1] : (e.pogled === 'nacrt' ? '#e6e9ee' : e.pogled === 'tlocrt' ? '#9fe3c4' : '#b9c8ff');
-      ctx.lineWidth = (pomocna ? 1 : osa ? 1 : nev ? 1.2 : !sl.zasticen ? (sl.lineweight >= 50 ? 1.8 : sl.lineweight >= 35 ? 1.5 : 1.2) : 1.8) * debljina;
+      ctx.strokeStyle = pomocna ? '#6f7d94' : sl.izmenjen ? SLJ.BOJE[sl.color][1] : osa ? '#ff6b6b' : nev ? '#ffd166' : !sl.zasticen ? SLJ.BOJE[sl.color][1] : (e.pogled === 'nacrt' ? '#e6e9ee' : e.pogled === 'tlocrt' ? '#9fe3c4' : '#b9c8ff');
+      ctx.lineWidth = (pomocna ? 1 : sl.izmenjen ? (sl.lineweight >= 50 ? 1.8 : sl.lineweight >= 35 ? 1.5 : 1.2) : osa ? 1 : nev ? 1.2 : !sl.zasticen ? (sl.lineweight >= 50 ? 1.8 : sl.lineweight >= 35 ? 1.5 : 1.2) : 1.8) * debljina;
       ctx.setLineDash(pomocna ? [] : SLJ.crticePx(sl.linetype, lts, V.s));
       duzi(DOC.segmentiUOkviru(e, okv));
     }
@@ -1349,16 +1361,16 @@
     const n = new Map();
     for (const e of S.ent) if (e && e.layer) n.set(e.layer, (n.get(e.layer) || 0) + 1);
     $('slojeviTelo').innerHTML = SLJ.svi(S).map((s) => {
-      const z = s.zasticen ? ' disabled' : '';
+      const z = s.zasticen && !punCad(S.v) ? ' disabled' : '';   // F98: u punom CAD-u se menjaju i osnovni slojevi
       return `<tr data-ime="${bezHtml(s.name)}"${s.name === S.sloj ? ' class="tekuci"' : ''}>`
         + `<td><input type="radio" name="tekuci" data-polje="tekuci" aria-label="Tekući sloj ${bezHtml(s.name)}"${s.name === S.sloj ? ' checked' : ''}${['KOTE', 'TEKST', 'SRAFURA'].includes(s.name) ? ' disabled' : ''}></td>`
-        + `<td class="ime-sloja">${bezHtml(s.name)}${s.zasticen ? `<span class="sitno"> · ${s.vezba ? 'vežba' : 'napomene'}</span>` : ''}<span class="sitno"> · ${n.get(s.name) || 0}</span></td>`
+        + `<td class="ime-sloja">${bezHtml(s.name)}${s.zasticen ? `<span class="sitno"> · ${punCad(S.v) ? 'osnovni' : s.vezba ? 'vežba' : 'napomene'}</span>` : ''}<span class="sitno"> · ${n.get(s.name) || 0}</span></td>`
         + `<td><input type="checkbox" data-polje="on" aria-label="Uključen"${s.on ? ' checked' : ''}></td>`
         + `<td><input type="checkbox" data-polje="lock" aria-label="Zaključan"${s.lock ? ' checked' : ''}></td>`
         + `<td><span class="boja-sloja" style="background:${SLJ.BOJE[s.color] ? SLJ.BOJE[s.color][1] : '#fff'}"></span><select data-polje="color" aria-label="Boja"${z}>${opcijeIz(Object.entries(SLJ.BOJE).map(([k, b]) => [k, `${k} ${b[0]}`]), s.color)}</select></td>`
         + `<td><select data-polje="linetype" aria-label="Tip linije"${z}>${opcijeIz(Object.keys(SLJ.TIPOVI).map((t) => [t, t]), s.linetype)}</select></td>`
         + `<td><select data-polje="lineweight" aria-label="Debljina"${z}>${opcijeIz(SLJ.DEBLJINE.map((d) => [d, (d / 100).toFixed(2) + ' mm']), s.lineweight)}</select></td>`
-        + `<td>${s.zasticen ? '<span class="sitno" title="Sloj vežbe ili napomena: ne briše se (Studio po njemu ocenjuje i bira sloj)">zaštićen</span>' : '<button type="button" class="dugme malo" data-polje="obrisi" title="Delete layer · Obriši sloj (sa objektima: traži potvrdu, U vraća)">× Delete</button>'}</td></tr>`;
+        + `<td>${s.zasticen ? (punCad(S.v) ? '<span class="sitno" title="Osnovni sloj: boja, tip i debljina se menjaju, a sloj se ne briše (Studio na njega stavlja kote, tekst i šrafure, kao Layer 0 u AutoCAD-u)">osnovni</span>' : '<span class="sitno" title="Sloj vežbe ili napomena: ne briše se (Studio po njemu ocenjuje i bira sloj)">zaštićen</span>') : '<button type="button" class="dugme malo" data-polje="obrisi" title="Delete layer · Obriši sloj (sa objektima: traži potvrdu, U vraća)">× Delete</button>'}</td></tr>`;
     }).join('');
     $('ltscale').value = String(SLJ.ltscale(S, K.razmeraNapomena(S)));
   }
@@ -1376,7 +1388,7 @@
     if (!ime || !polje) return;
     if (polje === 'tekuci') { izaberi('sloj', ime); porukaSlojeva(`Tekući sloj: ${ime}. Novo crtanje ide na njega.`); tabelaSlojeva(); return; }
     const d = polje === 'on' || polje === 'lock' ? { [polje]: el.checked } : { [polje]: polje === 'linetype' ? el.value : Number(el.value) };
-    const r = SLJ.izmeni(S, ime, d);
+    const r = SLJ.izmeni(S, ime, d, { osnovniUredivi: punCad(S.v) });
     if (r.greska) { porukaSlojeva(r.greska, true); tabelaSlojeva(); return; }
     if (polje === 'on' && !el.checked && S.sloj === ime) porukaSlojeva(`Sloj ${ime} je isključen, a tekući je: ono što nacrtaš neće se videti.`, true);
     else porukaSlojeva(`Sloj ${ime}: ${polje === 'on' ? (el.checked ? 'uključen' : 'isključen') : polje === 'lock' ? (el.checked ? 'zaključan (ne bira se i ne menja)' : 'otključan') : 'izmenjen'}.`);
@@ -2368,7 +2380,7 @@
   const izlaz = () => PK.zaIzlaz(zaOcenu());   // F87: polilinija na listu kao linije, sopstveni sloj sa tipom linije sloja vezbe
   /** F91: Plot scale > Fit to paper: razmera u kojoj crtez popunjava list (nije iz liste); inace izabrana iz liste. */
   const razmeraStampe = () => (ST_IZBOR.fit && ST.uklopi(ST.obuhvat(izlaz()), jedinica(), ST_IZBOR.orijentacija, ST_IZBOR.zaglavlje, ST_IZBOR.format)) || ST_IZBOR.n;
-  const listStampe = (pregled) => ST.list({ ent: izlaz(), zaglavlje: ST_IZBOR.zaglavlje ? zaglavljeStudija() : false, jedinica: jedinica(), n: razmeraStampe(), fit: ST_IZBOR.fit, pomak: ST_IZBOR.centar ? null : ST_IZBOR.pomak, pregled: !!pregled, orijentacija: ST_IZBOR.orijentacija, format: ST_IZBOR.format, oznaka: S.vezba });
+  const listStampe = (pregled) => ST.list({ ent: izlaz(), slojevi: SLJ.zaStampu(S), zaglavlje: ST_IZBOR.zaglavlje ? zaglavljeStudija() : false, jedinica: jedinica(), n: razmeraStampe(), fit: ST_IZBOR.fit, pomak: ST_IZBOR.centar ? null : ST_IZBOR.pomak, pregled: !!pregled, orijentacija: ST_IZBOR.orijentacija, format: ST_IZBOR.format, oznaka: S.vezba });
   /** Predlog razmere i orijentacije: Extents samo po crtezu (zaglavlje ne menja razmeru), list sa zaglavljem ili bez. */
   /** Predlog razmere i orijentacije. F81: zadatak sa propisanom razmerom (V21: 1:100) dobija nju kad crtez staje na list,
    *  a ne najkrupniju koja staje (kompaktne osnove su dobijale 1:50 ili 1:20, pa su listovi bili u razlicitim razmerama). */
