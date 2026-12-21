@@ -39,13 +39,53 @@ button, input, select { font: inherit; color: inherit; }
 .dyn { position: absolute; z-index: 3; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 0; font-size: 12px; }
 .dyn[hidden] { display: none; }
 .dyn-polje { display: inline-flex; align-items: center; gap: 4px; color: var(--tiho); }
-.dyn-polje[hidden], .dyn-smer[hidden] { display: none; }
+.dyn-polje[hidden], .dyn-smer[hidden], .dyn-rd[hidden], .dyn-poruka[hidden] { display: none; }
 .dyn input { width: 74px; background: #0e1116; border: 1px solid var(--akcent); border-radius: 4px; padding: 2px 5px; font: 13px ui-monospace, Consolas, monospace; color: var(--tekst); }
 .dyn input::placeholder { color: var(--tekst); opacity: .9; }
 .dyn input.otkucano { border-color: var(--zuto); color: var(--zuto); }
-.dyn-dugme { background: #263041; border: 1px solid var(--ivica); border-radius: 6px; color: var(--tekst); min-width: 40px; min-height: 40px; font-size: 18px; cursor: pointer; padding: 0 6px; }
+.dyn-dugme { background: #263041; border: 1px solid var(--ivica); border-radius: 6px; color: var(--tekst); min-width: 40px; min-height: 40px; font-size: 18px; cursor: pointer; padding: 0 6px; touch-action: manipulation; }
+.dyn-rd { border-color: var(--akcent); color: #bfe4ff; min-width: 36px; font-size: 15px; font-weight: 700; }
+.dyn-rd.precnik { background: #1e3550; color: #fff; }
 .dyn-ok { background: var(--akcent); border-color: var(--akcent); color: #05121d; font-weight: 700; }
 .dyn-smer { display: inline-flex; gap: 4px; }
+.dyn-poruka { flex: 1 0 100%; font-size: 12px; color: var(--zuto); padding-top: 2px; }
+.traka button, .traka a.dugme, .prekidaci button, .alati button, .komandna button { touch-action: manipulation; }
+
+/* K1: zivo ocitavanje u toku dodira/lupe, prosireni snap/projekti/beleske i ciscenje skolskih ostataka */
+.ocitavanje { position: absolute; z-index: 4; left: 50%; top: 8px; transform: translateX(-50%);
+  background: rgba(14, 17, 22, .9); border: 1px solid rgba(79, 179, 255, .45); border-radius: 8px;
+  padding: 4px 10px; font-size: 12px; font-weight: 600; color: var(--tekst); font-variant-numeric: tabular-nums;
+  pointer-events: none; max-width: calc(100% - 16px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ocitavanje[hidden] { display: none; }
+.snap-grupa { display: inline-flex; align-items: stretch; }
+.prek-strelica { padding: 3px 6px; min-width: 24px; border-left: 0; }
+.fb-dugme b { background: var(--akcent); color: #05121d; border-radius: 999px; padding: 0 6px; font-size: 11px; margin-left: 3px; }
+.dugme.aktivno, .prek.aktivno { background: var(--akcent); color: #05121d; border-color: var(--akcent); font-weight: 600; }
+
+.snap-dlg, .projekti-dlg { width: min(540px, calc(100vw - 24px)); }
+.snap-jednom { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+.snap-jednom button { padding: 4px 9px; font-size: 12px; border: 1px solid var(--ivica); border-radius: 6px; background: var(--panel); color: var(--tekst); cursor: pointer; }
+.snap-jednom button.ukljucen { background: #1e3550; border-color: var(--akcent); color: #fff; font-weight: 600; }
+.snap-mreza { display: grid; grid-template-columns: repeat(auto-fill, minmax(145px, 1fr)); gap: 6px; margin: 10px 0; }
+.snap-mreza label { display: flex; align-items: center; gap: 7px; padding: 7px 9px; background: var(--panel); border: 1px solid var(--ivica); border-radius: 7px; font-size: 13px; cursor: pointer; }
+.snap-mreza label:has(input:checked) { border-color: var(--akcent); }
+.snap-korak-red { margin: 8px 0; }
+.snap-korak-red .grupa { display: inline-flex; flex-wrap: wrap; }
+
+.projekti-vrh { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin: 10px 0; }
+.proj-ime-polje { display: flex; align-items: center; gap: 8px; flex: 1 1 220px; font-size: 13px; color: var(--tiho); }
+.proj-ime-polje input { flex: 1; min-width: 120px; background: var(--poz); color: var(--tekst); border: 1px solid var(--ivica); border-radius: 6px; padding: 6px 8px; font: inherit; }
+.proj-lista { list-style: none; margin: 0 0 10px; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: 260px; overflow: auto; }
+.proj-stavka { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; padding: 7px 9px; background: var(--panel); border: 1px solid var(--ivica); border-radius: 8px; }
+.proj-stavka.aktivan { border-color: var(--akcent); }
+.proj-stavka-info { display: flex; flex-direction: column; gap: 2px; min-width: 150px; flex: 1; text-align: left; background: none; border: 0; color: inherit; font: inherit; cursor: pointer; padding: 0; }
+.proj-stavka-info small { color: var(--tiho); font-size: 11px; }
+.proj-stavka-akcije { display: flex; gap: 4px; }
+
+#belDlg textarea, #fbDlg textarea { width: 100%; box-sizing: border-box; background: var(--poz); color: var(--tekst); border: 1px solid var(--ivica); border-radius: 6px; padding: 8px; font: inherit; margin: 6px 0; resize: vertical; }
+.fb-lista { display: flex; flex-direction: column; gap: 6px; max-height: 240px; overflow: auto; margin: 6px 0; }
+.fb-stavka { display: flex; gap: 8px; align-items: flex-start; justify-content: space-between; padding: 7px 9px; background: var(--panel); border: 1px solid var(--ivica); border-radius: 8px; font-size: 13px; }
+.fb-stavka small { display: block; color: var(--tiho); font-size: 11px; margin-top: 2px; }
 .dyn.uz-kursor { pointer-events: none; gap: 3px; }
 .dyn.uz-kursor .dyn-polje span { background: rgba(20,24,31,.82); border-radius: 3px; padding: 0 3px; }
 .dyn.uz-kursor .dyn-dugme, .dyn.uz-kursor .dyn-smer { display: none; }
@@ -541,6 +581,28 @@ a.dugme { text-decoration: none; display: inline-flex; align-items: center; colo
 .prilog-provera[hidden] { display: none; }
 .potvrda.dve strong + span + strong { margin-top: 8px; font-size: 15px; }
 
+/* K1: slobodan crtez bez predaje sklanja preostale skolske kontrole na svim sirinama ekrana */
+body.studio.crtez-slobodan .traka > .polje:has(#indeks),
+body.studio.crtez-slobodan .traka > #mobiIndeks,
+body.studio.crtez-slobodan .traka > #btnZadatak1,
+body.studio.crtez-slobodan .traka > #btnZadatak2,
+body.studio.crtez-slobodan .traka > #btnZadatak,
+body.studio.crtez-slobodan .traka > #btnPsvt,
+body.studio.crtez-slobodan .traka > #btnAlati,
+body.studio.crtez-slobodan .traka > #btnDril,
+body.studio.crtez-slobodan .traka > #btnUputstva,
+body.studio.crtez-slobodan .traka > #btnDnevnik,
+body.studio.crtez-slobodan .traka > #btnPrijava,
+body.studio.crtez-slobodan .panel-ucenje { display: none; }
+body.studio.cist-cad .traka > #btnStampa { background: var(--akcent); color: #05121d; border-color: var(--akcent); font-weight: 600; }
+body.studio.cist-cad.traka-gore .paneli { flex-wrap: nowrap; overflow-x: auto; }
+body.studio.cist-cad .traka > [hidden] { display: none; }
+
+@media (max-height: 500px) {
+  body.studio.crtez-slobodan .traka > #btnStampa { display: inline-flex; align-items: center; background: var(--akcent); color: #05121d; border-color: var(--akcent); font-weight: 600; }
+  body.studio.cist-cad .traka > #btnProjekti { display: inline-flex; align-items: center; max-width: 170px; overflow: hidden; text-overflow: ellipsis; }
+}
+
 /* F97: pun CAD (slobodan crtez bez predaje, ?vezba=SLOBODNO-CM / SLOBODNO): Proveri nema sta da oceni, pa se skriva
    (i u meniju ☰); na uspravnom telefonu je u zaglavlju Stampa na mestu Proveri: list A3/A4 u razmeri jednim dodirom. */
 body.crtez-slobodan .traka > #btnProveri { display: none; }
@@ -631,4 +693,21 @@ body.crtez-slobodan .sloj-tekuci select { max-width: 180px; font-size: 13px; }
     padding: 5px 7px; border: 1px solid var(--ivica); opacity: 1; pointer-events: auto; }
   .jezicak { min-height: 26px; padding: 1px 6px; }
   .jezicak[data-en]::after { display: none; }
+  body.cist-cad .traka { grid-template-columns: 40px minmax(0, 1fr) auto; }
+  body.cist-cad:not(.meni) .traka > #btnProjekti { display: inline-flex; align-items: center; grid-column: 2; grid-row: 1 / 3; min-height: 36px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; justify-self: start; }
+  body.cist-cad:not(.meni) .traka > #btnStampa { grid-column: 3; grid-row: 1 / 3; }
+  body.cist-cad.meni .traka > [hidden] { display: none; }
+  body.cist-cad .platno-okvir > .prekidaci { grid-template-columns: auto auto auto auto auto minmax(0, 1fr); gap: 3px; }
+  body.cist-cad .platno-okvir > .prekidaci .snap-grupa { grid-column: 1; grid-row: 3; align-self: end; }
+  body.cist-cad .platno-okvir > .prekidaci [data-prek="ortho"] { grid-column: 2; grid-row: 3; }
+  body.cist-cad .platno-okvir > .prekidaci [data-prek="gridSnap"] { grid-column: 3; grid-row: 3; }
+  body.cist-cad .platno-okvir > .prekidaci [data-prek="grid"] { grid-column: 4; grid-row: 3; }
+  body.cist-cad .platno-okvir > .prekidaci [data-prek="dyn"] { grid-column: 5; grid-row: 3; }
+  body.cist-cad .platno-okvir > .prekidaci .puno-dugme { grid-column: 6; grid-row: 1; justify-self: end; }
+  body.cist-cad .platno-okvir > .prekidaci .prek { padding: 2px 6px; font-size: 12px; }
+  body.cist-cad .platno-okvir > .prekidaci .prek.aktivno { background: var(--akcent); color: #05121d; border-color: var(--akcent); font-weight: 600; }
+  body.cist-cad .platno-okvir > .prekidaci .prek-strelica { min-width: 24px; padding: 2px 5px; }
+  body.cist-cad .koordinate { top: 8px; bottom: auto; left: 8px; max-width: calc(100% - 60px); }
+  body.cist-cad .ocitavanje { top: 30px; }
+  body.cist-cad .istorija { top: calc(var(--vvt, 0px) + var(--traka-h) + 34px); }
 }

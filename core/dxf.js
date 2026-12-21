@@ -376,6 +376,7 @@ function parseDxfDoc(text) {
   const broj = (v) => parseFloat(v);
   const ceo = (v) => parseInt(v, 10);
   let section = null;
+  let headerVar = null;
   let tabela = null; // ime tabele u TABLES (LAYER, LTYPE, ...)
   let zapis = null;  // tekuci zapis tabele
   let cur = null;    // tekuci entitet
@@ -472,7 +473,7 @@ function parseDxfDoc(text) {
         flush();
         if (value === 'SEQEND') { nosilac = null; continue; }   // kraj atributa INSERT-a: nije objekat
       }
-      if (value === 'ENDSEC') { section = null; tabela = null; continue; }
+      if (value === 'ENDSEC') { section = null; tabela = null; headerVar = null; continue; }
       if (value === 'EOF') break;
       if (uEnt()) {
         if (value === 'LWPOLYLINE' || value === 'POLYLINE') {
@@ -480,6 +481,12 @@ function parseDxfDoc(text) {
           if (value === 'POLYLINE') { cur.r12 = true; teme = cur.vertices; }
         } else cur = { type: value };
       }
+      continue;
+    }
+    if (section === 'HEADER') {
+      if (code === 9) { headerVar = String(value || '').toUpperCase(); continue; }
+      if (headerVar === '$INSUNITS' && code === 70) doc.insunits = ceo(value);
+      else if (headerVar === '$LTSCALE' && code === 40) { const v = broj(value); if (Number.isFinite(v) && v > 0) doc.ltscale = v; }
       continue;
     }
     if (section === 'TABLES') {

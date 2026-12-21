@@ -120,6 +120,13 @@ const OPISI_UI = Object.freeze({
   trakaAlati: ['Učenje ili Svi alati', 'Učenje: na traci su samo komande uvedene do ove vežbe, nove imaju žutu tačku. Svi: cela traka. Kucati se može svaka komanda.'],
   trakaDril: ['Trening komandi', 'Vežba kucanja: piše se radnja, a ti kucaš komandu ili alijas (L, PL, REC, O, TR...).'],
   btnDril: ['Trening komandi', 'Vežba kucanja: piše se radnja, a ti kucaš komandu ili alijas (L, PL, REC, O, TR...).'],
+  btnProjekti: ['Crteži i fajlovi', 'Otvara spisak crteža, izbor jedinice (mm/cm), čuvanje .cadlab.json i otvaranje .dxf fajla.'],
+  btnSnapPodes: ['Podešavanje hvatanja', 'Bira kojih 8 OSNAP modova radi (uključujući PER, TAN i NEA), jednokratni snap i korak mreže.'],
+  'prek:gridSnap': ['SNAP (F9)', 'Lepi slobodne tačke na izabrani korak mreže (1–100) dok MREŽA može ostati nezavisno uključena ili isključena.'],
+  btnBeleska: ['Beleška na crtežu', 'Dodirni mesto ili objekat na crtežu da ostaviš žutu belešku (Feedback iglu).'],
+  btnFb: ['Feedback paket', 'Pregled svih beleški na crtežu, slanje Svemiru ili preuzimanje .json paketa.'],
+  btnFbPrikazi: ['Prikaz beleški', 'Uključuje ili skriva dugmad žutih beleški kad želiš sasvim čist CAD alat.'],
+  btnUcenje: ['Studentske vežbe', 'Prelaz na vežbe tehničkog crtanja V01–V22, zadatke i predaju profesoru.'],
 });
 
 const SLOJEVI = Object.freeze({ VIDLJIVE: 'Visible', NEVIDLJIVE: 'Hidden', OSE: 'Center' });

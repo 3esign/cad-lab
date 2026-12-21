@@ -14,6 +14,7 @@ button, input, textarea { font: inherit; color: inherit; }
 
 .d { background: #263041; border: 1px solid var(--ivica); border-radius: 8px; padding: 0 12px; min-height: 40px; cursor: pointer;
   display: inline-flex; align-items: center; justify-content: center; gap: 6px; text-decoration: none; white-space: nowrap; }
+[hidden] { display: none !important; }
 .d:active { filter: brightness(1.25); }
 .d.naglasak { background: var(--akcent); color: #05121d; border-color: var(--akcent); font-weight: 600; }
 .d.opasno { border-color: #6b2f35; color: #ffb3b3; }

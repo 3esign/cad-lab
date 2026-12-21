@@ -505,6 +505,7 @@ const KOMANDE = {
         const luk = DOC.lukOdCentra(k.centar, k.pocetak, p);
         return luk ? napraviLuk(luk, c, izvor) : c.poruka('Krajnja tačka mora dati drugi ugao od početne.');
       }
+      if (p && p._luk) return napraviLuk(p._luk, c, izvor);
       if (!k.tacke.length) c.zapisi('tacka', { k: 'ARC', p, izvor });
       k.tacke.push(p);
       if (k.tacke.length < 3) return undefined;
@@ -518,10 +519,12 @@ const KOMANDE = {
       return true;
     },
     oslonac: (k) => (k.poCentru ? k.pocetak || k.centar : k.tacke[k.tacke.length - 1]),
+    mere: (k) => (!k.poCentru && k.tacke.length === 1 ? { vrsta: 'luk', od: k.tacke[0] } : null),
     ortho: false,
     pregled(k, kur, ent, okvir) {
       const luk = (e) => (e ? DOC.segmentiUOkviru(e, okvir) : []);
       if (k.poCentru) return !k.centar ? [] : !k.pocetak ? [[k.centar, kur]] : [[k.centar, kur], ...luk(DOC.lukOdCentra(k.centar, k.pocetak, kur))];
+      if (k.tacke.length === 1 && kur && kur._luk) return luk(kur._luk);
       if (k.tacke.length === 1) return [[k.tacke[0], kur]];
       if (k.tacke.length === 2) return luk(DOC.lukKrozTriTacke(k.tacke[0], k.tacke[1], kur));
       return [];
@@ -1472,7 +1475,9 @@ function motor(S, spolja) {
   function tacka(p, izvor) {
     const d = def();
     if (!d || !d.tacka) return;
+    const luk = p && p._luk;
     p = U.zaokruzi(p);
+    if (luk) p._luk = luk;
     if (uIzboru(d, S.kom)) { izaberi(S.kom, p, c); return; }
     zavrsi(d.tacka(S.kom, p, c, izvor));
   }

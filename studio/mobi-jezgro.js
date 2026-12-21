@@ -9,7 +9,7 @@
  */
 
 const { V, rectPolyline } = require('../core/geom');
-const { closestPointOn, tackeObuhvata, lukKrozTriTacke, uProzoru } = require('../core/doc');
+const { closestPointOn, tackeObuhvata, lukKrozTriTacke, lukSE, uProzoru } = require('../core/doc');
 
 /** Kljuc u localStorage za ceo Mobi CAD (crtez, pogled, prekidaci, beleske, dnevnik). */
 const KLJUC = 'cadlab.mobi.v1';
@@ -250,18 +250,6 @@ function brojDin(t) {
 
 const RAD = Math.PI / 180;
 const smerOd = (a, k) => { if (!k) return null; const s = V.norm(V.sub(k, a)); return s.x || s.y ? s : null; };
-const normUgao = (u) => { const d = 2 * Math.PI; return ((u % d) + d) % d; };
-
-/** Luk od S do E: poluprecnik r, ugao luka T (rad, 0 < T < 2pi), ccw = true kad ide suprotno kazaljci. */
-function lukSE(S, E, r, T, ccw) {
-  const c = V.dist(S, E);
-  if (!(c > 1e-9 && r > 1e-9 && T > 1e-9 && T < 2 * Math.PI - 1e-9)) return null;
-  const sgn = ccw ? 1 : -1, d = V.mul(V.sub(E, S), 1 / c), n = { x: -d.y * sgn, y: d.x * sgn };
-  const C = V.add(V.mul(V.add(S, E), 0.5), V.mul(n, r * Math.cos(T / 2)));
-  const ug = (p) => normUgao(Math.atan2(p.y - C.y, p.x - C.x));
-  const [od, ka] = ccw ? [S, E] : [E, S];
-  return { type: 'ARC', center: C, r, startAngle: ug(od), endAngle: ug(ka) };
-}
 
 /**
  * Rezultat dinamickog unosa. a = poslednja zadata tacka, k = tacka prsta/kursora (posle snapa i orta; moze null),

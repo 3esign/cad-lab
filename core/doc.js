@@ -152,6 +152,20 @@ function lukOdCentra(c, pocetak, kraj) {
   return { type: 'ARC', center: { x: c.x, y: c.y }, r, startAngle, endAngle };
 }
 
+/**
+ * Luk od S do E sa zadatim poluprecnikom r i zahvacenim uglom T (radijani, 0 < T < 2pi), u smeru ccw (suprotno kazaljci).
+ * Koriste ga studio/mere.js i studio/mobi-jezgro.js za dinamicki unos luka (Poluprecnik + Ugao luka).
+ */
+function lukSE(S, E, r, T, ccw = true) {
+  const c = V.dist(S, E);
+  if (!(c > 1e-9 && r > 1e-9 && T > 1e-9 && T < Math.PI * 2 - 1e-9)) return null;
+  const sgn = ccw ? 1 : -1, d = V.mul(V.sub(E, S), 1 / c), n = { x: -d.y * sgn, y: d.x * sgn };
+  const C = V.add(V.mul(V.add(S, E), 0.5), V.mul(n, r * Math.cos(T / 2)));
+  const ug = (p) => { const a = normAngle(Math.atan2(p.y - C.y, p.x - C.x)); return a >= Math.PI * 2 - 1e-12 ? 0 : a; };
+  const [od, ka] = ccw ? [S, E] : [E, S];
+  return { type: 'ARC', center: C, r, startAngle: ug(od), endAngle: ug(ka) };
+}
+
 /* ------------------------------------------------------- PO TIPU OBJEKTA */
 
 /**
@@ -429,7 +443,7 @@ function uProzoru(e, a, b, presecanje) {
 module.exports = {
   makeDoc, addEntity, removeEntity, findEntity, layerOf, noviSloj,
   segmenti, endpoints, arcPoint, arcMidPoint, closestPointOn, entityLength, arcSweep, angleOnArc,
-  intersectPair, preslikaj, lukKrozTriTacke, lukOdCentra,
+  intersectPair, preslikaj, lukKrozTriTacke, lukOdCentra, lukSE,
   OPSEG_PRAVE, jePrava, beskonacan, segmentiUOkviru, tackeObuhvata, uProzoru,
   ARIAL_VELIKO, sirinaTeksta, okvirTeksta, iviceTeksta, uTekstu,
 };

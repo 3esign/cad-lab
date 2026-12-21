@@ -11,6 +11,8 @@
  * crtanje, dnevnik i ocena ne razlikuju od kliknutog crteza.
  */
 
+const DOC = require('../core/doc');
+
 const STEPEN = Math.PI / 180;
 /** Kursor blizi osloncu od ovoga ne daje smer: posle dodira kursor stoji na samoj tacki, a razlika je samo sum zaokruzivanja. */
 const BEZ_SMERA = 1e-4;
@@ -18,6 +20,7 @@ const POLJA = {
   polarno: [{ natpis: 'Dužina', kratko: 'D' }, { natpis: 'Ugao', kratko: '∠', sufiks: '°' }],
   pravougaono: [{ natpis: 'Širina', kratko: 'Š' }, { natpis: 'Visina', kratko: 'V' }],
   krug: [{ natpis: 'Poluprečnik', kratko: 'R' }],
+  luk: [{ natpis: 'Poluprečnik', kratko: 'R' }, { natpis: 'Ugao luka', kratko: '∠', sufiks: '°' }],
   odmak: [{ natpis: 'Rastojanje kotne linije od objekta', kratko: '↔' }],   // F86: DIMLINEAR, DIMALIGNED
   precnik: [{ natpis: 'Prečnik', kratko: 'Ø' }],
 };
@@ -55,6 +58,10 @@ function izKursora(o, kursor) {
   if (o.vrsta === 'polarno') return { a: d, b: d < 1e-9 ? 0 : ugao(o.od, kursor) };
   if (o.vrsta === 'pravougaono') return { a: Math.abs(dx), b: Math.abs(dy) };
   if (o.vrsta === 'krug') return { a: o.precnik ? 2 * d : d, b: null };
+  if (o.vrsta === 'luk') {
+    if (kursor._luk) return { a: kursor._luk.r, b: (DOC.arcSweep(kursor._luk) / STEPEN) };
+    return { a: d > 1e-9 ? d / 2 : 0, b: d > 1e-9 ? 180 : 0 };
+  }
   if (o.vrsta === 'odmak') { const os = o.osnova(kursor); return os ? { a: Math.abs((kursor.x - os.p.x) * os.n.x + (kursor.y - os.p.y) * os.n.y), b: null } : null; }
   return null;
 }
@@ -64,46 +71,78 @@ function izKursora(o, kursor) {
  * ne odredjuje tacku (duzina bez smera, nula, krug bez mere).
  */
 function tacka(o, kursor, z) {
-  if (!o) return null;
+  const r = rezultat(o, kursor, z);
+  return r && r.p ? r.p : null;
+}
+
+/**
+ * Puni ishod dinamickog unosa: { p, luk?, gotovo?, greska?, treba? }.
+ * Omogucava i luk sa zakljucanim poluprecnikom i/ili uglom luka kao u Mobi CAD-u.
+ */
+function rezultat(o, kursor, z) {
+  if (!o) return { greska: 'Nema koraka.' };
   const a = z && z.a != null ? z.a : null, b = z && z.b != null ? z.b : null;
   const od = o.od;
+  if (o.vrsta === 'luk') {
+    if (a == null && b == null) return kursor ? { p: { x: kursor.x, y: kursor.y }, gotovo: false } : { treba: 'kraj' };
+    if (a != null && !(a > 0)) return { greska: 'Poluprečnik mora biti veći od 0.' };
+    if (b != null && (Math.abs(b) < 1e-9 || Math.abs(b) >= 360)) return { greska: 'Ugao luka je između 0 i 360°.' };
+    const ccw = b == null || b > 0, T1 = b == null ? null : Math.abs(b) * STEPEN;
+    const vx = kursor ? kursor.x - od.x : 0, vy = kursor ? kursor.y - od.y : 0, c = Math.hypot(vx, vy);
+    if (a != null && T1 != null) {
+      const s = c > BEZ_SMERA ? { x: vx / c, y: vy / c } : { x: 1, y: 0 };
+      const tetiva = 2 * a * Math.sin(T1 / 2);
+      const E = { x: od.x + s.x * tetiva, y: od.y + s.y * tetiva };
+      const luk = DOC.lukSE(od, E, a, T1, ccw);
+      return luk ? { p: E, luk, gotovo: true } : { greska: 'Luk nije određen.' };
+    }
+    if (c <= BEZ_SMERA) return { treba: 'kraj' };
+    if (a != null) {
+      if (c > 2 * a + 1e-9) return { greska: `Poluprečnik ${prikaz(a)} je manji od pola tetive (${prikaz(c / 2)}): kraj je predaleko.` };
+      const luk = DOC.lukSE(od, kursor, a, 2 * Math.asin(Math.min(1, c / (2 * a))), true);
+      return luk ? { p: { x: kursor.x, y: kursor.y }, luk, gotovo: false } : { greska: 'Luk nije određen.' };
+    }
+    const r = c / (2 * Math.sin(T1 / 2));
+    const luk = DOC.lukSE(od, kursor, r, T1, ccw);
+    return luk ? { p: { x: kursor.x, y: kursor.y }, luk, gotovo: false } : { greska: 'Luk nije određen.' };
+  }
   if (o.vrsta === 'polarno') {
-    if (a != null && b != null) return a === 0 ? null : { x: od.x + a * Math.cos(b * STEPEN), y: od.y + a * Math.sin(b * STEPEN) };
-    if (!kursor) return null;
+    if (a != null && b != null) return a === 0 ? { greska: 'Dužina ne može biti 0.' } : { p: { x: od.x + a * Math.cos(b * STEPEN), y: od.y + a * Math.sin(b * STEPEN) }, gotovo: true };
+    if (!kursor) return { treba: a != null ? 'smer' : 'duzina' };
     const vx = kursor.x - od.x, vy = kursor.y - od.y, L = Math.hypot(vx, vy);
-    if (a != null) {   // duzina otkucana, smer daje kursor
-      if (a === 0 || L < BEZ_SMERA) return null;
-      return { x: od.x + (vx / L) * a, y: od.y + (vy / L) * a };
+    if (a != null) {
+      if (a === 0) return { greska: 'Dužina ne može biti 0.' };
+      if (L < BEZ_SMERA) return { treba: 'smer' };
+      return { p: { x: od.x + (vx / L) * a, y: od.y + (vy / L) * a }, gotovo: false };
     }
-    if (b != null) {   // ugao otkucan, duzinu daje kursor (projekcija na zrak)
+    if (b != null) {
       const cx = Math.cos(b * STEPEN), cy = Math.sin(b * STEPEN), d = vx * cx + vy * cy;
-      if (d < BEZ_SMERA) return null;
-      return { x: od.x + d * cx, y: od.y + d * cy };
+      if (d < BEZ_SMERA) return { treba: 'duzina' };
+      return { p: { x: od.x + d * cx, y: od.y + d * cy }, gotovo: false };
     }
-    return { x: kursor.x, y: kursor.y };
+    return { p: { x: kursor.x, y: kursor.y }, gotovo: false };
   }
   if (o.vrsta === 'pravougaono') {
-    // pozitivna mera ide na stranu kursora (bez kursora: desno i gore); negativna uvek levo, odnosno dole
     const sx = kursor && kursor.x < od.x - BEZ_SMERA ? -1 : 1, sy = kursor && kursor.y < od.y - BEZ_SMERA ? -1 : 1;
-    if (a === 0 || b === 0) return null;
-    if (a == null && b == null) return kursor ? { x: kursor.x, y: kursor.y } : null;
-    if ((a == null || b == null) && !kursor) return null;
+    if (a === 0 || b === 0) return { greska: 'Širina i visina ne mogu biti 0.' };
+    if (a == null && b == null) return kursor ? { p: { x: kursor.x, y: kursor.y }, gotovo: false } : { treba: 'tacka' };
+    if ((a == null || b == null) && !kursor) return { treba: 'tacka' };
     const x = a == null ? kursor.x : od.x + (a < 0 ? a : sx * a), y = b == null ? kursor.y : od.y + (b < 0 ? b : sy * b);
-    if (Math.abs(x - od.x) < BEZ_SMERA || Math.abs(y - od.y) < BEZ_SMERA) return null;
-    return { x, y };
+    if (Math.abs(x - od.x) < BEZ_SMERA || Math.abs(y - od.y) < BEZ_SMERA) return { greska: 'Širina i visina ne mogu biti 0.' };
+    return { p: { x, y }, gotovo: a != null && b != null };
   }
-  if (o.vrsta === 'odmak') {   // F86: kotna linija na otkucanom rastojanju od objekta, na strani kursora
-    if (a == null) return kursor ? { x: kursor.x, y: kursor.y } : null;
+  if (o.vrsta === 'odmak') {
+    if (a == null) return kursor ? { p: { x: kursor.x, y: kursor.y }, gotovo: false } : { treba: 'odmak' };
     const os = o.osnova(kursor);
-    if (!os || !(a > 0)) return null;
-    return { x: os.p.x + os.n.x * a, y: os.p.y + os.n.y * a };
+    if (!os || !(a > 0)) return { greska: 'Rastojanje mora biti veće od 0.' };
+    return { p: { x: os.p.x + os.n.x * a, y: os.p.y + os.n.y * a }, gotovo: true };
   }
   if (o.vrsta === 'krug') {
-    if (a == null) return kursor ? { x: kursor.x, y: kursor.y } : null;
-    if (!(a > 0)) return null;
-    return { x: od.x + a, y: od.y };   // rastojanje od centra = otkucana mera; komanda sama deli precnik sa 2
+    if (a == null) return kursor ? { p: { x: kursor.x, y: kursor.y }, gotovo: false } : { treba: 'r' };
+    if (!(a > 0)) return { greska: (o.precnik ? 'Prečnik' : 'Poluprečnik') + ' mora biti veći od 0.' };
+    return { p: { x: od.x + a, y: od.y }, gotovo: true };
   }
-  return null;
+  return { greska: 'Nepoznata vrsta mere.' };
 }
 
 /** Poruka kad mera jos ne odredjuje tacku (naDodir: nema kursora, smer daju strelice). */
@@ -119,8 +158,13 @@ function staFali(o, z, naDodir) {
     if (a === 0 || b === 0) return 'Širina i visina ne mogu biti 0.';
     return 'Upiši širinu i visinu.';
   }
+  if (o.vrsta === 'luk') {
+    if (a === 0) return 'Poluprečnik mora biti veći od 0.';
+    if (b === 0) return 'Ugao luka mora biti različit od 0.';
+    return 'Pokaži kraj luka prstom ili upiši poluprečnik i ugao luka.';
+  }
   if (o.vrsta === 'odmak') return 'Upiši rastojanje kotne linije od objekta, npr. 10.';
   return o.precnik ? 'Upiši prečnik veći od 0.' : 'Upiši poluprečnik veći od 0.';
 }
 
-module.exports = { POLJA, SMEROVI, polja, broj, prikaz, ugao, izKursora, tacka, staFali };
+module.exports = { POLJA, SMEROVI, polja, broj, prikaz, ugao, izKursora, tacka, rezultat, staFali };
